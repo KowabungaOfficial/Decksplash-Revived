@@ -14,8 +14,8 @@ adding offline bots, online multiplayer, five new maps (work in progress), moder
 custom music, controller support and restored cosmetic progression.
 
 
-1. INSTALLATION
-===============
+Installation
+-------
 
 1. Copy the entire "DeckSplash Revival" folder into your game directory, where
    Decksplash.exe is located.
@@ -23,31 +23,29 @@ custom music, controller support and restored cosmetic progression.
    Assembly-CSharp.dll and globalgamemanagers files to "DeckSplash Revival Backup".
 3. Launch the game using Decksplash.exe.
 
+
+Updates
+-------
 Updating: Run the installer again. Your existing settings are preserved.
-Uninstalling: Run "Uninstall DeckSplash Revival.bat".
-
-The installer moves launch_Decksplash.exe into the backup folder to prevent
-accidental use of the old anti-cheat launcher. The unused EasyAntiCheat folder
-can be deleted. The old exclusive fullscreen batch file is also removed.
 
 
-2. OFFLINE AND ONLINE PLAY
-==========================
+> [!NOTE] 
+> The installer moves launch_Decksplash.exe into the backup folder to prevent accidental use of the old anti-cheat launcher. The unused EasyAntiCheat folder can be deleted. The old exclusive fullscreen batch file is also removed.
 
-OFFLINE
+
+OFFLINE PLAY
 -------
 Select Play > Play Offline from the main menu. A match begins with bots filling
 all remaining player slots. Match Settings controls player count, bot skill
 and map selection.
 
-ONLINE (WORK IN PROGESS, NOT FINAL ONLINE SOLUTION)
+ONLINE PLAY (WORK IN PROGESS, NOT FINAL ONLINE SOLUTION)
 ------
 Online multiplayer uses Photon, the networking service the original game was
 built on. A free Photon account supports 20 concurrent players under the plan
 described for this release. Bots do not count toward that limit.
 
 One-time setup:
-
 1. Create a free account at https://www.photonengine.com/.
 2. In the Photon dashboard, create a new app using PUN (Photon Unity Networking).
 3. Copy the App ID.
@@ -64,8 +62,7 @@ LobbyWaitSeconds timer expires (60 seconds by default). Empty slots are filled
 with bots unless Online Bots is disabled.
 
 
-3. MATCH SETTINGS
-=================
+Match Settings:
 
 Available from the main menu, directly below Play:
 
@@ -82,7 +79,7 @@ The selected map option is marked with ">". Online matches use the host's map
 selection. Match settings are also available in DeckSplashRevival.ini.
 
 
-4. MAPS
+MAPS
 =======
 
 Five new arenas supplement the original maps. Each uses assets from an existing
@@ -125,11 +122,7 @@ The "map previews" folder contains overhead views with spawn points and landing
 zones marked by coloured posts. Previews are rendered outside the game, so
 lighting may differ.
 
-
-5. OPTIONS AND PERFORMANCE
-==========================
-
-APPLY AND DEFAULTS
+OPTIONS, IMPROVEMENTS, AND PERFORMANCE
 ------------------
 Changes on the Video, Audio and General tabs are saved using APPLY, located
 beside DEFAULTS. Activate APPLY by clicking it or pressing Y.
@@ -142,8 +135,8 @@ rebinding continues to work as in the original game.
 All dropdown menus support mouse-wheel scrolling. The old Apply Resolution
 button has been replaced by the unified APPLY button.
 
-VIDEO
------
+VIDEO:
+
   Window Mode          Fullscreen, Borderless Window or Windowed.
   Resolution           Displays available resolutions with aspect ratios,
                        highest resolution first.
@@ -157,20 +150,8 @@ VIDEO
   Vignette             Can be disabled.
   Chromatic Aberration Can be disabled.
 
-Window modes:
+GENERAL:
 
-  Fullscreen        Exclusive fullscreen using the selected resolution and
-                    refresh rate.
-  Borderless Window Borderless desktop-sized window for quick Alt+Tab.
-  Windowed          Standard window using the selected resolution.
-
-Settings that do not apply to the selected mode are greyed out. On the first
-launch of version 1.5, the previous fullscreen preference determines the initial
-window mode. The refresh-rate preference from version 1.2 carries over to the
-Frame Rate Limit setting.
-
-GENERAL
--------
   Field of View     Adjustable from 45 to 95 degrees (original default: 60).
                     The camera still widens the view at higher speeds.
   Smooth Motion     Interpolates board rendering between the game's 50 Hz
@@ -179,11 +160,8 @@ GENERAL
                     the physics update rate. Disable for the original feel.
   Skip Title Screen Launches directly into the main menu.
 
-Recommended for smooth gameplay: use Fullscreen, select your monitor's highest
-supported refresh rate, and enable VSync or cap the frame rate to match it.
 
-
-6. CONTROLLERS AND BUTTON PROMPTS
+CONTROLLERS AND BUTTON PROMPTS
 =================================
 
 Xbox One, Xbox Series, DualShock 4, DualSense and DualSense Edge controllers
@@ -212,7 +190,7 @@ To force a particular prompt style, set ButtonPrompts= in DeckSplashRevival.ini
 to Auto (default), Keyboard, Xbox, PlayStation or Nintendo.
 
 
-7. LOOT BOXES AND COSMETICS
+LOOT BOXES AND COSMETICS
 ==========================
 
 Loot boxes and cosmetic progression are restored without the original servers.
@@ -230,7 +208,7 @@ To bypass cosmetic progression, set UnlockAllCosmetics=true in
 DeckSplashRevival.ini.
 
 
-8. CUSTOM MUSIC
+CUSTOM MUSIC
 ===============
 
 Add MP3 files to the Music folder next to Decksplash.exe. The installer creates
@@ -257,7 +235,7 @@ Press F8 to skip to the next song. To use another music directory, set
 MusicFolder= under [Music] in DeckSplashRevival.ini.
 
 
-9. INTERFACE FIXES
+INTERFACE FIXES
 ==================
 
 - Removed the Wishlist on Steam panel from the main menu.
@@ -266,7 +244,7 @@ MusicFolder= under [Music] in DeckSplashRevival.ini.
 - Adjusted the Video options layout so all rows fit inside the panel.
 
 
-10. TROUBLESHOOTING
+TROUBLESHOOTING
 ===================
 
 The game writes its log to Decksplash_Data\output_log.txt. Revival messages are
@@ -277,7 +255,7 @@ If the profile picture file picker opens behind the game, switch to Windowed
 mode before opening it.
 
 
-11. KNOWN LIMITATIONS
+KNOWN LIMITATIONS
 =====================
 
 - Bots are controlled by the host. If the host leaves mid-match, bots stop moving.
@@ -293,7 +271,7 @@ mode before opening it.
 - New maps use the loading artwork of their original base arenas.
 
 
-12. SOURCE CODE AND LICENSING
+SOURCE CODE AND LICENSING
 =============================
 
 The "source" folder contains the complete source code for the mod and patcher.
