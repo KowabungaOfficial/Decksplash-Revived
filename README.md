@@ -17,7 +17,9 @@ custom music, controller support and restored cosmetic progression.
 Installation
 -------
 
-To Get Game Go Here And Add License (Must have SteamDB Browser Extension): https://steamdb.info/sub/205020/
+> [!IMPORTANT]
+> To Get Game Go Here And Add License (Must have SteamDB Browser Extension): 
+https://steamdb.info/sub/205020/
 After that you can put the game where you'd like.
 
 1. Copy the entire "DeckSplash Revival" folder into your game directory, where
