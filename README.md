@@ -1,6 +1,15 @@
-# Decksplash-Revived
+# <img style="width: 52px; height: 52px;" src="images/logo.png"> Decksplash-Revived
+
 Decksplash is back. Now with modern features including FOV, Better Controller Support, More Setting Options, New In-Game Music Player, Loot Box Overhall, More Maps, Bots for Offline and Online. The Game From 2017 is now back!
 
+
+<h2 align="center">Screenshots</h2>
+<p align="center">
+  <img src="images/screenshot(1).png" width="49%">
+  <img src="images/screenshot(2).png" width="49%">
+  <img src="images/screenshot(3).png" width="49%">
+  <img src="images/screenshot(4).png" width="49%">
+</p>
 
 > [!WARNING] 
 > Claude Opus 5.5 was used to do a lot of this work.
