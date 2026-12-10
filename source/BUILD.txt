@@ -1,0 +1,24 @@
+How this was built
+------------------
+mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
+          Decksplash_Data/Managed/*.dll (including its mscorlib.dll) with -nostdlib,
+          C# 7.3, e.g. with the Roslyn csc that ships with the .NET SDK:
+            csc -nostdlib+ -noconfig -target:library -langversion:7.3 -define:NET35
+                -out:DeckSplashRevival.dll -r:<every dll in Managed>
+                -resource:res/<file>,DSR.<file>  (once for every file in res/)
+                <every .cs file under mod/, including mod/thirdparty/NLayer>
+          The extra maps are MapDesigns.cs (layouts) and MapGeo.cs (geometry kernel,
+          plain C# with no Unity types); CustomMaps.cs builds them inside the game.
+patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
+          Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
+          the patched Assembly-CSharp.dll:
+            dotnet patcher.dll <folder with original dlls + DeckSplashRevival.dll> <DeckSplashRevival.dll> <output Assembly-CSharp.dll>
+          Every change it makes is listed in Program.cs (method Apply).
+          patcher/patch_globalgamemanagers.py makes files/Decksplash_Data/globalgamemanagers
+          from the original (no start-up logo; fullscreen = exclusive fullscreen):
+            python3 patch_globalgamemanagers.py <original globalgamemanagers> <output>
+art/      Python 3 scripts (numpy + Pillow) that draw res/: make_glyphs.py (button prompts
+          for keyboard, PlayStation and Switch, drawn with the game's own fonts) and
+          make_textures.py (the custom maps' textures and normal maps).
+res/      The images embedded in DeckSplashRevival.dll.
+mod/thirdparty/NLayer   MP3 decoder (MIT licence, see LICENSE.txt there).

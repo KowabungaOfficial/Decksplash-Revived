@@ -1,0 +1,529 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Mono.Cecil.Rocks;
+
+static class Patcher
+{
+    static ModuleDefinition M, Mod;
+    static TypeDefinition HooksT, BackendT, BotCamsT, GuardT;
+    static readonly Dictionary<string, MethodDefinition> Guards = new Dictionary<string, MethodDefinition>();
+    static int Count;
+
+    static int Main(string[] args)
+    {
+        string inDir = args[0], modDll = args[1], outPath = args[2];
+        var res = new DefaultAssemblyResolver();
+        res.AddSearchDirectory(inDir);
+        var rp = new ReaderParameters { AssemblyResolver = res, ReadingMode = ReadingMode.Immediate };
+        var asm = AssemblyDefinition.ReadAssembly(Path.Combine(inDir, "Assembly-CSharp.dll"), rp);
+        M = asm.MainModule;
+        Mod = AssemblyDefinition.ReadAssembly(modDll, rp).MainModule;
+        HooksT = Mod.GetType("DeckSplashRevival.Hooks");
+        BackendT = Mod.GetType("DeckSplashRevival.LocalBackend");
+        BotCamsT = Mod.GetType("DeckSplashRevival.BotCams");
+        try { Apply(); }
+        catch (Exception e) { Console.WriteLine("PATCH FAILED: " + e); return 1; }
+        if (M.AssemblyReferences.Any(r => r.Name == "Assembly-CSharp")) { Console.WriteLine("PATCH FAILED: self reference"); return 1; }
+        asm.Write(outPath);
+        Console.WriteLine("Total patch points: " + Count);
+        return 0;
+    }
+
+    static void Ok(string what) { Count++; Console.WriteLine("  ok  " + what); }
+
+    // ---------------- lookups ----------------
+    static TypeDefinition T(string name) { var t = M.GetType(name); if (t == null) throw new Exception("type not found: " + name); return t; }
+    static MethodDefinition Meth(string type, string name, int pc)
+    {
+        var ms = T(type).Methods.Where(m => m.Name == name && m.Parameters.Count == pc).ToList();
+        if (ms.Count != 1) throw new Exception($"{type}::{name}/{pc} matched {ms.Count}");
+        return ms[0];
+    }
+    static MethodDefinition[] Meths(string type, string name, int pc) { var ms = T(type).Methods.Where(m => m.Name == name && m.Parameters.Count == pc).ToArray(); if (ms.Length == 0) throw new Exception("none: " + type + "::" + name); return ms; }
+    static MethodDefinition MethWhere(string type, Func<MethodDefinition, bool> f)
+    {
+        var ms = T(type).Methods.Where(f).ToList();
+        if (ms.Count != 1) throw new Exception($"{type} predicate matched {ms.Count}");
+        return ms[0];
+    }
+    static MethodReference Imp(TypeDefinition t, string name)
+    {
+        var ms = t.Methods.Where(m => m.Name == name).ToList();
+        if (ms.Count != 1) throw new Exception($"hook {t.Name}::{name} matched {ms.Count}");
+        return M.ImportReference(ms[0]);
+    }
+    static MethodReference H(string n) => Imp(HooksT, n);
+    static MethodReference B(string n) => Imp(BackendT, n);
+    static IEnumerable<TypeDefinition> AllTypes(TypeDefinition t) { yield return t; foreach (var n in t.NestedTypes) foreach (var x in AllTypes(n)) yield return x; }
+    static bool IsObj(TypeReference t) => t.FullName == "System.Object";
+    static bool NeedsBox(TypeReference t) => t.IsValueType || t.IsGenericParameter;
+
+    // ---------------- IL helpers ----------------
+    static void LoadArgs(ILProcessor il, List<Instruction> list, MethodDefinition target, MethodReference hook, int hookOffset)
+    {
+        int hp = hookOffset;
+        if (target.HasThis) { list.Add(il.Create(OpCodes.Ldarg_0)); hp++; }
+        foreach (var p in target.Parameters)
+        {
+            if (hp >= hook.Parameters.Count) throw new Exception("hook " + hook.Name + " has too few parameters for " + target.FullName);
+            list.Add(il.Create(OpCodes.Ldarg, p));
+            if (IsObj(hook.Parameters[hp].ParameterType) && NeedsBox(p.ParameterType)) list.Add(il.Create(OpCodes.Box, p.ParameterType));
+            hp++;
+        }
+        if (hp != hook.Parameters.Count) throw new Exception("hook " + hook.Name + " parameter count mismatch for " + target.FullName);
+    }
+
+    static void Convert(ILProcessor il, List<Instruction> list, TypeReference from, TypeReference to)
+    {
+        bool fromVoid = from.FullName == "System.Void", toVoid = to.FullName == "System.Void";
+        if (toVoid) { if (!fromVoid) list.Add(il.Create(OpCodes.Pop)); return; }
+        if (fromVoid) throw new Exception("hook returns void but target needs " + to.FullName);
+        if (from.FullName == to.FullName) return;
+        if (IsObj(from))
+        {
+            if (NeedsBox(to)) list.Add(il.Create(OpCodes.Unbox_Any, to));
+            else if (!IsObj(to)) list.Add(il.Create(OpCodes.Castclass, to));
+            return;
+        }
+        throw new Exception("cannot convert " + from.FullName + " -> " + to.FullName);
+    }
+
+    static void Retarget(MethodBody body, Instruction oldI, Instruction newI, HashSet<Instruction> skip)
+    {
+        foreach (var ins in body.Instructions)
+        {
+            if (skip.Contains(ins)) continue;
+            if (ins.Operand == oldI) ins.Operand = newI;
+            else if (ins.Operand is Instruction[] arr) for (int k = 0; k < arr.Length; k++) if (arr[k] == oldI) arr[k] = newI;
+        }
+        foreach (var eh in body.ExceptionHandlers)
+        {
+            if (eh.TryEnd == oldI) eh.TryEnd = newI;
+            if (eh.HandlerEnd == oldI) eh.HandlerEnd = newI;
+        }
+    }
+
+    static void Replace(MethodDefinition target, MethodReference hook)
+    {
+        var body = target.Body;
+        body.Instructions.Clear(); body.ExceptionHandlers.Clear(); body.Variables.Clear(); body.InitLocals = false;
+        var il = body.GetILProcessor();
+        var list = new List<Instruction>();
+        LoadArgs(il, list, target, hook, 0);
+        list.Add(il.Create(OpCodes.Call, hook));
+        Convert(il, list, hook.ReturnType, target.ReturnType);
+        list.Add(il.Create(OpCodes.Ret));
+        foreach (var i in list) il.Append(i);
+        body.OptimizeMacros();
+        Ok("replace  " + target.FullName);
+    }
+
+    static void Empty(IEnumerable<MethodDefinition> targets)
+    {
+        foreach (var target in targets)
+        {
+            if (target.ReturnType.FullName != "System.Void") throw new Exception("Empty() needs void: " + target.FullName);
+            var body = target.Body;
+            body.Instructions.Clear(); body.ExceptionHandlers.Clear(); body.Variables.Clear();
+            body.GetILProcessor().Append(Instruction.Create(OpCodes.Ret));
+            Ok("disable  " + target.FullName);
+        }
+    }
+
+    static void Prefix(MethodDefinition target, MethodReference hook)
+    {
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        var first = body.Instructions[0];
+        var list = new List<Instruction>();
+        LoadArgs(il, list, target, hook, 0);
+        list.Add(il.Create(OpCodes.Call, hook));
+        if (hook.ReturnType.FullName != "System.Void") list.Add(il.Create(OpCodes.Pop));
+        foreach (var i in list) il.InsertBefore(first, i);
+        body.OptimizeMacros();
+        Ok("prefix   " + target.FullName);
+    }
+
+    static void Postfix(MethodDefinition target, MethodReference hook)
+    {
+        if (target.ReturnType.FullName != "System.Void") throw new Exception("Postfix needs void: " + target.FullName);
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        foreach (var ret in body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToList())
+        {
+            var list = new List<Instruction>();
+            LoadArgs(il, list, target, hook, 0);
+            list.Add(il.Create(OpCodes.Call, hook));
+            if (hook.ReturnType.FullName != "System.Void") list.Add(il.Create(OpCodes.Pop));
+            foreach (var i in list) il.InsertBefore(ret, i);
+            Retarget(body, ret, list[0], new HashSet<Instruction>(list));
+        }
+        body.OptimizeMacros();
+        Ok("postfix  " + target.FullName);
+    }
+
+    static void WrapReturn(MethodDefinition target, MethodReference hook)
+    {
+        var rt = target.ReturnType;
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        foreach (var ret in body.Instructions.Where(i => i.OpCode == OpCodes.Ret).ToList())
+        {
+            var list = new List<Instruction>();
+            if (NeedsBox(rt)) list.Add(il.Create(OpCodes.Box, rt));
+            LoadArgs(il, list, target, hook, 1);
+            list.Add(il.Create(OpCodes.Call, hook));
+            Convert(il, list, hook.ReturnType, rt);
+            foreach (var i in list) il.InsertBefore(ret, i);
+            Retarget(body, ret, list[0], new HashSet<Instruction>(list));
+        }
+        body.OptimizeMacros();
+        Ok("wrap     " + target.FullName);
+    }
+
+    static void RedirectCalls(MethodDefinition target, Func<MethodReference, bool> pred, MethodReference hook)
+    {
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        int n = 0;
+        foreach (var ins in body.Instructions.ToList())
+        {
+            if ((ins.OpCode == OpCodes.Call || ins.OpCode == OpCodes.Callvirt) && ins.Operand is MethodReference mr && pred(mr))
+            {
+                var originalReturn = mr.ReturnType;
+                ins.OpCode = OpCodes.Call; ins.Operand = hook;
+                if (originalReturn.FullName != hook.ReturnType.FullName)
+                {
+                    var tmp = new List<Instruction>();
+                    Convert(il, tmp, hook.ReturnType, originalReturn);
+                    var after = ins;
+                    foreach (var t in tmp) { il.InsertAfter(after, t); after = t; }
+                }
+                n++;
+            }
+        }
+        if (n == 0) throw new Exception("no call sites in " + target.FullName);
+        body.OptimizeMacros();
+        Ok($"redirect {target.FullName} ({n} call)");
+    }
+
+    static void ReplaceString(MethodDefinition target, string literal, MethodReference hook)
+    {
+        var body = target.Body;
+        int n = 0;
+        foreach (var ins in body.Instructions)
+            if (ins.OpCode == OpCodes.Ldstr && (string)ins.Operand == literal) { ins.OpCode = OpCodes.Call; ins.Operand = hook; n++; }
+        if (n == 0) throw new Exception("literal '" + literal + "' not found in " + target.FullName);
+        Ok($"string   {target.FullName} \"{literal}\" ({n})");
+    }
+
+    // ---------------- specific patches ----------------
+    static void PatchCloudScript()
+    {
+        var hook = B("CloudScript");
+        foreach (var m in T("Setup.PlayfabCloudScript").Methods.Where(x => x.Name == "Execute"))
+        {
+            var body = m.Body;
+            body.Instructions.Clear(); body.Variables.Clear(); body.ExceptionHandlers.Clear();
+            var il = body.GetILProcessor();
+            il.Append(il.Create(OpCodes.Ldarg_0));
+            il.Append(m.Parameters.Count >= 2 ? il.Create(OpCodes.Ldarg_1) : il.Create(OpCodes.Ldnull));
+            il.Append(il.Create(OpCodes.Ldtoken, m.GenericParameters[0]));
+            il.Append(il.Create(OpCodes.Call, hook));
+            il.Append(il.Create(OpCodes.Castclass, m.ReturnType));
+            il.Append(il.Create(OpCodes.Ret));
+            Ok("replace  " + m.FullName);
+        }
+    }
+
+    static void PatchMakeApiCall()
+    {
+        var m = MethWhere("PlayFab.Internal.PlayFabHttp", x => x.Name == "MakeApiCall" && x.HasGenericParameters);
+        var errParam = m.Parameters.First(p => p.Name == "errorCallback");
+        var body = m.Body;
+        body.Instructions.Clear(); body.Variables.Clear(); body.ExceptionHandlers.Clear();
+        var il = body.GetILProcessor();
+        il.Append(il.Create(OpCodes.Ldarg, m.Parameters[0]));
+        il.Append(il.Create(OpCodes.Ldarg, errParam));
+        il.Append(il.Create(OpCodes.Call, H("PlayFabCallFailed")));
+        il.Append(il.Create(OpCodes.Ret));
+        body.OptimizeMacros();
+        Ok("replace  " + m.FullName);
+    }
+
+    static void PatchExpectedPlayers()
+    {
+        var m = Meth("GameStateMachine.PrepareForGameState", "OnEnterState", 0);
+        var body = m.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        var sel = body.Instructions.First(i => i.OpCode == OpCodes.Call && i.Operand is GenericInstanceMethod g && g.Name == "Select" && g.GenericArguments.Count == 2 && g.GenericArguments[1].Name == "ExpectedPlayer");
+        var st = sel.Next;
+        if (st.OpCode != OpCodes.Stloc) throw new Exception("expected stloc after Select, got " + st.OpCode);
+        var v = (VariableDefinition)st.Operand;
+        var list = new[] { il.Create(OpCodes.Ldloc, v), il.Create(OpCodes.Call, H("AugmentExpectedPlayers")), il.Create(OpCodes.Castclass, v.VariableType), il.Create(OpCodes.Stloc, v) };
+        var after = st;
+        foreach (var i in list) { il.InsertAfter(after, i); after = i; }
+        body.OptimizeMacros();
+        Ok("augment  " + m.FullName);
+    }
+
+    static void PatchScreenCtor(string typeName)
+    {
+        var t = T(typeName);
+        var ctor = t.Methods.Single(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count >= 2 && m.Parameters[1].ParameterType.FullName.Contains("IGrouping"));
+        var body = ctor.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        var baseCall = body.Instructions.First(i => i.OpCode == OpCodes.Call && i.Operand is MethodReference mr && mr.Name == ".ctor");
+        var groups = ctor.Parameters[1];
+        var list = new[] { il.Create(OpCodes.Ldarg, groups), il.Create(OpCodes.Ldarg, ctor.Parameters[0]), il.Create(OpCodes.Call, H("LimitTeams")), il.Create(OpCodes.Castclass, groups.ParameterType), il.Create(OpCodes.Starg, groups) };
+        var after = baseCall;
+        foreach (var i in list) { il.InsertAfter(after, i); after = i; }
+        body.OptimizeMacros();
+        Ok("limit    " + ctor.FullName);
+    }
+
+    static void IsLocalRedirects()
+    {
+        var hook = H("IsLocalOrBot");
+        Func<MethodReference, bool> isLocal = mr => mr.Name == "get_IsLocal" && mr.DeclaringType.FullName == "Bossa.Skateyboard.PlayerState";
+        int n = 0;
+        foreach (var t in AllTypes(T("Bossa.Skateyboard.Shockwave")))
+            foreach (var m in t.Methods.Where(x => x.HasBody && x.Name.Contains("ShockwaveNearbyPlayers")))
+                if (m.Body.Instructions.Any(i => i.Operand is MethodReference mr && isLocal(mr))) { RedirectCalls(m, isLocal, hook); n++; }
+        foreach (var tn in new[] { "NetDisruptorWaveLogic", "NetBuffWaveLogic" })
+            foreach (var t in AllTypes(T(tn)))
+                foreach (var m in t.Methods.Where(x => x.HasBody))
+                    if (m.Body.Instructions.Any(i => i.Operand is MethodReference mr && isLocal(mr))) { RedirectCalls(m, isLocal, hook); n++; }
+        if (n == 0) throw new Exception("no IsLocal sites found");
+    }
+
+    // Every camera call made by skater code goes through a guard: bots get a stand-in camera and the calls do nothing.
+    static void CameraGuards()
+    {
+        GuardT = new TypeDefinition("DeckSplashRevival", "CameraGuards", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, M.TypeSystem.Object);
+        M.Types.Add(GuardT);
+        var isDummy = Imp(BotCamsT, "IsDummy");
+        var camFor = Imp(BotCamsT, "GameCameraFor");
+        int sites = 0;
+        foreach (var root in new[] { "Bossa.Skateyboard.SkateboardPhysicsControl", "Bossa.Skateyboard.BoardRotation", "Bossa.Skateyboard.GrindController", "Bossa.Skateyboard.PlayerScoreTracker" })
+            foreach (var t in AllTypes(T(root)))
+                foreach (var m in t.Methods.Where(x => x.HasBody))
+                {
+                    bool touched = false;
+                    foreach (var ins in m.Body.Instructions)
+                    {
+                        if ((ins.OpCode != OpCodes.Call && ins.OpCode != OpCodes.Callvirt) || !(ins.Operand is MethodReference mr)) continue;
+                        string dt = mr.DeclaringType.FullName;
+                        if (!mr.HasThis || mr is GenericInstanceMethod || (dt != "Bossa.Skateyboard.PlayerCameraController" && dt != "Bossa.Skateyboard.CameraController")) continue;
+                        ins.Operand = Guard(mr, ins.OpCode, isDummy, camFor);
+                        ins.OpCode = OpCodes.Call;
+                        sites++; touched = true;
+                    }
+                    if (touched) m.Body.OptimizeMacros();
+                }
+        Count++;
+        Console.WriteLine($"  ok  camera guards: {sites} call sites, {Guards.Count} guard methods");
+        if (sites == 0) throw new Exception("no camera call sites");
+    }
+
+    static MethodDefinition Guard(MethodReference target, OpCode opcode, MethodReference isDummy, MethodReference camFor)
+    {
+        string key = opcode.Name + " " + target.FullName;
+        if (Guards.TryGetValue(key, out var g)) return g;
+        var ret = target.ReturnType;
+        g = new MethodDefinition("G" + Guards.Count + "_" + target.Name.Replace(".", "_"), MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig, ret);
+        g.Parameters.Add(new ParameterDefinition("self", ParameterAttributes.None, target.DeclaringType));
+        foreach (var p in target.Parameters) g.Parameters.Add(new ParameterDefinition(p.Name, ParameterAttributes.None, p.ParameterType));
+        var il = g.Body.GetILProcessor();
+        var real = il.Create(OpCodes.Ldarg_0);
+        il.Append(il.Create(OpCodes.Ldarg_0));
+        il.Append(il.Create(OpCodes.Call, isDummy));
+        il.Append(il.Create(OpCodes.Brfalse, real));
+        if (target.Name == "get_GameCamera")
+        {
+            il.Append(il.Create(OpCodes.Ldarg_0));
+            il.Append(il.Create(OpCodes.Call, camFor));
+            il.Append(il.Create(OpCodes.Castclass, ret));
+        }
+        else if (ret.FullName == "System.Void") { }
+        else if (ret.IsValueType)
+        {
+            var v = new VariableDefinition(ret);
+            g.Body.Variables.Add(v); g.Body.InitLocals = true;
+            il.Append(il.Create(OpCodes.Ldloca, v));
+            il.Append(il.Create(OpCodes.Initobj, ret));
+            il.Append(il.Create(OpCodes.Ldloc, v));
+        }
+        else il.Append(il.Create(OpCodes.Ldnull));
+        il.Append(il.Create(OpCodes.Ret));
+        il.Append(real);
+        for (int i = 1; i < g.Parameters.Count; i++) il.Append(il.Create(OpCodes.Ldarg, g.Parameters[i]));
+        il.Append(il.Create(opcode, target));
+        il.Append(il.Create(OpCodes.Ret));
+        g.Body.OptimizeMacros();
+        GuardT.Methods.Add(g);
+        Guards[key] = g;
+        return g;
+    }
+
+    static void StaticCallAtStart(MethodDefinition target, MethodReference hook)
+    {
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        il.InsertBefore(body.Instructions[0], il.Create(OpCodes.Call, hook));
+        body.OptimizeMacros();
+        Ok("call-at-start " + target.FullName);
+    }
+
+    static void ArgRewrite(MethodDefinition target, int paramIndex, MethodReference hook)
+    {
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        var first = body.Instructions[0];
+        var p = target.Parameters[paramIndex];
+        var list = new List<Instruction>();
+        if (target.HasThis) list.Add(il.Create(OpCodes.Ldarg_0));
+        list.Add(il.Create(OpCodes.Ldarg, p));
+        if (NeedsBox(p.ParameterType)) list.Add(il.Create(OpCodes.Box, p.ParameterType));
+        list.Add(il.Create(OpCodes.Call, hook));
+        Convert(il, list, hook.ReturnType, p.ParameterType);
+        list.Add(il.Create(OpCodes.Starg, p));
+        foreach (var i in list) il.InsertBefore(first, i);
+        body.OptimizeMacros();
+        Ok("arg      " + target.FullName + " (" + p.Name + ")");
+    }
+
+    static bool IsSetResolution(MethodReference m) =>
+        m.Name == "SetResolution" && m.DeclaringType.FullName == "UnityEngine.Screen" && m.Parameters.Count == 4;
+
+    static void Apply()
+    {
+        Console.WriteLine("== startup / anti-cheat / services");
+        Prefix(Meth("GameStateMachine.Bootstrap", "Update", 0), H("Tick"));
+        Postfix(Meth("GameStateMachine.StartupState", "OnLoadBuildConfig", 1), H("AfterLoadBuildConfig"));
+        WrapReturn(Meth("Utils.BuildConfigUtils", "GetBuildConfig", 0), H("FixBuildConfig"));
+        Replace(Meth("GameStateMachine.ConnectToNeededServersState", "get_AssetsToLoad", 0), H("Boot_AssetsToLoad"));
+        Replace(Meth("GameStateMachine.ConnectToNeededServersState", "OnEnterState", 0), H("Boot_OnEnterState"));
+        Replace(Meth("Networking.ClientVersionExtensions", "ValidateClientVersion", 1), H("ResolvedObjectPromise"));
+        Replace(Meth("Networking.ClientVersionExtensions", "ClientVersionCheck", 1), H("ResolvedObjectPromise"));
+        string api = "Playfab.Api.PlayfabClientApiCall";
+        Replace(Meth(api, "GetCatalogItems", 1), B("GetCatalogItems"));
+        Replace(Meth(api, "GetInventory", 0), B("GetInventory"));
+        Replace(Meth(api, "UnlockLootBox", 2), B("UnlockLootBox"));
+        Replace(Meth(api, "Login", 0), B("Login"));
+        Replace(Meth(api, "GetBreakdown", 4), B("GetBreakdown"));
+        Replace(Meth(api, "GetExperienceTables", 0), B("GetExperienceTables"));
+        Replace(Meth(api, "CheckMailingListSubscriptionStatus", 1), B("CheckMailingList"));
+        Replace(Meth(api, "CheckIfEmailRewardClaimed", 0), B("CheckEmailReward"));
+        foreach (var n in new[] { "GrantBreadBoard", "GrantSurgeonBoard", "GrantAlphaBoard" }) Replace(Meth(api, n, 0), B("GrantBoard"));
+        PatchCloudScript();
+        Replace(Meth("Data.Stats.PlayfabStatsPromises", "GetCareerStats", 0), B("GetCareerStats"));
+        Replace(Meth("Data.Stats.PlayfabStatsPromises", "Save", 1), B("SaveCareerStats"));
+        Replace(Meth("PlayFab.Internal.PlayFabHttp", "IsClientLoggedIn", 0), H("True"));
+        PatchMakeApiCall();
+        Empty(Meths("Analytics.AnalyticsExtensions", "SendAnalyticsEvent", 1));
+        Empty(new[] { Meth("Analytics.AnalyticsExtensions", "SendError", 2) });
+        string neh = "GameStateMachine.NetworkExceptionHelpers";
+        WrapReturn(Meth(neh, "ExceptionMessageTitle", 1), H("ErrorTitle"));
+        WrapReturn(Meth(neh, "ExceptionAsUserFacingError", 1), H("ErrorText"));
+        WrapReturn(Meth(neh, "ExceptionAsError", 1), H("ErrorText"));
+        ReplaceString(Meth("GameStateMachine.UnrecoverableErrorState", "OnEnterState", 0), "Retry", H("RetryLabel"));
+
+        Console.WriteLine("== menus");
+        Postfix(Meth("GameStateMachine.MainMenuContainerState", "OnEnterState", 0), H("OnMainMenuContainerEnter"));
+        Postfix(Meth("GameStateMachine.MainMenuState", "OnEnterState", 0), H("OnMainMenuEnter"));
+        Prefix(Meth("GameStateMachine.MainMenuState", "OnExitState", 0), H("OnMainMenuExit"));
+        RedirectCalls(Meth("UI.Screens.MainMenuScreen", "Show", 1), mr => mr.Name == "SetButtonTexts", H("SetMainButtons"));
+
+        Console.WriteLine("== matchmaking / offline / online");
+        Replace(Meth("MatchMakingStateMachine.PartyHostWaitForStartState", "MatchMakingStarted", 0), H("MatchMakingStarted"));
+        Replace(Meth("MatchMakingStateMachine.PartyHostSearchForRoomState", "get_RetryCount", 0), H("SearchRetryCount"));
+        string gh = "MatchMakingStateMachine.GameHostWaitForPlayersReady";
+        Replace(Meth(gh, "Update", 1), H("GameHostUpdate"));
+        Postfix(Meth(gh, "OnEnterState", 0), H("GameHostEnter"));
+        Postfix(Meth(gh, "OnExitState", 0), H("GameHostExit"));
+        RedirectCalls(MethWhere("Networking.Setup.PunCreateRoom", m => m.Name == "CreateRoom" && m.IsStatic && m.Parameters.Count == 5),
+            mr => mr.Name == "CreateRoom" && mr.DeclaringType.Name == "PhotonNetwork" && mr.Parameters.Count == 3, H("CreateRoom"));
+        Replace(Meth("Bossa.Skateyboard.Networking.Playlist", "get_MaxPlayers", 0), H("MatchSize"));
+        Prefix(Meth("NetworkingPeer", "OpRaiseEvent", 4), H("OnRaiseEvent"));
+        ReplaceString(Meth("NetworkingPeer", "GetNameServerAddress", 0), "ns.exitgames.com", H("NameServerHost"));
+
+        Console.WriteLine("== bots / 12 players");
+        WrapReturn(MethWhere("PhotonPlayer", m => m.Name == "Find" && m.IsStatic && m.Parameters.Count == 1), H("FindPlayerFallback"));
+        Replace(Meth("Networking.Setup.PhotonRoomCustomPropertiesExtensions", "GetTeamIdFor", 1), H("GetTeamIdFor"));
+        PatchExpectedPlayers();
+        Postfix(Meth("GameStateMachine.WaitForClientsToConnectToMasterState", "OnEnterState", 0), H("SpawnBotAvatars"));
+        var setup = Meth("Game.Multiplayer.Player.PlayerDefinition", "SetupForPlay", 1);
+        Prefix(setup, H("BeforeSetupForPlay"));
+        Postfix(setup, H("AfterSetupForPlay"));
+        Postfix(Meth("GameStateMachine.Multiplayer.PlayingState", "OnEnterState", 0), H("OnPlayingEnter"));
+        Prefix(Meth("GameStateMachine.InGameState", "OnExitState", 0), H("OnInGameExit"));
+        Replace(Meth("Game.Multiplayer.Spawn.PlayerRespawner", "BuildRespawn", 0), H("BuildRespawn"));
+        CameraGuards();
+        IsLocalRedirects();
+        foreach (var s in new[] { "PreMatchScreen", "GameStatsScreen", "VictoryScreen", "DefeatScreen" }) PatchScreenCtor("UI.Screens.Multiplayer." + s);
+        Console.WriteLine("== 1.1 additions");
+        Replace(Meth("GameStateMachine.EndState", "get_AssetsToLoad", 0), H("Boot_AssetsToLoad"));
+        Replace(Meth("GameStateMachine.EndState", "OnEnterState", 0), H("QuitNow"));
+        Replace(Meth("GameStateMachine.EndState", "Update", 1), H("NoUpdate"));
+        Postfix(MethWhere("UI.Screens.OptionsScreen", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 2), H("OptionsCreated"));
+        Replace(Meth("UI.Screens.OptionsScreenData", "PopulateResolutionDropdown", 1), H("PopulateResolutions"));
+        Replace(Meth("UI.Screens.OptionsScreenData", "SetDropDownToCurrentlySelectedResolution", 2), H("SelectSavedResolution"));
+        Replace(Meth("UI.Screens.OptionsScreen", "ApplyResolution", 0), H("ApplyResolution"));
+        Postfix(Meth("Data.Settings.Video.VideoSettingsLoader", "ApplyPostProcessingSettings", 0), H("AfterPostProcessing"));
+        Postfix(Meth("Data.Settings.Video.VideoSettingsLoader", "ApplySettings", 0), H("AfterApplyVideoSettings"));
+        StaticCallAtStart(MethWhere("InControl.UnityInputDeviceManager", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0), H("RegisterControllerProfiles"));
+        StaticCallAtStart(MethWhere("InControl.NativeInputDeviceManager", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0), H("RegisterControllerProfiles"));
+        ArgRewrite(Meth("GameStateMachine.FreeLootBoxesScreen", "ShowPanel", 1), 0, H("MapFreeLootPanel"));
+        Replace(Meth("GameStateMachine.OpenLootBoxState", "OnSubmitEmail", 1), H("FreeLootSubmitEmail"));
+        Replace(Meth("GameStateMachine.FreeLootBoxesScreen", "Update", 1), H("NoUpdate"));
+        Console.WriteLine("== 1.3 additions");
+        const string lib = "Bossa.Skateyboard.MapLibrary";
+        Prefix(Meth(lib, "GetMapInfo", 1), H("EnsureMapsName"));
+        Prefix(Meth(lib, "GetMapsInfos", 0), H("EnsureMaps"));
+        Prefix(Meth(lib, "MapNameFromSceneName", 1), H("EnsureMapsName"));
+        StaticCallAtStart(Meth("GameStateMachine.PrepareForGameState", "<OnEntering>m__18", 1), H("AfterMapLoaded"));
+        Postfix(Meth("GameStateMachine.Multiplayer.CountdownState", "OnEnterState", 0), H("OnCountdownEnter"));
+        Console.WriteLine("== 1.3.1 additions");
+        Prefix(Meth("GameStateMachine.SinglePlayerStates.SinglePlayerSelectState", "OnEnterState", 0), H("OnFreeSkateMenu"));
+        WrapReturn(Meth("GameStateMachine.SinglePlayerStates.TransientData", "<get_OnEntering>m__3", 1), H("FreeSkateSceneLoaded"));
+        Console.WriteLine("== 1.4 additions");
+        // one Play button that asks Online or Offline
+        Replace(Meth("GameStateMachine.MainMenuState", "OnPlayOnline", 0), H("PlayPressed"));
+        ReplaceString(Meth("GameStateMachine.MainMenuState", "Update", 1), "Play Online", H("PlayLabel"));
+        ReplaceString(Meth("GameStateMachine.MainMenuState", "Update", 1), "Cancel MatchMaking", H("BusyLabel"));
+        // Skip Title Screen
+        Prefix(Meth("GameStateMachine.TitleState", "Update", 1), H("TitleUpdate"));
+        // loot boxes: wording, two items per box
+        Postfix(Meth("GameStateMachine.OpenLootBoxState", "OnEnterState", 0), H("OnLootScreenEnter"));
+        Postfix(Meth("GameStateMachine.OpenLootBoxState", "SetBoxContent", 2), H("AfterSetBoxContent"));
+        ReplaceString(Meth("GameStateMachine.OpenLootBoxState", "<OnFreeLootBoxClicked>m__6", 1), "Email reward already claimed!", H("FreeLootAlreadyClaimedText"));
+        // your music: starts with matches / Free Skate / challenges, stops for results and menus
+        Postfix(Meth("GameStateMachine.SinglePlayerStates.SinglePlayerState", "OnEnterState", 0), H("OnSinglePlayerEnter"));
+        Prefix(Meth("Audio.Music.Player", "PlayVictoryMusic", 0), H("OnMatchMusicEnd"));
+        Prefix(Meth("Audio.Music.Player", "PlayDefeatMusic", 0), H("OnMatchMusicEnd"));
+        Prefix(Meth("Audio.Music.Player", "PlayMenuMusic", 0), H("OnMenuMusic"));
+        // keyboard keys for the menu actions that only had controller buttons (matching the keyboard button prompts)
+        Postfix(MethWhere("MainMenuInputBindings", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0), H("MenuBindings"));
+        Console.WriteLine("== 1.5 additions");
+        // Window Mode (Fullscreen / Borderless Window / Windowed): every resolution change goes through Display
+        RedirectCalls(Meth("Data.Settings.Video.VideoSettingsLoader", "ApplySettings", 0), IsSetResolution, H("DisplaySetResolution"));
+        RedirectCalls(Meth("Data.Settings.Video.VideoSettingsLoader", "ApplyResolution", 2), IsSetResolution, H("DisplaySetResolution"));
+        // options page: one APPLY button; leaving the page drops what was not applied; DEFAULTS covers this mod's settings too
+        Prefix(Meth("UI.Screens.OptionsScreen", "Hide", 1), H("OptionsHidden"));
+        Postfix(Meth("UI.Screens.OptionsScreen", "RestoreDefaults", 0), H("OptionsDefaults"));
+        // smoother motion: the camera moves once per drawn frame instead of in the 50 Hz physics steps
+        RedirectCalls(Meth("Bossa.Skateyboard.PlayerCameraController", "FixedUpdate", 0), m => m.Name == "UpdateTransformAndFov", H("CameraFixedStep"));
+        RedirectCalls(Meth("Bossa.Skateyboard.PlayerCameraController", "LateUpdate", 0), m => m.Name == "UpdateTransformAndFov", H("CameraFrameStep"));
+        // Field of View (Options > General)
+        ArgRewrite(Meth("Game.Multiplayer.Camera.GameCamera", "SetFov", 1), 0, H("AdjustFov"));
+        ArgRewrite(Meth("Game.Multiplayer.Camera.UICamera", "SetFov", 1), 0, H("AdjustFov"));
+        // Skip Title Screen: no controller picture while the game starts
+        WrapReturn(Meth("GameStateMachine.StartupState", "get_Screen", 0), H("StartupScreenType"));
+        WrapReturn(Meth("GameStateMachine.ConnectToNeededServersState", "get_Screen", 0), H("StartupScreenType"));
+    }
+}

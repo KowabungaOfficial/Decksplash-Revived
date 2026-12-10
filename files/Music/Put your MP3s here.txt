@@ -1,0 +1,7 @@
+Put MP3 files in this folder (sub-folders work too) and DeckSplash Revival plays them during matches,
+Free Skate and challenges, instead of the game's own match music.
+
+Name the files  Artist - Song.mp3  and the game shows the artist and song when each one starts.
+
+Options > Audio has the My Music Volume slider, and switches for playing your music and showing song names.
+F8 skips to the next song.
