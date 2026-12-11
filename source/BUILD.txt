@@ -141,8 +141,13 @@ p2p/dsrnet    Rust source of dsr_net.dll, version 2 (1.9.11): iroh 1.7 for conne
           rustup's prebuilt std for that target wasn't reachable, so std was built from
           source: RUSTC_BOOTSTRAP=1 cargo build --release --lib -Zbuild-std=std,panic_abort
           --target i686-pc-windows-gnu). Its exports: dsr_net_version, dsr_net_start,
-          dsr_net_command, dsr_net_poll, dsr_net_stop (cdecl). The installer puts it in
+          dsr_net_command, dsr_net_poll, dsr_net_stop (cdecl; 1.9.16 adds dsr_net_tunnel_peer
+          and the dsr_fetch_* functions below). The installer puts it in
           Decksplash_Data\Plugins.
+          1.9.16: dsr_net_tunnel_peer(local_port, buf, cap) -> the node id behind a tunnel
+          connection to our match / standby server (recorded before any data is passed on;
+          the match server asks it when a player's message arrives, instead of relying only on
+          the "tunnel_in" event).
           1.9.16 adds downloads for UPDATE NOW (src/fetch.rs; the game's .NET 3.5 can't do
           GitHub's HTTPS): dsr_fetch_start(json) -> job id, dsr_fetch_status(id, buf, cap) ->
           JSON (state, received, total, status, body, files, error), dsr_fetch_forget(id).

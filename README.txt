@@ -62,6 +62,15 @@ NEW IN 1.9.16
   (your game is not changed) - checking that it waits for the game to close, installs
   everything (the mod, the network library, the songs) and then starts the game.
   Test 7 also checks the music credits on the Credits tab.
+* FIXED (P2P): the host's match server could fail to recognise a player who came in
+  through a P2P connection, and treat them like a second copy of the game on the host's
+  own PC. Then a player who had been voted out could get back in over P2P, and the log
+  didn't say "over P2P". The network library told the game who was behind each P2P
+  connection through a message the game picks up a moment later - sometimes after the
+  player's first message had already arrived. Now the match server asks the library at
+  that moment, and the library records the player before passing on any of their data.
+  It depended on timing: the P2P test on the build machine hit it in 7 of 10 runs with
+  one build of the library (never with 1.9.15's); with the fix it passed every run.
 * The installer can be run as  "Install Decksplash Revived.bat" /quiet "<game folder>"
   (what UPDATE NOW uses); run by hand it works exactly as before.
 * Online: 1.9.16 plays with 1.9.16.

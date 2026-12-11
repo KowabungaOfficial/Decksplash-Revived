@@ -86,6 +86,7 @@ namespace DeckSplashRevival.Net
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] static extern int dsr_net_command(byte[] json);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] static extern int dsr_net_poll(byte[] buf, int cap);
         [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] static extern void dsr_net_stop();
+        [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] static extern int dsr_net_tunnel_peer(int port, byte[] buf, int cap);
 
         static readonly object _lock = new object();
         static int _available = -1;               // -1 unknown, 0 no, 1 yes
@@ -299,10 +300,25 @@ namespace DeckSplashRevival.Net
         }
 
         /// <summary>The player (node id) behind a connection to our match server from 127.0.0.1:port, or null if it isn't a tunnel.</summary>
+        /// 1.9.16: asked from the library at that moment (it records the player before passing on any of their data); the
+        /// "tunnel_in" events alone could arrive after the player's first message, and the connection then looked local.
         public static string TunnelPeer(int localPort)
         {
+            if (Running && _directPeer)
+            {
+                try
+                {
+                    byte[] buf = new byte[128];
+                    int n = dsr_net_tunnel_peer(localPort, buf, buf.Length);
+                    if (n < 0) { buf = new byte[-n]; n = dsr_net_tunnel_peer(localPort, buf, buf.Length); }
+                    if (n > 0) return Encoding.UTF8.GetString(buf, 0, n);
+                }
+                catch (Exception e) { _directPeer = false; Note("the network library can't be asked who is behind a tunnel (" + e.GetType().Name + "); using its events"); }
+            }
             lock (_lock) { string p; return _tunnelIn.TryGetValue(localPort, out p) ? p : null; }
         }
+
+        static volatile bool _directPeer = true;
 
         /// <summary>How other players reach this node: "&lt;its relay&gt;/p2p/&lt;node id&gt;" (or a direct address); null if none yet.</summary>
         public static string ReachMe
