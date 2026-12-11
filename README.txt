@@ -1,8 +1,9 @@
-DECKSPLASH REVIVED 1.9.16
+DECKSPLASH REVIVED 1.9.17
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
-  * PLAY OFFLINE against bots (2 to 12 players, 8 by default)
+  * PLAY OFFLINE against bots (2 to 12 players, 8 by default) - and SPLIT-SCREEN: 2 to 4
+    players on one screen, each with their own controller, against bots
   * PLAY ONLINE: one player's game hosts the match and everyone connects to them. Public
     matches go on a world match list (on public relays, no servers of our own) so players
     anywhere can find them; or share an invite code. P2P mode needs no router ports, and
@@ -14,8 +15,9 @@ Makes the old Decksplash build playable again:
   * 25 NEW DECKS (art underneath, their own grip tape on top) with matching designed
     trucks and wheels - won from loot boxes
   * Loot boxes work again: one per level up, plus a one-time free box
-  * MUSIC: 13 songs by Melodic In Fusion come with the mod (CC BY 4.0), and you can drop
-    your own MP3s in the Music folder; a music player is on the pause menu
+  * MUSIC: 13 songs by Melodic In Fusion (CC BY 4.0) - one button in Options > Audio gets
+    them - and you can drop your own MP3s in the Music folder; a music player is on the
+    pause menu
   * UPDATE NOW: when a new version is out, a button on the main menu downloads and
     installs it (never required)
   * Button prompts that match what you play with: keyboard, Xbox, PlayStation or Switch
@@ -25,6 +27,49 @@ Makes the old Decksplash build playable again:
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.17
+-------------
+* SPLIT-SCREEN: Play > Play Offline > Split-Screen (2-4 Players). 2 to 4 players on this PC
+  play a match together against bots, each on their own part of the screen.
+  - Joining: each player presses A / Cross on their controller (Enter on the keyboard) to
+    take the next place. The first to join is Player 1. Left / Right on your controller
+    (the arrow keys on the keyboard) switches your team, yellow or blue. Y / Triangle
+    (Backspace) leaves. Select a player's row and press A / Enter to type their name.
+    Start Match when everyone is in (2 or more). Bots fill the other places; the match is
+    made big enough for the team with the most players.
+  - Names and teams are kept per player number (Player 1, Player 2 ...) until you change
+    them (DeckSplashRevival.ini, [SplitScreen]). Player 1's name starts as your own name.
+  - The screen: 2 players top and bottom; 3 or 4 players in quarters (with 3, the fourth
+    quarter shows the arena from above). Each player has their own camera and their own
+    HUD (score, shockwave meter, minimap, markers over the other players), sized to their
+    part of the screen. Each part keeps a full screen's sideways view (so 2-player views
+    are wide and short). Sounds come from wherever the nearest player is.
+  - Controls: each player's controller only works their own skater. The keyboard and mouse
+    belong to whoever joined with them, or to Player 1 as well if nobody did. Remapped
+    controls (Options > Controls) apply to everyone.
+  - Any player's Start opens the pause menu; nobody skates while it's open (the match clock
+    keeps running, as it always has in this game). Your names, teams and the results
+    screen show the players' names; only Player 1 earns XP and loot boxes.
+  - Split-screen is offline only.
+* MUSIC as its own download. The songs are no longer inside the mod's zip: each GitHub
+  release has the mod (Decksplash-Revived-1.9.x.zip) and the songs (addedmusic.zip).
+  - Options > Audio > Included Music (under Shuffle Songs): DOWNLOAD fetches addedmusic.zip
+    from the latest release and puts the songs in your Music folder. It says INSTALLED
+    (greyed out) when all the included songs are there, also right after the download.
+  - UPDATE NOW: the new version lists its songs; if you have them all (or deleted some on
+    purpose), only the mod is downloaded. Otherwise addedmusic.zip is downloaded too and the
+    missing songs are added ("Downloading music - 42%" on the button).
+  - Installing by hand: unzip addedmusic.zip into the Music folder in your game folder (or
+    use the Included Music button).
+  Songs already in the Music folder are never replaced, and your own songs are left alone.
+* "Test Online Play.bat" has a 10th test (press 0): split-screen with virtual controllers
+  for 2, 3 and 4 players - joining, teams, names, each player's part of the screen, camera
+  and HUD, each controller driving only its own skater, the pause menu - with pictures.
+  Test 9 now also covers the separate music download and the Included Music button, and
+  test 7 checks the Included Music row.
+* Online: 1.9.17 plays with 1.9.17.
 
 
 NEW IN 1.9.16
@@ -441,6 +486,26 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.17's split-screen could not be run here (no Windows, no game window). It is built
+  from the game's own parts: each extra player's camera and HUD are made exactly the way
+  the game makes Player 1's, and their skaters the way the mod already makes bots' skaters
+  (which play in every offline match). Checked outside the game: the screen layouts and the
+  gaps between parts, the field of view kept sideways, the room size for the teams chosen,
+  names cleaned for the roster, the join screen's rows, the roster carrying the extra
+  players, and that the installed game calls the mod where split-screen needs it (the HUD
+  picking its player, the match being prepared, starting, counting down, playing, pausing
+  and resuming). Not seen: any of it on screen, real controllers joining, playing a whole
+  match. Test 10 does it all in the game with virtual controllers - please run it and send
+  the results and pictures. Things only real hands can show: whether 4 players on one PC
+  run smoothly (four cameras, each with the game's screen effects) and how the HUD sizes
+  feel in quarters.
+* 1.9.17's separate music download: GitHub's "latest release" download address was checked
+  with the library (it gave the real release's file); addedmusic.zip itself isn't on
+  GitHub until you publish a release with it, so until then the Included Music button says
+  "Failed - Try Again" (the log says HTTP 404). Checked outside the game: a release's
+  addedmusic.zip found and never taken for the mod's zip, which songs count as there (any
+  folder, any case), songs moved in without replacing any, songs deleted on purpose left
+  out by updates but brought back by the button, and the button's wording.
 * 1.9.16's UPDATE NOW could not be run in the game here (no Windows). Checked outside the
   game: the network library on GitHub itself - it read this project's real releases answer
   and downloaded the real 109 MB release zip through GitHub's redirect, and its unpacking

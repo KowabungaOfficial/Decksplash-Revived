@@ -297,6 +297,15 @@ namespace DeckSplashRevival
                     Check(Mathf.Abs(dx) < 6f, "CONTROLS: the key list sits under its column headings (" + dx.ToString("0") + " px apart)");
                 }
             }
+            if (tab == OptionsTabs.Audio)
+            {
+                Button mb = OptionsExtras.MusicButton;
+                Text mt = OptionsExtras.MusicButtonText;
+                bool installed = MusicPack.Installed;
+                Check(mb != null && mb.gameObject.activeInHierarchy && mt != null && mt.text == (installed ? "Installed" : "Download") && mb.interactable == !installed,
+                      "AUDIO: Included Music is under Shuffle Songs and says \"" + (mt != null ? mt.text : "?") + "\" (" + MusicPack.Missing(MusicPack.Folder, MusicPack.SongFiles, false).Count
+                      + " of " + MusicPack.SongFiles.Count + " included songs missing from the Music folder" + (installed ? "; greyed out" : "") + ")");
+            }
             if (tab == OptionsTabs.Credits)
             {
                 Text credits = data.CreditScrollRect != null && data.CreditScrollRect.content != null ? data.CreditScrollRect.content.GetComponent<Text>() : null;
@@ -503,13 +512,15 @@ namespace DeckSplashRevival
                         bool shown = Updater.UpdateButton != null && Updater.UpdateButton.gameObject.activeSelf;
                         Check(shown == (Updater.Current == Updater.State.Available), "UPDATE NOW is " + (shown ? "shown" : "hidden") + " (only when there is an update)");
                         if (r == null || Util.Blank(r.Zip)) { Say("note: the latest release has no zip, so downloading wasn't tried"); Finish(); return; }
-                        Say("release zip: " + r.ZipName + ", " + (r.ZipSize / (1024 * 1024)) + " MB");
-                        // pretend a newer version is out: the real zip is downloaded and unpacked into the test folder; nothing is installed
-                        // a stand-in game folder in the test folder: the update is downloaded into it and installed there
+                        _rel = r;
+                        Say("release zip: " + r.ZipName + ", " + (r.ZipSize / (1024 * 1024)) + " MB; " + (r.MusicZip != null ? MusicPack.ZipName + ": " + (r.MusicZipSize / (1024 * 1024)) + " MB" : "no " + MusicPack.ZipName + " (the music part isn't tested)"));
+                        // pretend a newer version is out: the real zips are downloaded into a stand-in game folder in the test
+                        // folder and installed there; the real game and its Music folder are not changed
                         _fakeGame = Path.Combine(_dir, "stand-in game");
                         Updater.TestFolder = Path.Combine(_fakeGame, Updater.FolderName);
-                        Updater.TestPretend(new Updater.Release { Tag = "v99.0.0", Version = "99.0.0", Page = r.Page, Zip = r.Zip, ZipName = r.ZipName, ZipSize = r.ZipSize });
-                        Next("pretending 99.0.0 is out");
+                        MusicPack.TestFolder = Path.Combine(_fakeGame, "Music");
+                        Updater.TestPretend(new Updater.Release { Tag = "v99.0.0", Version = "99.0.0", Page = r.Page, Zip = r.Zip, ZipName = r.ZipName, ZipSize = r.ZipSize, MusicZip = r.MusicZip, MusicZipSize = r.MusicZipSize });
+                        Next("pretending 99.0.0 is out (the stand-in game has no songs yet)");
                     }
                     else if (InStep > 60f) { Fail("GitHub didn't answer in 60 s"); Finish(); }
                     break;
@@ -520,23 +531,32 @@ namespace DeckSplashRevival
                         Check(Updater.UpdateButton != null && Updater.UpdateButton.gameObject.activeInHierarchy && label != null && label.text.StartsWith("UPDATE NOW"),
                               "the main menu shows the button: \"" + (label != null ? label.text : "") + "\"");
                         Shot("updater 1 update now");
+                        _sawMusic = false;
                         Updater.Pressed();
                         Next("pressed UPDATE NOW: downloading");
                     }
                     break;
                 case 3:
+                    if (Updater.Current == Updater.State.DownloadingMusic && !_sawMusic) { _sawMusic = true; Shot("updater 2 downloading music"); }
                     if (Updater.Current == Updater.State.Ready || Updater.Current == Updater.State.Failed)
                     {
                         Check(Updater.Current == Updater.State.Ready, "downloaded and unpacked in " + InStep.ToString("0") + " s" + (Updater.Current == Updater.State.Failed ? " - failed: " + Updater.Error : ""));
                         if (Updater.Current != Updater.State.Ready) { Finish(); return; }
                         string pkg = Updater.PackageIn(Path.Combine(Updater.TestFolder, "99.0.0"));
-                        string music = pkg != null ? Path.Combine(Path.Combine(pkg, "files"), "Music") : "";
-                        int songs = Directory.Exists(music) ? Directory.GetFiles(music, "*.mp3").Length : 0;
                         Check(pkg != null, "the download is a Decksplash Revived package (installer and mod files in place)");
-                        Say("the release's Music folder has " + songs + " song(s)" + (File.Exists(Path.Combine(music, "Music credits.txt")) ? " and Music credits.txt" : ""));
+                        List<string> list = pkg != null ? MusicPack.ReadList(Path.Combine(Path.Combine(Path.Combine(pkg, "files"), "Music"), MusicPack.ListName)) : null;
+                        Say("the release lists " + (list != null ? list.Count + " included song(s)" : "no included songs (no " + MusicPack.ListName + ")"));
+                        if (_rel.MusicZip != null && list != null && list.Count > 0)
+                        {
+                            List<string> missing = MusicPack.Missing(MusicPack.TestFolder, list, false);
+                            Check(_sawMusic && Updater.MusicStep.StartsWith("added") && missing.Count == 0,
+                                  "the stand-in game had none of the songs, so " + MusicPack.ZipName + " was downloaded and the songs put in its Music folder (" + Updater.MusicStep + "; "
+                                  + (list.Count - missing.Count) + " of " + list.Count + " there)");
+                            Check(MusicPack.AddedBefore(MusicPack.TestFolder).Count == list.Count, "...and listed as added, so a song deleted later isn't added again by an update");
+                        }
                         Text label = Updater.UpdateButton.GetComponentInChildren<Text>(true);
                         Check(label.text.StartsWith("INSTALL 99.0.0"), "the button now says \"" + label.text + "\"");
-                        Shot("updater 2 install and restart");
+                        Shot("updater 3 install and restart");
                         // the stand-in game: just what the installer looks for (the game's code file, a settings file so the
                         // real game's window setting isn't touched), and an empty Decksplash.exe that is never run
                         Directory.CreateDirectory(Path.Combine(_fakeGame, Path.Combine("Decksplash_Data", "Managed")));
@@ -578,18 +598,49 @@ namespace DeckSplashRevival
                             if (md5(Path.Combine(data, f)) != md5(Path.Combine(from, f)) || md5(Path.Combine(data, f)) == "missing") { same = false; Say("  not installed: " + f); }
                         Check(same, "the stand-in game now has the new version's mod, game code and network library");
                         Check(File.Exists(Path.Combine(Path.Combine(_fakeGame, "Decksplash Revived Backup"), "Assembly-CSharp.dll")), "...and its original game code is in \"Decksplash Revived Backup\"");
-                        string music = Path.Combine(_fakeGame, "Music");
-                        int songs = Directory.Exists(music) ? Directory.GetFiles(music, "*.mp3").Length : 0;
-                        int shipped = pkg != null && Directory.Exists(Path.Combine(Path.Combine(pkg, "files"), "Music")) ? Directory.GetFiles(Path.Combine(Path.Combine(pkg, "files"), "Music"), "*.mp3").Length : -1;
-                        Check(songs == shipped, "the songs that come with the release were copied to its Music folder (" + songs + " of " + shipped + ")");
-                        string added = Path.Combine(music, "Songs added by Decksplash Revived.txt");
-                        if (shipped > 0) Check(File.Exists(added) && File.ReadAllLines(added).Count(l => l.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) == shipped,
-                                               "...and listed as added, so a song deleted later isn't added again by the next update");
+                        if (_rel.MusicZip == null) { Finish(); return; }
+                        // round 2: the stand-in game has the songs now, so the next update mustn't download addedmusic.zip
+                        _songsBefore = MusicPack.Present(MusicPack.TestFolder).Count;
+                        _sawMusic = false;
+                        Updater.TestPretend(new Updater.Release { Tag = "v99.0.1", Version = "99.0.1", Page = _rel.Page, Zip = _rel.Zip, ZipName = _rel.ZipName, ZipSize = _rel.ZipSize, MusicZip = _rel.MusicZip, MusicZipSize = _rel.MusicZipSize });
+                        Updater.Pressed();
+                        Next("pretending 99.0.1 is out and pressing UPDATE NOW again (the stand-in game has the songs now)");
+                    }
+                    break;
+                case 5:
+                    if (Updater.Current == Updater.State.DownloadingMusic) _sawMusic = true;
+                    if (Updater.Current == Updater.State.Ready || Updater.Current == Updater.State.Failed)
+                    {
+                        Check(Updater.Current == Updater.State.Ready && !_sawMusic && Updater.MusicStep == "not needed" && MusicPack.Present(MusicPack.TestFolder).Count == _songsBefore,
+                              "every included song was already there, so only the mod was downloaded - " + MusicPack.ZipName + " was skipped (" + Updater.MusicStep + ")");
+                        // Options > Audio > Included Music: the latest release's addedmusic.zip, into a folder of its own
+                        MusicPack.TestReset(Path.Combine(_dir, "Included Music button"), null);
+                        Check(!MusicPack.Installed && MusicPack.Label(MusicPack.Current, false, 0, 0) == "Download" && MusicPack.CanPress(MusicPack.Current, false),
+                              "Options > Audio > Included Music with no songs: \"Download\", can be pressed");
+                        MusicPack.Download();
+                        Next("Included Music: downloading the latest release's " + MusicPack.ZipName);
+                    }
+                    else if (InStep > 900f) { Fail("the second update didn't finish in 15 minutes"); Finish(); }
+                    break;
+                case 6:
+                    if (MusicPack.Current == MusicPack.State.Done || MusicPack.Current == MusicPack.State.Failed)
+                    {
+                        bool installed = MusicPack.Installed;
+                        Check(MusicPack.Current == MusicPack.State.Done && installed, "Included Music downloaded " + MusicPack.LastAdded + " song(s) in " + InStep.ToString("0") + " s"
+                              + (MusicPack.Current == MusicPack.State.Failed ? " - failed: " + MusicPack.Error + " (" + MusicPack.Url + ")" : ""));
+                        Check(MusicPack.Label(MusicPack.Current, installed, 0, 0) == "Installed" && !MusicPack.CanPress(MusicPack.Current, installed),
+                              "...and now says \"Installed\" and can't be pressed (greyed out)");
+                        Check(!Directory.Exists(MusicPack.DownloadFolder), "its download folder was cleaned up");
                         Finish();
                     }
+                    else if (InStep > 900f) { Fail("Included Music didn't finish in 15 minutes"); Finish(); }
                     break;
             }
         }
+
+        static Updater.Release _rel;
+        static bool _sawMusic;
+        static int _songsBefore;
 
         static string _fakeGame, _script;
         static System.Diagnostics.Process _waitFor, _finish;
@@ -940,6 +991,7 @@ namespace DeckSplashRevival
                 if (_scenario == "options") { OptionsTest(); return; }
                 if (_scenario == "graphics") { GraphicsTest(); return; }
                 if (_scenario == "updater") { UpdaterTest(); return; }
+                if (_scenario == "splitscreen") { SplitTest(); return; }
                 bool p2p = _scenario == "p2p" || _scenario == "p2prelay";
                 if (Time.unscaledTime - _start > (p2p ? 660f : 480f)) { Fail("timed out at step " + _step); Finish(); return; }
                 if (p2p) { if (_role == "host") P2pHost(); else P2pJoin(); return; }

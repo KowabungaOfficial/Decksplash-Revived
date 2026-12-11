@@ -425,7 +425,8 @@ namespace DeckSplashRevival
         public static float AdjustFov(object camera, object fov)
         {
             float f = fov is float ? (float)fov : 60f;
-            return Mathf.Clamp(f + (Config.FieldOfView - 60f), 20f, 170f);
+            f = Mathf.Clamp(f + (Config.FieldOfView - 60f), 20f, 170f);
+            return SplitScreen.Active ? SplitScreen.AdjustFov(camera, f) : f;   // 1.9.17: a part of the screen keeps the full screen's sideways view
         }
     }
 }

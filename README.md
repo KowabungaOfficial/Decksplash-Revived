@@ -19,10 +19,10 @@ Decksplash is back. Now with modern features including FOV slider, Better Contro
 DeckSplash Revival restores the original Decksplash build, making it playable
 again without Easy Anti-Cheat, a Steam login, or the discontinued Bossa/PlayFab
 servers. It preserves the game's original graphics, menus and gameplay while
-adding offline bots, online multiplayer (no accounts, with host migration), seven new maps, modern PC settings,
-music (13 songs included, or add your own), controller support and restored cosmetic progression.
+adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), seven new maps,
+modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.16** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.17** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -35,11 +35,14 @@ Installation
 > https://steamdb.info/sub/205020/
 > After that you can put the game where you'd like.
 
-1. Download the release zip and copy the "Decksplash Revived" folder from it into your
-   game directory, where Decksplash.exe is located.
+1. Download the release zip (Decksplash-Revived-1.9.x.zip) and copy the "Decksplash Revived"
+   folder from it into your game directory, where Decksplash.exe is located.
 2. Run "Install Decksplash Revived.bat". The installer backs up the original
    Assembly-CSharp.dll and globalgamemanagers files to "Decksplash Revived Backup".
 3. Launch the game using Decksplash.exe.
+
+For the included songs, use Options > Audio > Included Music in the game, or download
+addedmusic.zip from the same release and unzip it into the Music folder in your game directory.
 
 To undo everything, run "Uninstall Decksplash Revived.bat".
 
@@ -50,7 +53,8 @@ When a new version is released here, an UPDATE NOW button appears on the main me
 (under the GitHub link). Press it to download the update; it then says INSTALL AND
 RESTART, which closes the game, runs the new installer and starts the game again.
 Updating is never required: the button just stays there until you update. To turn the
-check off, set CheckForUpdates=false in DeckSplashRevival.ini.
+check off, set CheckForUpdates=false in DeckSplashRevival.ini. If you already have all the
+included songs, only the mod is downloaded; otherwise the missing songs come too.
 
 Updating by hand: run the new version's installer. Your existing settings are preserved.
 
@@ -64,6 +68,17 @@ OFFLINE PLAY
 Select Play > Play Offline from the main menu. A match begins with bots filling
 all remaining player slots. Match Settings controls player count, bot skill
 and map selection.
+
+SPLIT-SCREEN
+-------
+Play > Play Offline > Split-Screen (2-4 Players): 2 to 4 players on one screen against bots.
+
+- Each player presses A / Cross on their controller (Enter on the keyboard) to join.
+- Left / Right on your controller (arrow keys) switches your team; Y / Triangle (Backspace) leaves.
+- Select a player and press A / Enter to type their name. Names and teams are kept until changed.
+- 2 players split top and bottom; 3 or 4 players get quarters (with 3, the fourth shows the arena).
+- Each player has their own camera and HUD, and each controller only works its own skater.
+- Split-screen is offline only.
 
 ONLINE PLAY
 ------
@@ -267,9 +282,10 @@ DeckSplashRevival.ini.
 CUSTOM MUSIC
 ===============
 
-The Music folder next to Decksplash.exe comes with 13 songs by Melodic In Fusion
-(see Music Credits below). Add your own MP3 files there too; subfolders are supported.
-A song you delete isn't added back by later updates.
+13 songs by Melodic In Fusion (see Music Credits below) are available as addedmusic.zip on
+each release: Options > Audio > Included Music downloads them into the Music folder next to
+Decksplash.exe. Add your own MP3 files there too; subfolders are supported. A song you delete
+isn't added back by later updates.
 
 Recommended filename formats:
 
@@ -287,6 +303,8 @@ Options > Audio:
   Play My Music     Enable or disable custom music; displays song count.
   Show Song Names   Enable or disable the Now Playing card.
   Shuffle Songs     Random playback; disable to play in filename order.
+  Included Music    Download downloads the included songs (addedmusic.zip from the latest
+                    release) into the Music folder; it says Installed once they're all there.
 
 Press F8 to skip to the next song. To use another music directory, set
 MusicFolder= under [Music] in DeckSplashRevival.ini.
@@ -342,7 +360,7 @@ The songs in the Music folder are by **Melodic In Fusion** - https://melodinfusi
 Licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 The recordings are unchanged (only the file names were set to "Artist - Song.mp3").
 They are also credited in Options > Credits and in Music\Music credits.txt. The songs
-are in the release zips, not in this repository.
+are in each release's addedmusic.zip, not in this repository.
 
 
 SOURCE CODE AND LICENSING

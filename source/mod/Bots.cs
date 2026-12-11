@@ -20,10 +20,12 @@ namespace DeckSplashRevival
     {
         public int ActorId, Team, Slot, Skill, Level;
         public string UserId, Name, Deck, Truck, Wheel;
+        /// <summary>1.9.17: a split-screen player on this PC (their player number - 1: 1 to 3), not a bot; 0 = a bot.</summary>
+        public int Guest;
 
         public string Serialize()
         {
-            return string.Join("|", new[] { ActorId.ToString(), UserId, Name, Team.ToString(), Slot.ToString(), Deck ?? "", Truck ?? "", Wheel ?? "", Skill.ToString(), Level.ToString() });
+            return string.Join("|", new[] { ActorId.ToString(), UserId, Name, Team.ToString(), Slot.ToString(), Deck ?? "", Truck ?? "", Wheel ?? "", Skill.ToString(), Level.ToString(), Guest.ToString() });
         }
 
         public static BotInfo Parse(string s)
@@ -33,7 +35,8 @@ namespace DeckSplashRevival
             return new BotInfo
             {
                 ActorId = int.Parse(p[0]), UserId = p[1], Name = p[2], Team = int.Parse(p[3]), Slot = int.Parse(p[4]),
-                Deck = p[5], Truck = p[6], Wheel = p[7], Skill = int.Parse(p[8]), Level = int.Parse(p[9])
+                Deck = p[5], Truck = p[6], Wheel = p[7], Skill = int.Parse(p[8]), Level = int.Parse(p[9]),
+                Guest = p.Length > 10 ? int.Parse(p[10]) : 0
             };
         }
     }
@@ -150,14 +153,17 @@ namespace DeckSplashRevival
             foreach (PhotonPlayer p in PhotonNetwork.playerList)
             {
                 int t;
-                if (p.userId != null && dist.TryGetValue(p.userId, out t)) counts[Mathf.Clamp(t, 0, 1)]++;
+                if (SplitScreen.Active && p.isLocal) counts[SplitScreen.PlayerOneTeam - 1]++;   // 1.9.17: Player 1's chosen team
+                else if (p.userId != null && dist.TryGetValue(p.userId, out t)) counts[Mathf.Clamp(t, 0, 1)]++;
                 else counts[counts[0] <= counts[1] ? 0 : 1]++;
             }
+            // 1.9.17: split-screen players 2-4 first (their own teams), then bots fill the rest
+            List<BotInfo> bots = SplitScreen.Guests(counts);
+            int guests = bots.Count;
             bool fill = PhotonNetwork.offlineMode || Config.FillWithBots;
-            int humans = PhotonNetwork.room.playerCount;
+            int humans = PhotonNetwork.room.playerCount + guests;
             int wanted = fill ? Mathf.Max(0, max - humans) : 0;
             List<string> names = Names.OrderBy(n => UnityEngine.Random.value).ToList();
-            List<BotInfo> bots = new List<BotInfo>();
             for (int i = 0; i < wanted; i++)
             {
                 int team = counts[0] <= counts[1] ? 0 : 1;
@@ -165,8 +171,8 @@ namespace DeckSplashRevival
                 if (counts[team] >= perTeam) break;
                 BotInfo b = new BotInfo
                 {
-                    ActorId = BotRegistry.FirstActor + i,
-                    UserId = BotRegistry.UserPrefix + (i + 1),
+                    ActorId = BotRegistry.FirstActor + bots.Count,
+                    UserId = BotRegistry.UserPrefix + (bots.Count + 1),
                     Name = "BOT " + names[i % names.Count],
                     Team = team + 1,
                     Slot = counts[team],
@@ -180,7 +186,7 @@ namespace DeckSplashRevival
                 bots.Add(b);
             }
             BotRegistry.Write(bots);
-            Log.Info("Bots for this match: " + bots.Count + " (" + Config.SkillName + "). Teams: " + counts[0] + " vs " + counts[1]);
+            Log.Info("Bots for this match: " + (bots.Count - guests) + " (" + Config.SkillName + ")" + (guests > 0 ? ", plus " + guests + " split-screen player(s)" : "") + ". Teams: " + counts[0] + " vs " + counts[1]);
         }
 
         /// <summary>Host only: create the bots' skaters the same way the game creates players' skaters.</summary>
@@ -211,8 +217,10 @@ namespace DeckSplashRevival
         {
             try
             {
-                if (HostBot(pd) == null) return;
+                BotInfo b = HostBot(pd);
+                if (b == null) return;
                 Player player = pd.GetComponent<Player>();
+                if (player != null && SplitScreen.BeforeSetup(player, b)) return;   // 1.9.17: a split-screen player's own camera
                 if (player != null) player.CameraController = BotCams.Create(player);
             }
             catch (Exception e) { Log.Exception("BeforeSetup", e); }
@@ -223,9 +231,17 @@ namespace DeckSplashRevival
             try
             {
                 BotInfo b = HostBot(pd);
-                if (b == null) return;
+                if (b == null)
+                {
+                    // 1.9.17: in split-screen, Player 1's controls (made by the game) hear only Player 1's controller
+                    PlayerState ps = pd != null ? pd.GetComponent<PlayerState>() : null;
+                    Player me = pd != null ? pd.GetComponent<Player>() : null;
+                    if (SplitScreen.Active && ps != null && ps.IsLocal && me != null) SplitScreen.BindPlayerOne(me.Input.Controls);
+                    return;
+                }
                 Player player = pd.GetComponent<Player>();
                 if (player == null) return;
+                if (SplitScreen.AfterSetup(pd, player, b)) return;   // 1.9.17: a split-screen player, not a bot
                 BotInputState input = new BotInputState();
                 player.Input.Controls = BotControls.Create(input);
                 SpawnLocator locator = UnityEngine.Object.FindObjectOfType<SpawnLocator>();
@@ -315,6 +331,7 @@ namespace DeckSplashRevival
             foreach (BotBrain brain in Active) brain.Shutdown();
             Active.Clear();
             BotCams.Clear();
+            try { SplitScreen.OnMatchEnded(); } catch (Exception e) { Log.Exception("split-screen end", e); }
         }
 
         public static void Tick(float dt)

@@ -17,7 +17,7 @@ namespace DeckSplashRevival
 {
     public static class Menu
     {
-        enum PanelKind { None, Play, Online, Join, Browse, Quick, Lobby, Settings, Maps, Offline, Quit }
+        enum PanelKind { None, Play, Online, Join, Browse, Quick, Lobby, Settings, Maps, Offline, Quit, Split }
 
         static UI.Screens.MainMenuScreenData _data;
         static UIButton _play, _settingsBtn, _panelOrigin, _freeSkate, _help, _exitBtn;
@@ -39,6 +39,7 @@ namespace DeckSplashRevival
         static Func<char, bool> _editAllow;
         static Action<string> _editCommit;
         static Action _editSubmit;
+        static int _editRow;
         // map picker
         static List<string> _mapValues;
         // online lists
@@ -252,7 +253,17 @@ namespace DeckSplashRevival
                         "Join Public Match", "Host Public Match", "Host Invite-Only Match", "Join with Invite Code", WorldLink.Wanted ? "Browse Matches" : "Find Matches on Your Network",
                         "Network: " + NetworkLabel(Config.Network), "Maps: " + MapChoice.Label, "Back"
                     };
-                case PanelKind.Offline: return new[] { "Join Offline Match", "Maps: " + MapChoice.Label, "Back" };
+                case PanelKind.Offline: return new[] { "Join Offline Match", "Split-Screen (2-4 Players)", "Maps: " + MapChoice.Label, "Back" };
+                case PanelKind.Split:
+                    {
+                        List<string> l = new List<string>();
+                        for (int i = 0; i < SplitScreen.MaxPlayers; i++)
+                            l.Add(_editing && _editRow == i ? _editPrefix + _editBuffer : SplitScreen.SeatLabel(i));
+                        int n = SplitScreen.Seats.Count;
+                        l.Add(n >= 2 ? "Start Match (" + n + " Players)" : "Start Match (join 2+ players)");
+                        l.Add("Back");
+                        return l.ToArray();
+                    }
                 case PanelKind.Quit: return new[] { "Yes, Quit", "No" };
                 case PanelKind.Join: return new[] { "Code: " + (_editing ? _editBuffer : (_joinText.Length > 0 ? _joinText : "(type or paste)")), "Paste", "Join", "Back" };
                 case PanelKind.Browse:
@@ -301,7 +312,14 @@ namespace DeckSplashRevival
                     break;
                 case PanelKind.Offline:
                     title = "PLAY OFFLINE";
-                    body = "A match against bots on this PC: " + Config.MatchSize + " players, " + Config.SkillName + " bots (Match Settings to change).";
+                    body = "A match against bots on this PC: " + Config.MatchSize + " players, " + Config.SkillName + " bots (Match Settings to change). Split-Screen: 2 to 4 players on this screen.";
+                    break;
+                case PanelKind.Split:
+                    title = "SPLIT-SCREEN";
+                    body = _editing ? "Type the name, then press Enter (Esc cancels)."
+                        : "Each player: press A / Cross on your controller (Enter on the keyboard) to join. Left / Right on your controller "
+                          + "(arrow keys): switch team. Y / Triangle (Backspace): leave. Select a player and press A / Enter to change their name. "
+                          + "Bots fill the other places (" + SplitScreen.MatchSize(Config.MatchSize) + " players in all).";
                     break;
                 case PanelKind.Quit:
                     title = "QUIT GAME";
@@ -356,6 +374,7 @@ namespace DeckSplashRevival
                 case PanelKind.Lobby: return OnLobbyChoice;
                 case PanelKind.Settings: return OnSettingClicked;
                 case PanelKind.Offline: return OnOfflineChoice;
+                case PanelKind.Split: return OnSplitChoice;
                 case PanelKind.Quit: return OnQuitChoice;
             }
             return i => ClosePanel();
@@ -548,11 +567,51 @@ namespace DeckSplashRevival
                 switch (idx)
                 {
                     case 0: ClosePanel(); StartMatch(PlayMode.Offline); break;
-                    case 1: _mapsReturn = PanelKind.Offline; _mapsReturnRow = 1; Go(PanelKind.Maps, 0); break;
+                    case 1: SplitScreen.ClearSeats(); Go(PanelKind.Split, 0); break;
+                    case 2: _mapsReturn = PanelKind.Offline; _mapsReturnRow = 2; Go(PanelKind.Maps, 0); break;
                     default: Go(PanelKind.Play, 2); break;
                 }
             }
             catch (Exception e) { Log.Exception("Play Offline", e); }
+        }
+
+        // ---------------- split-screen join screen (1.9.17) ----------------
+        static void OnSplitChoice(int idx)
+        {
+            if (Busy()) return;
+            try
+            {
+                if (SplitScreen.JustJoined) return;   // the button press that just joined someone
+                if (idx < SplitScreen.MaxPlayers)
+                {
+                    bool mouse = Input.GetMouseButton(0) || Input.GetMouseButtonUp(0) || Input.GetMouseButtonDown(0);
+                    InControl.InputDevice pad = mouse ? null : SplitScreen.PressingPad();
+                    if (mouse && SplitScreen.SeatOf(null) == null) { SplitScreen.Join(null); RefreshTexts(); return; }   // the mouse goes with the keyboard
+                    if (pad != null && SplitScreen.SeatOf(pad) == null) return;            // a new controller: its press joins it
+                    if (pad == null && !mouse && SplitScreen.SeatOf(null) == null) return;  // Enter on the keyboard joins it
+                    if (idx >= SplitScreen.Seats.Count) return;
+                    int seat = idx;
+                    BeginEdit("P" + (seat + 1) + " Name: ", SplitScreen.NameOf(seat), 16, ch => ch < 128 && ch != '|' && ch != ';' && ch != '=',
+                        name => { if (!Util.Blank(name)) SplitScreen.SetName(seat, name); }, null, seat);
+                    return;
+                }
+                if (idx == SplitScreen.MaxPlayers)
+                {
+                    if (!SplitScreen.Begin()) return;
+                    ClosePanel();
+                    StartMatch(PlayMode.Offline);
+                    return;
+                }
+                SplitScreen.ClearSeats();
+                Go(PanelKind.Offline, 1);
+            }
+            catch (Exception e) { Log.Exception("Split-Screen", e); }
+        }
+
+        static void TickSplit()
+        {
+            SplitScreen.LobbyTick(_editing || Time.unscaledTime < _ignoreClicksUntil);   // (the Enter that ends typing doesn't join the keyboard)
+            if (SplitScreen.Changed && !_editing) { SplitScreen.Changed = false; RefreshTexts(); }
         }
 
         // ---------------- quit: asks first ----------------
@@ -654,6 +713,7 @@ namespace DeckSplashRevival
             GitHubLink.SetEnabled(_panel == null && !_editing);   // not reachable from the Play / Match Settings lists
             try { TickOnline(); } catch (Exception e) { Log.Exception("online lists", e); }
             if (_panel == null) return;
+            if (_kind == PanelKind.Split) { try { TickSplit(); } catch (Exception e) { Log.Exception("split-screen join", e); } }
             try
             {
                 if (_kind == PanelKind.Lobby && !Lobby.HostWaiting) { ClosePanel(); return; }
@@ -813,6 +873,7 @@ namespace DeckSplashRevival
                 case PanelKind.Maps: Go(_mapsReturn, _mapsReturnRow); break;
                 case PanelKind.Online: Go(PanelKind.Play, 1); break;
                 case PanelKind.Offline: Go(PanelKind.Play, 2); break;
+                case PanelKind.Split: SplitScreen.ClearSeats(); Go(PanelKind.Offline, 1); break;
                 case PanelKind.Quick: CancelQuick(); Go(_quickReturn, 0); break;
                 case PanelKind.Join: Go(PanelKind.Online, 3); break;
                 case PanelKind.Browse: Go(PanelKind.Online, 4); break;
@@ -889,9 +950,10 @@ namespace DeckSplashRevival
         }
 
         // ---------------- typing into the first button (name, invite code) ----------------
-        static void BeginEdit(string prefix, string initial, int max, Func<char, bool> allow, Action<string> commit, Action submit)
+        static void BeginEdit(string prefix, string initial, int max, Func<char, bool> allow, Action<string> commit, Action submit, int row = 0)
         {
             _editing = true;
+            _editRow = row;
             _editStarted = Time.unscaledTime;
             _editPrefix = prefix;
             _editBuffer = initial ?? "";
@@ -954,9 +1016,9 @@ namespace DeckSplashRevival
 
         static void ShowEditText()
         {
-            if (_panelButtons == null || _panelButtons.Count == 0 || !_panelButtons[0]) return;
+            if (_panelButtons == null || _editRow < 0 || _editRow >= _panelButtons.Count || !_panelButtons[_editRow]) return;
             bool caret = ((int)(Time.unscaledTime * 2f)) % 2 == 0;
-            _panelButtons[0].SetText(_editPrefix + _editBuffer + (caret ? "_" : " "));
+            _panelButtons[_editRow].SetText(_editPrefix + _editBuffer + (caret ? "_" : " "));
         }
     }
 

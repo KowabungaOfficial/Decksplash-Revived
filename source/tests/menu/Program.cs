@@ -424,6 +424,121 @@ static class P
         System.IO.Directory.CreateDirectory(tmp);
         Check(Updater.PackageIn(tmp) == null && Updater.PackageIn(tmp + "-missing") == null, "updates: an empty or missing download isn't a package");
         System.IO.Directory.Delete(tmp, true);
+        // ---- 1.9.17: the included songs as their own download (addedmusic.zip)
+        string gh2 = "{\"tag_name\":\"v1.9.17\",\"html_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/tag/v1.9.17\",\"assets\":["
+                   + "{\"name\":\"addedmusic.zip\",\"size\":101000000,\"browser_download_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.17/addedmusic.zip\"},"
+                   + "{\"name\":\"Decksplash-Revived-1.9.17.zip\",\"size\":49000000,\"browser_download_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.17/Decksplash-Revived-1.9.17.zip\"}]}";
+        Updater.Release rel2 = Updater.Parse(gh2);
+        Check(rel2.ZipName == "Decksplash-Revived-1.9.17.zip" && rel2.MusicZip != null && rel2.MusicZip.EndsWith("/addedmusic.zip") && rel2.MusicZipSize == 101000000,
+              "music: a release's addedmusic.zip is the songs, never taken for the mod's zip (even listed first)");
+        Check(Updater.Parse(gh).MusicZip == null, "music: a release without addedmusic.zip has no songs to fetch");
+        Check(MusicPack.SongFiles.Count == 13 && MusicPack.SongFiles.Contains("Melodic In Fusion - Lost & Found.mp3") && MusicPack.SongFiles.Contains("Melodic In Fusion - Don't Count On Me.mp3"),
+              "music: this version's 13 songs as file names (the credited ones)");
+        Check(MusicPack.LatestUrl == "https://github.com/KowabungaOfficial/Decksplash-Revived/releases/latest/download/addedmusic.zip", "music: Included Music fetches the latest release's addedmusic.zip");
+        string mroot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dsr-music-test-" + Environment.ProcessId);
+        if (System.IO.Directory.Exists(mroot)) System.IO.Directory.Delete(mroot, true);
+        string mfolder = System.IO.Path.Combine(mroot, "Music"), unpacked = System.IO.Path.Combine(mroot, "unpacked");
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(unpacked, "inner"));
+        string[] three = { "A - One.mp3", "B - Two.mp3", "C - Three.mp3" };
+        System.IO.File.WriteAllText(System.IO.Path.Combine(unpacked, three[0]), "new one");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(unpacked, "inner", three[1]), "new two");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(unpacked, three[2]), "new three");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(unpacked, "Music credits.txt"), "credits");
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(mfolder, "sub"));
+        System.IO.File.WriteAllText(System.IO.Path.Combine(mfolder, "sub", "b - two.MP3"), "player's own copy");
+        Check(MusicPack.Missing(mfolder, three, false).SequenceEqual(new[] { "A - One.mp3", "C - Three.mp3" }), "music: a song counts as there in a sub-folder too, any case");
+        int added1 = MusicPack.AddSongs(unpacked, mfolder, false);
+        Check(added1 == 2 && System.IO.File.ReadAllText(System.IO.Path.Combine(mfolder, "A - One.mp3")) == "new one" && System.IO.File.ReadAllText(System.IO.Path.Combine(mfolder, "sub", "b - two.MP3")) == "player's own copy"
+              && System.IO.File.Exists(System.IO.Path.Combine(mfolder, "Music credits.txt")) && MusicPack.Missing(mfolder, three, false).Count == 0,
+              "music: the missing songs are moved in (from any folder in the zip), a song already there is never replaced, the credits come too");
+        Check(MusicPack.AddedBefore(mfolder).SetEquals(new[] { "A - One.mp3", "C - Three.mp3" }), "music: the added songs are noted in " + MusicPack.AddedListName);
+        System.IO.File.Delete(System.IO.Path.Combine(mfolder, "C - Three.mp3"));
+        Check(MusicPack.Missing(mfolder, three, true).Count == 0 && MusicPack.Missing(mfolder, three, false).SequenceEqual(new[] { "C - Three.mp3" }),
+              "music: a song deleted on purpose doesn't make UPDATE NOW download the music, but Included Music shows it's missing (Download)");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(unpacked, "C - Three.mp3"), "new three");
+        Check(MusicPack.AddSongs(unpacked, mfolder, true) == 0 && MusicPack.AddSongs(unpacked, mfolder, false) == 1 && MusicPack.Missing(mfolder, three, false).Count == 0
+              && System.IO.File.ReadAllLines(System.IO.Path.Combine(mfolder, MusicPack.AddedListName)).Count(l => l == "C - Three.mp3") == 1,
+              "music: an update leaves a deleted song out; pressing Included Music brings it back (listed once)");
+        string listFile = System.IO.Path.Combine(mroot, MusicPack.ListName);
+        System.IO.File.WriteAllText(listFile, MusicPack.ListText(MusicPack.SongFiles));
+        Check(MusicPack.ReadList(listFile).SequenceEqual(MusicPack.SongFiles) && MusicPack.ReadList(listFile + "-none") == null, "music: the release's song list file reads back");
+        System.IO.Directory.Delete(mroot, true);
+        Check(MusicPack.Label(MusicPack.State.Idle, false, 0, 0) == "Download" && MusicPack.Label(MusicPack.State.Idle, true, 0, 0) == "Installed"
+              && MusicPack.Label(MusicPack.State.Downloading, false, 50, 200) == "Downloading 25%" && MusicPack.Label(MusicPack.State.Done, true, 0, 0) == "Installed"
+              && MusicPack.Label(MusicPack.State.Failed, false, 0, 0) == "Failed - Try Again"
+              && !MusicPack.CanPress(MusicPack.State.Idle, true) && MusicPack.CanPress(MusicPack.State.Idle, false) && !MusicPack.CanPress(MusicPack.State.Downloading, false)
+              && MusicPack.CanPress(MusicPack.State.Failed, false),
+              "music: Included Music says Download / Downloading 25% / Installed (greyed out) / Failed - Try Again");
+        Check(Updater.Label(Updater.State.DownloadingMusic, rel2, 25, 100, "") == "Downloading music - 25%", "music: during UPDATE NOW the button says \"Downloading music - 25%\"");
+        // ---- 1.9.17: split-screen
+        bool splitPatched = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            Func<string, string, string, bool> calls = (t, m, hook) => asm.MainModule.GetType(t).Methods.First(x => x.Name == m).Body.Instructions
+                .Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::" + hook) == true);
+            splitPatched = calls("UI.Player.HUD", "<Ready>m__2", "HudIsMine")
+                && calls("GameStateMachine.PrepareForGameState", "OnEnterState", "SplitAfterPrepare")
+                && calls("GameStateMachine.InGameState", "OnEnterState", "SplitInGameEnter")
+                && calls("GameStateMachine.Multiplayer.CountdownState", "OnEnterState", "SplitCountdown")
+                && calls("GameStateMachine.Multiplayer.PlayingState", "ShowPauseScreen", "SplitPaused")
+                && calls("GameStateMachine.Multiplayer.PlayingState", "<HidePauseScreen>m__3", "SplitResumed")
+                && calls("GameStateMachine.Multiplayer.PlayingState", "OnEnterState", "OnPlayingEnter")
+                && !asm.MainModule.GetType("UI.Player.HUD").Methods.First(x => x.Name == "<Ready>m__2").Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "get_player");
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(splitPatched, "split-screen: the installed game asks the mod whose HUD is whose, and calls it when the match is prepared, starts, counts down, plays, pauses and resumes");
+        var hudDef = (Game.Multiplayer.Player.PlayerDefinition)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Game.Multiplayer.Player.PlayerDefinition));
+        bool hudOk = false;
+        try
+        {
+            typeof(Game.Multiplayer.Player.PlayerDefinition).GetProperty("Owner").SetValue(hudDef, "dsr-bot-2");
+            SplitScreen.HudOwner = "dsr-bot-2";
+            bool mineForGuest = Hooks.HudIsMine(hudDef);
+            SplitScreen.HudOwner = "someone-else";
+            hudOk = mineForGuest && !Hooks.HudIsMine(hudDef) && !Hooks.HudIsMine(null);
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        finally { SplitScreen.HudOwner = null; }
+        Check(hudOk, "split-screen: while a player's HUD copy is readied, \"my player\" is that player");
+        Check(SplitScreen.CleanName("  Ann|a;b=c\n ") == "Annabc" && SplitScreen.CleanName("ABCDEFGHIJKLMNOPQRSTUVWXYZ").Length == 16 && SplitScreen.CleanName(null) == "",
+              "split-screen: names lose | ; = and control characters (they'd break the roster), at most 16 letters");
+        Func<Rect, float, float, float, float, bool> R4 = (r, x, y, w, h) => Math.Abs(r.x - x) < 1e-4 && Math.Abs(r.y - y) < 1e-4 && Math.Abs(r.width - w) < 1e-4 && Math.Abs(r.height - h) < 1e-4;
+        Check(R4(SplitScreen.Layout(2, 0, 0f, 0f), 0f, 0.5f, 1f, 0.5f) && R4(SplitScreen.Layout(2, 1, 0f, 0f), 0f, 0f, 1f, 0.5f), "split-screen: 2 players - Player 1 on top, Player 2 below (full width)");
+        Check(R4(SplitScreen.Layout(4, 0, 0f, 0f), 0f, 0.5f, 0.5f, 0.5f) && R4(SplitScreen.Layout(4, 1, 0f, 0f), 0.5f, 0.5f, 0.5f, 0.5f)
+              && R4(SplitScreen.Layout(4, 2, 0f, 0f), 0f, 0f, 0.5f, 0.5f) && R4(SplitScreen.Layout(4, 3, 0f, 0f), 0.5f, 0f, 0.5f, 0.5f)
+              && R4(SplitScreen.Layout(3, 3, 0f, 0f), 0.5f, 0f, 0.5f, 0.5f) && R4(SplitScreen.Layout(1, 0, 0.1f, 0.1f), 0f, 0f, 1f, 1f),
+              "split-screen: 3 and 4 players in quarters (top left, top right, bottom left, bottom right - with 3 the arena view takes the last)");
+        Rect g0 = SplitScreen.Layout(4, 0, 0.02f, 0.04f), g3 = SplitScreen.Layout(4, 3, 0.02f, 0.04f);
+        Check(R4(g0, 0f, 0.52f, 0.49f, 0.48f) && R4(g3, 0.51f, 0f, 0.49f, 0.48f), "split-screen: a thin gap between the parts, none at the screen's edges");
+        float vf = SplitScreen.KeepHorizontal(60f, 16f / 9f, 32f / 9f);
+        double hFull = 2 * Math.Atan(Math.Tan(30 * Math.PI / 180) * 16 / 9.0), hPart = 2 * Math.Atan(Math.Tan(vf / 2 * Math.PI / 180) * 32 / 9.0);
+        Check(Math.Abs(hFull - hPart) < 1e-4 && vf > 30f && vf < 34f && SplitScreen.KeepHorizontal(60f, 16f / 9f, 16f / 9f) == 60f,
+              "split-screen: a half-height view keeps the full screen's sideways view (vertical 60 -> " + vf.ToString("0.0") + "); a quarter is unchanged");
+        SplitScreen.Seats.Clear();
+        SplitScreen.Active = false;
+        Check(SplitScreen.MatchSize(8) == 8 && SplitScreen.Players == 0, "split-screen: off - the room size is Match Settings' Players");
+        int[] saveTeams = (int[])Config.SplitTeams.Clone();
+        string[] saveNames = (string[])Config.SplitNames.Clone();
+        for (int i = 0; i < 4; i++) SplitScreen.Seats.Add(new Seat());
+        SplitScreen.Active = true;
+        Config.SplitTeams = new[] { 1, 1, 1, 2 };
+        int ms1 = SplitScreen.MatchSize(4);
+        Config.SplitTeams = new[] { 1, 1, 1, 1 };
+        int ms2 = SplitScreen.MatchSize(2), ms3 = SplitScreen.MatchSize(12), ms4 = SplitScreen.MatchSize(10);
+        Check(ms1 == 6 && ms2 == 8 && ms3 == 12 && ms4 == 10, "split-screen: the room grows to fit the fuller team (3 yellow + 1 blue with 4 players -> 6; all 4 on one team -> 8; never above 12) (" + ms1 + ", " + ms2 + ", " + ms3 + ", " + ms4 + ")");
+        Config.SplitNames = new[] { "Ann", "", "Cat", "" };
+        Config.SplitTeams = new[] { 1, 2, 1, 2 };
+        SplitScreen.Seats.RemoveRange(2, 2);
+        Check(SplitScreen.SeatLabel(0) == "P1: Ann - Yellow - Keyboard" && SplitScreen.SeatLabel(1) == "P2: Player 2 - Blue - Keyboard" && SplitScreen.SeatLabel(2) == "P3: press A / Cross (Enter) to join" && SplitScreen.SeatLabel(3) == "P4: -",
+              "split-screen: join screen rows (" + SplitScreen.SeatLabel(0) + " | " + SplitScreen.SeatLabel(1) + " | " + SplitScreen.SeatLabel(2) + " | " + SplitScreen.SeatLabel(3) + ")");
+        SplitScreen.Seats.Clear(); SplitScreen.Active = false;
+        Config.SplitTeams = saveTeams; Config.SplitNames = saveNames;
+        BotInfo gb = new BotInfo { ActorId = 1001, UserId = "dsr-bot-1", Name = "Cat", Team = 2, Slot = 1, Deck = "d", Truck = "t", Wheel = "w", Skill = 1, Level = 7, Guest = 2 };
+        BotInfo gb2 = BotInfo.Parse(gb.Serialize());
+        BotInfo old = BotInfo.Parse("1002|dsr-bot-2|BOT Ace|1|0|d|t|w|1|5");
+        Check(gb2.Guest == 2 && gb2.Name == "Cat" && gb2.Team == 2 && old != null && old.Guest == 0 && old.Name == "BOT Ace",
+              "split-screen: a split-screen player rides in the bot roster marked as player 3 (and an older roster still reads, as bots)");
         string realGh = Environment.GetEnvironmentVariable("DSR_GH_RELEASE");
         if (!string.IsNullOrEmpty(realGh))
         {
