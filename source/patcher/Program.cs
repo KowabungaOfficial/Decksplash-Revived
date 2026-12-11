@@ -148,6 +148,24 @@ static class Patcher
         Ok("prefix   " + target.FullName);
     }
 
+    /// <summary>Calls the hook first; if it returns true the original method is skipped (void methods only).</summary>
+    static void PrefixSkip(MethodDefinition target, MethodReference hook)
+    {
+        if (target.ReturnType.FullName != "System.Void") throw new Exception("PrefixSkip needs void: " + target.FullName);
+        if (hook.ReturnType.FullName != "System.Boolean") throw new Exception("PrefixSkip hook must return bool: " + hook.Name);
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        var first = body.Instructions[0];
+        var list = new List<Instruction>();
+        LoadArgs(il, list, target, hook, 0);
+        list.Add(il.Create(OpCodes.Call, hook));
+        list.Add(il.Create(OpCodes.Brfalse, first));
+        list.Add(il.Create(OpCodes.Ret));
+        foreach (var i in list) il.InsertBefore(first, i);
+        body.OptimizeMacros();
+        Ok("prefix?  " + target.FullName);
+    }
+
     static void Postfix(MethodDefinition target, MethodReference hook)
     {
         if (target.ReturnType.FullName != "System.Void") throw new Exception("Postfix needs void: " + target.FullName);
@@ -194,7 +212,7 @@ static class Patcher
         {
             if ((ins.OpCode == OpCodes.Call || ins.OpCode == OpCodes.Callvirt) && ins.Operand is MethodReference mr && pred(mr))
             {
-                var originalReturn = mr.ReturnType;
+                var originalReturn = ResolveGeneric(mr.ReturnType, mr);
                 ins.OpCode = OpCodes.Call; ins.Operand = hook;
                 if (originalReturn.FullName != hook.ReturnType.FullName)
                 {
@@ -209,6 +227,21 @@ static class Patcher
         if (n == 0) throw new Exception("no call sites in " + target.FullName);
         body.OptimizeMacros();
         Ok($"redirect {target.FullName} ({n} call)");
+    }
+
+    /// <summary>The return type of a call site with the generic method arguments filled in (Load&lt;T&gt; returning IPromise&lt;T&gt;).</summary>
+    static TypeReference ResolveGeneric(TypeReference t, MethodReference site)
+    {
+        var gim = site as GenericInstanceMethod;
+        if (gim == null) return t;
+        if (t is GenericParameter gp && gp.Type == GenericParameterType.Method) return gim.GenericArguments[gp.Position];
+        if (t is GenericInstanceType git)
+        {
+            var n = new GenericInstanceType(git.ElementType);
+            foreach (var a in git.GenericArguments) n.GenericArguments.Add(ResolveGeneric(a, site));
+            return n;
+        }
+        return t;
     }
 
     static void ReplaceString(MethodDefinition target, string literal, MethodReference hook)
@@ -306,7 +339,7 @@ static class Patcher
     {
         GuardT = new TypeDefinition("DeckSplashRevival", "CameraGuards", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.BeforeFieldInit, M.TypeSystem.Object);
         M.Types.Add(GuardT);
-        var isDummy = Imp(BotCamsT, "IsDummy");
+        var isDummy = Imp(BotCamsT, "Skip");
         var camFor = Imp(BotCamsT, "GameCameraFor");
         int sites = 0;
         foreach (var root in new[] { "Bossa.Skateyboard.SkateboardPhysicsControl", "Bossa.Skateyboard.BoardRotation", "Bossa.Skateyboard.GrindController", "Bossa.Skateyboard.PlayerScoreTracker" })
@@ -441,7 +474,6 @@ static class Patcher
 
         Console.WriteLine("== matchmaking / offline / online");
         Replace(Meth("MatchMakingStateMachine.PartyHostWaitForStartState", "MatchMakingStarted", 0), H("MatchMakingStarted"));
-        Replace(Meth("MatchMakingStateMachine.PartyHostSearchForRoomState", "get_RetryCount", 0), H("SearchRetryCount"));
         string gh = "MatchMakingStateMachine.GameHostWaitForPlayersReady";
         Replace(Meth(gh, "Update", 1), H("GameHostUpdate"));
         Postfix(Meth(gh, "OnEnterState", 0), H("GameHostEnter"));
@@ -450,7 +482,6 @@ static class Patcher
             mr => mr.Name == "CreateRoom" && mr.DeclaringType.Name == "PhotonNetwork" && mr.Parameters.Count == 3, H("CreateRoom"));
         Replace(Meth("Bossa.Skateyboard.Networking.Playlist", "get_MaxPlayers", 0), H("MatchSize"));
         Prefix(Meth("NetworkingPeer", "OpRaiseEvent", 4), H("OnRaiseEvent"));
-        ReplaceString(Meth("NetworkingPeer", "GetNameServerAddress", 0), "ns.exitgames.com", H("NameServerHost"));
 
         Console.WriteLine("== bots / 12 players");
         WrapReturn(MethWhere("PhotonPlayer", m => m.Name == "Find" && m.IsStatic && m.Parameters.Count == 1), H("FindPlayerFallback"));
@@ -461,7 +492,7 @@ static class Patcher
         Prefix(setup, H("BeforeSetupForPlay"));
         Postfix(setup, H("AfterSetupForPlay"));
         Postfix(Meth("GameStateMachine.Multiplayer.PlayingState", "OnEnterState", 0), H("OnPlayingEnter"));
-        Prefix(Meth("GameStateMachine.InGameState", "OnExitState", 0), H("OnInGameExit"));
+        PrefixSkip(Meth("GameStateMachine.InGameState", "OnExitState", 0), H("InGameExitSafe"));   // 1.9.5: calls OnInGameExit, then the game's steps safely
         Replace(Meth("Game.Multiplayer.Spawn.PlayerRespawner", "BuildRespawn", 0), H("BuildRespawn"));
         CameraGuards();
         IsLocalRedirects();
@@ -516,6 +547,12 @@ static class Patcher
         // options page: one APPLY button; leaving the page drops what was not applied; DEFAULTS covers this mod's settings too
         Prefix(Meth("UI.Screens.OptionsScreen", "Hide", 1), H("OptionsHidden"));
         Postfix(Meth("UI.Screens.OptionsScreen", "RestoreDefaults", 0), H("OptionsDefaults"));
+        // 1.9.13: tabs in the order General, Video, Audio, Controls, Credits, Help (LB / RB follow it); Help is the mod's
+        Replace(Meth("UI.Screens.OptionsScreen", "NextTab", 0), H("OptionsNextTab"));
+        Replace(Meth("UI.Screens.OptionsScreen", "PreviousTab", 0), H("OptionsPreviousTab"));
+        WrapReturn(Meth("UI.Screens.OptionsScreen", "SetTab", 0), H("OptionsSetTab"));
+        // 1.9.14: new video settings (and DEFAULTS on the Video tab) start with TAA, as the game looked
+        Postfix(Meth("Data.Settings.Video.VideoSettings", "MakeDefault", 0), H("VideoDefaults"));
         // smoother motion: the camera moves once per drawn frame instead of in the 50 Hz physics steps
         RedirectCalls(Meth("Bossa.Skateyboard.PlayerCameraController", "FixedUpdate", 0), m => m.Name == "UpdateTransformAndFov", H("CameraFixedStep"));
         RedirectCalls(Meth("Bossa.Skateyboard.PlayerCameraController", "LateUpdate", 0), m => m.Name == "UpdateTransformAndFov", H("CameraFrameStep"));
@@ -525,5 +562,65 @@ static class Patcher
         // Skip Title Screen: no controller picture while the game starts
         WrapReturn(Meth("GameStateMachine.StartupState", "get_Screen", 0), H("StartupScreenType"));
         WrapReturn(Meth("GameStateMachine.ConnectToNeededServersState", "get_Screen", 0), H("StartupScreenType"));
+        Console.WriteLine("== 1.6 additions");
+        // music player on the right of the pause menu
+        Prefix(Meth("UI.Screens.PauseScreen", "Show", 1), H("PauseShow"));
+
+        Console.WriteLine("== 1.7: player-hosted online matches, vote to kick");
+        // the host's server hands back its own local address for the "game server" step: keep the address we reached it on
+        ArgRewrite(Meth("NetworkingPeer", "set_GameServerAddress", 1), 0, H("GameServerAddress"));
+        PrefixSkip(Meth("NetworkingPeer", "OnOperationResponse", 1), H("OnOpResponse"));
+        Prefix(Meth("NetworkingPeer", "OnEvent", 1), H("OnPhotonEvent"));
+        RedirectCalls(MethWhere("UI.Screens.PauseScreen", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 5), mr => mr.Name == "SetButtonTexts", H("PauseButtons"));
+        Postfix(Meth("GameStateMachine.InGameState", "OnEnterState", 0), H("OnInGameEnter"));
+
+        Console.WriteLine("== 1.8: host migration");
+        // losing the host mid-match: the mod moves the match to a new host instead of PUN tearing the room down
+        PrefixSkip(Meth("NetworkingPeer", "OnStatusChanged", 1), H("OnPeerStatus"));
+        PrefixSkip(Meth("NetworkingPeer", "DebugReturn", 2), H("OnPeerDebug"));
+
+        Console.WriteLine("== 1.9: extra decks, trucks and wheels");
+        // the board item list gets the mod's 25 decks/trucks/wheels; their pieces are built at run time from stock ones
+        WrapReturn(Meth("Data.Customisation.BoardVisualisationDataLookup", "Create", 0), H("AugmentBoardLookup"));
+        WrapReturn(Meth("Data.Customisation.BoardVisualisationDataLookup", "<Load>m__0", 1), H("AugmentBoardLookupFrom"));
+        Func<MethodReference, bool> isPromiseLoad = mr => mr.Name == "Load" && mr is GenericInstanceMethod && mr.DeclaringType.FullName == "Framework.Extensions.ResourcesExtensions";
+        foreach (var tn in new[] { "Data.Customisation.SkateboardCustomisationNodes", "Data.Customisation.SkateboardCustomisationPieceNode" })
+        {
+            RedirectCalls(Meth(tn, "LoadDeck", 1), isPromiseLoad, H("LoadBoardOption"));
+            RedirectCalls(Meth(tn, "LoadWheel", 1), isPromiseLoad, H("LoadBoardOption"));
+            RedirectCalls(Meth(tn, "LoadTruck", 1), isPromiseLoad, H("LoadBoardTrucks"));
+        }
+        // the board applies a piece and then unloads it as an asset; the mod's pieces are kept instead
+        Func<MethodReference, bool> isUnload = mr => mr.Name == "UnloadAsset" && mr.DeclaringType.FullName == "UnityEngine.Resources";
+        int unloads = 0;
+        foreach (var t in AllTypes(T("Data.Customisation.SkateboardCustomisationNodes")))
+            foreach (var m in t.Methods.Where(x => x.HasBody).ToList())
+                if (m.Body.Instructions.Any(i => i.Operand is MethodReference mr && isUnload(mr))) { RedirectCalls(m, isUnload, H("UnloadBoardAsset")); unloads++; }
+        if (unloads != 3) throw new Exception("expected 3 UnloadAsset sites, found " + unloads);
+        RedirectCalls(Meth("UI.Screens.CustomiseDeckScreen", "LoadThumbnail", 3),
+            mr => mr.Name == "Load" && mr is GenericInstanceMethod && mr.DeclaringType.FullName == "UnityEngine.Resources", H("LoadBoardThumbnail"));
+
+        Console.WriteLine("== 1.9.2: quitting asks first, victory screen order, free loot box focus");
+        PrefixSkip(Meth("UI.Screens.MainMenuScreenData", "Exit", 0), H("ConfirmExit"));
+        PrefixSkip(Meth("UI.Screens.PauseScreenData", "Exit", 0), H("ConfirmLeave"));
+        Prefix(Meth("GameStateMachine.Multiplayer.PostMatchState", "OnEnterState", 0), H("BeforePostMatch"));
+
+        // == 1.9.5: game code that broke in online play (found by the in-game self-test)
+        PrefixSkip(Meth("Bossa.Skateyboard.UI.MiniMapController", "Update", 0), H("MiniMapUpdate"));
+        PrefixSkip(Meth("UI.Player.PlayerIndicatorHUDWidget", "UpdatePlayerIndicators", 0), H("PruneIndicators"));
+        Postfix(Meth("UI.Screens.CommonScreenElements", "SetPartyButtons", 0), H("HidePartyButtons"));
+        PrefixSkip(Meth("Framework.Core.FSM.StateMachine", "Dispose", 0), H("SkipEmptyDispose"));
+        Replace(Meth("Networking.Setup.PhotonRoomCustomPropertiesExtensions", "GetMatchId", 0), H("MatchId"));
+        Replace(Meth("Data.UserInfoLoader", "GetUserInfo", 0), H("GetUserInfo"));
+        Replace(Meth("GameStateMachine.MainMenuContainerState", "<OnEnterState>m__B", 1), H("MenuStartFailed"));
+        Replace(Meth("GameStateMachine.MainMenuContainerState", "<Update>m__C", 1), H("MenuStartFailed"));
+        Postfix(Meth("GameStateMachine.FreeLootBoxesScreen", "ShowError", 3), H("FreeLootErrorShown"));
+        Console.WriteLine("== 1.9: loading pictures for the custom maps");
+        // the states that load a map note which map it is; the loading screen then swaps in that map's own picture
+        WrapReturn(Meth("GameStateMachine.Multiplayer.PreMatchState", "get_Screen", 0), H("MatchLoadingScreen"));
+        WrapReturn(Meth("GameStateMachine.PrepareForGameState", "get_Screen", 0), H("MatchLoadingScreen"));
+        WrapReturn(Meth("GameStateMachine.SinglePlayerStates.PreSinglePlayerState", "get_Screen", 0), H("FreeSkateLoadingScreen"));
+        WrapReturn(Meth("UI.LoadingScreen", "Show", 1), H("LoadingScreenShown"));
+        ArgRewrite(Meth("UI.Screens.CommonScreenElements", "StartMatchMakingCountdown", 1), 0, H("MatchFoundPicture"));
     }
 }

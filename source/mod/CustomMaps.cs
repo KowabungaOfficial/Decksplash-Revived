@@ -1,4 +1,4 @@
-// DeckSplash Revival - builds the extra maps (MapDesigns.cs) inside one of the game's own map scenes.
+// Decksplash Revived - builds the extra maps (MapDesigns.cs) inside one of the game's own map scenes.
 // The base scene supplies lighting, sky, water, sound, materials, props, boost pads and the gameplay
 // managers (spawn locator, paint mesh holder, minimap holder); everything of the old arena is switched off.
 using System;
@@ -145,7 +145,7 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("build custom map " + d.Name, e); }
         }
 
-        /// <summary>Match countdown: show the map's name (the loading screen has the base arena's picture).</summary>
+        /// <summary>Match countdown: show the map's name.</summary>
         public static void OnCountdown()
         {
             if (Active != null) MapBanner.Show(Active.Name, Active.Blurb);
@@ -227,7 +227,14 @@ namespace DeckSplashRevival
             SceneManager.MoveGameObjectToScene(root, scene);
             root.transform.position = Vector3.zero;
 
-            int cleared = ClearVolume(d, scene, kept);
+            // trees and rocks go as a whole: no leaves left floating when the clear pass removes a trunk
+            HashSet<Transform> units = new HashSet<Transform>();
+            foreach (Node n in nodes)
+            {
+                int slash = n.Path.LastIndexOf('/');
+                if (slash > 0 && d.Whole.Contains(n.Path.Substring(0, slash))) units.Add(n.T);
+            }
+            int cleared = ClearVolume(d, scene, kept, units);
             IndexMaterials(scene);
 
             // geometry
@@ -253,11 +260,48 @@ namespace DeckSplashRevival
             AddKillZones(root.transform, g);
             SetupPaintMesh(root.transform, g);
             SetupMinimap(g);
+            ApplyLighting(d, scene);
             Log.Info("Custom map '" + d.Name + "': hid " + hidden + " objects, cleared " + cleared + " parts, " + meshes + " meshes, " + rails + " rails, " + props + " props/boosts, " + g.Spawns.Count + " spawns, " + g.Kill.Count + " out-of-bounds zones");
         }
 
-        static int ClearVolume(MapDef d, Scene scene, HashSet<Transform> kept)
+        /// <summary>1.9: a map can change the base scene's sun, ambient light and fog (the Moon). These settings belong to
+        /// the map scene, so they go when it unloads.</summary>
+        static void ApplyLighting(MapDef d, Scene scene)
         {
+            if (d.Ambient == null && d.SunColor == null && d.SunIntensity < 0 && !d.NoFog && !d.NoSkybox) return;
+            try
+            {
+                if (d.NoFog) RenderSettings.fog = false;
+                if (d.NoSkybox) RenderSettings.skybox = null;
+                if (d.Ambient != null)
+                {
+                    RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                    RenderSettings.ambientLight = new Color(d.Ambient[0], d.Ambient[1], d.Ambient[2]);
+                    RenderSettings.ambientIntensity = 1f;
+                }
+                int suns = 0;
+                foreach (GameObject r in scene.GetRootGameObjects())
+                    foreach (Light l in r.GetComponentsInChildren<Light>(true))
+                    {
+                        if (l.type != LightType.Directional) continue;
+                        if (l.shadows == LightShadows.None) { l.intensity *= 0.35f; continue; }      // fill lights: keep the shadows deep
+                        if (d.SunColor != null) l.color = new Color(d.SunColor[0], d.SunColor[1], d.SunColor[2]);
+                        if (d.SunIntensity >= 0) l.intensity = d.SunIntensity;
+                        suns++;
+                    }
+                DynamicGI.UpdateEnvironment();
+                Log.Info("Custom map '" + d.Name + "': lighting set (" + suns + " sun light(s))");
+            }
+            catch (Exception e) { Log.Exception("custom map lighting", e); }
+        }
+
+        static int ClearVolume(MapDef d, Scene scene, HashSet<Transform> kept, HashSet<Transform> units)
+        {
+            HashSet<Transform> cutUnits = new HashSet<Transform>();
+            Action<Transform> noteUnit = t =>
+            {
+                for (Transform p = t; p != null; p = p.parent) if (units.Contains(p)) { cutUnits.Add(p); return; }
+            };
             float y0 = d.ClearY0 + d.FloorY, y1 = d.ClearY1 + d.FloorY;
             Vector2 c = new Vector2(d.OffsetX, d.OffsetZ);
             int count = 0;
@@ -282,14 +326,15 @@ namespace DeckSplashRevival
                 foreach (Renderer rend in r.GetComponentsInChildren<Renderer>(false))
                 {
                     if (!rend.enabled || isKept(rend.transform)) continue;
-                    if (inside(rend.bounds)) { rend.enabled = false; count++; }
+                    if (inside(rend.bounds)) { rend.enabled = false; count++; noteUnit(rend.transform); }
                 }
                 foreach (Collider col in r.GetComponentsInChildren<Collider>(false))
                 {
                     if (!col.enabled || isKept(col.transform)) continue;
-                    if (inside(col.bounds)) { col.enabled = false; count++; }
+                    if (inside(col.bounds)) { col.enabled = false; count++; noteUnit(col.transform); }
                 }
             }
+            foreach (Transform u in cutUnits) { u.gameObject.SetActive(false); count++; }
             return count;
         }
 
@@ -321,8 +366,8 @@ namespace DeckSplashRevival
         {
             SlotDef sd;
             d.Slots.TryGetValue(slot, out sd);
-            Material m = sd != null ? FindMaterial(sd.Material) : null;
-            if (m != null && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
+            Material m = sd != null && sd.Plain ? MapTextures.Plain(sd, _generated) : sd != null ? FindMaterial(sd.Material) : null;
+            if (m != null && sd != null && !sd.Plain && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
             if (m == null)
             {
                 Log.Warn("Custom map " + d.Name + ": material for slot '" + slot + "' (" + (sd != null ? sd.Material : "?") + ") not loaded, using a plain one");
@@ -361,7 +406,10 @@ namespace DeckSplashRevival
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
                 mr.receiveShadows = true;
-                mr.shadowCastingMode = solid ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                SlotDef sdef;
+                bool noShadow = d.Slots.TryGetValue(slot, out sdef) && sdef != null && (sdef.NoShadow || sdef.Plain);
+                mr.shadowCastingMode = solid && !noShadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (sdef != null && sdef.Plain) { mr.receiveShadows = false; mr.useLightProbes = false; mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off; }
                 if (solid) go.AddComponent<MeshCollider>().sharedMesh = mesh;
                 made++;
             }
@@ -753,10 +801,11 @@ namespace DeckSplashRevival
     {
         static readonly Dictionary<string, Texture2D> _tex = new Dictionary<string, Texture2D>();
 
-        static Texture2D Tex(string res, bool linear)
+        static Texture2D Tex(string res, bool linear, bool compress = false)
         {
             Texture2D t;
-            if (_tex.TryGetValue(res, out t) && t != null) return t;
+            string key = compress ? res + "|dxt" : res;          // a compressed copy is not readable: keep it apart
+            if (_tex.TryGetValue(key, out t) && t != null) return t;
             byte[] b = Embedded.Bytes(res);
             if (b == null) { Log.Warn("missing map texture " + res); return null; }
             t = new Texture2D(4, 4, TextureFormat.ARGB32, true, linear);
@@ -765,8 +814,13 @@ namespace DeckSplashRevival
             t.wrapMode = TextureWrapMode.Repeat;
             t.filterMode = FilterMode.Trilinear;
             t.anisoLevel = 4;
+            if (compress)
+            {
+                try { t.Compress(false); t.Apply(false, true); }      // the star sky is 4096 wide: DXT keeps it small
+                catch (Exception e) { Log.Exception("compress " + res, e); }
+            }
             t.hideFlags = HideFlags.DontUnloadUnusedAsset;
-            _tex[res] = t;
+            _tex[key] = t;
             return t;
         }
 
@@ -804,7 +858,7 @@ namespace DeckSplashRevival
         {
             try
             {
-                string key = source.GetInstanceID() + "|" + sd.Tex + "|" + sd.Smooth + "|" + sd.Metal;
+                string key = source.GetInstanceID() + "|" + sd.Tex + "|" + sd.Smooth + "|" + sd.Metal + "|" + TintKey(sd);
                 Material cached;
                 if (_mats.TryGetValue(key, out cached) && cached != null) return cached;
                 Texture2D albedo = Tex("DSR.tex_" + sd.Tex + ".jpg", false);
@@ -819,7 +873,8 @@ namespace DeckSplashRevival
                 if (m.HasProperty("_OcclusionMap")) m.SetTexture("_OcclusionMap", null);
                 if (m.HasProperty("_DetailAlbedoMap")) m.SetTexture("_DetailAlbedoMap", null);
                 if (m.HasProperty("_DetailNormalMap")) m.SetTexture("_DetailNormalMap", null);
-                if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+                Color tint = TintOf(sd);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", tint);
                 if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", sd.Smooth);
                 if (m.HasProperty("_GlossMapScale")) m.SetFloat("_GlossMapScale", 1f);
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", sd.Metal);
@@ -827,7 +882,7 @@ namespace DeckSplashRevival
                 if (m.HasProperty("_BrushStrokeColor1"))
                 {
                     // the painted brush-stroke pass in the texture's own colours (the source's could be black)
-                    Color avg = Average(albedo);
+                    Color avg = Average(albedo) * tint;
                     m.SetColor("_BrushStrokeColor1", avg * 0.86f);
                     if (m.HasProperty("_BrushStrokeColor2")) m.SetColor("_BrushStrokeColor2", Color.Lerp(avg, Color.white, 0.12f));
                     if (m.HasProperty("_BrushStrokeColor3")) m.SetColor("_BrushStrokeColor3", avg * 0.94f);
@@ -839,6 +894,57 @@ namespace DeckSplashRevival
                 return m;
             }
             catch (Exception e) { Log.Exception("map texture " + sd.Tex, e); return source; }
+        }
+
+        static string TintKey(SlotDef sd) { return sd.Tint == null ? "" : sd.Tint[0] + "," + sd.Tint[1] + "," + sd.Tint[2]; }
+        static Color TintOf(SlotDef sd) { return sd.Tint == null ? Color.white : new Color(sd.Tint[0], sd.Tint[1], sd.Tint[2], 1f); }
+
+        static Shader _standard;
+        static Shader Standard()
+        {
+            if (_standard != null) return _standard;
+            _standard = Shader.Find("Standard");
+            if (_standard == null)
+            {
+                // the board pieces use the Standard shader: loading one brings it in
+                CustomisationOptionScriptableObject piece = Resources.Load<CustomisationOptionScriptableObject>("Data/Customisation/Inventory/deck/common/arrows");
+                if (piece != null && piece.Materials != null && piece.Materials.Length > 0 && piece.Materials[0] != null) _standard = piece.Materials[0].shader;
+            }
+            return _standard;
+        }
+
+        /// <summary>Sky objects (stars, a planet): a Standard material whose texture glows; no scene material underneath.</summary>
+        public static Material Plain(SlotDef sd, List<UnityEngine.Object> generated)
+        {
+            try
+            {
+                string key = "plain|" + sd.Tex + "|" + sd.Glow + "|" + TintKey(sd);
+                Material cached;
+                if (_mats.TryGetValue(key, out cached) && cached != null) return cached;
+                Shader sh = Standard();
+                if (sh == null) { Log.Warn("no Standard shader for sky texture " + sd.Tex); return null; }
+                Texture2D tex = Tex("DSR.tex_" + sd.Tex + ".jpg", false, true);
+                if (tex == null) return null;
+                tex.wrapMode = TextureWrapMode.Repeat;
+                Material m = new Material(sh);
+                m.name = "DSR sky " + sd.Tex;
+                Color tint = TintOf(sd);
+                m.SetTexture("_MainTex", tex);
+                m.SetColor("_Color", sd.Glow >= 0.999f ? Color.black : tint);
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0f);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                if (sd.Glow > 0)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetTexture("_EmissionMap", tex);
+                    m.SetColor("_EmissionColor", tint * Mathf.Min(1f, sd.Glow));
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                }
+                generated.Add(m);
+                _mats[key] = m;
+                return m;
+            }
+            catch (Exception e) { Log.Exception("sky texture " + sd.Tex, e); return null; }
         }
 
         static void SetTex(Material m, string prop, Texture t)

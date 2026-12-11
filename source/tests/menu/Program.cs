@@ -1,0 +1,451 @@
+// 1.9.2: the main menu order, Play Online's network choice, the victory screen order, the still menu camera's aim,
+// locking the new boards, and the match list's labels - pure functions of the installed DeckSplashRevival.dll.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using DeckSplashRevival;
+using DeckSplashRevival.Net;
+using Display = DeckSplashRevival.Display;
+
+static class P
+{
+    static int fails, passes;
+    static void Check(bool ok, string what) { if (ok) passes++; else fails++; Console.WriteLine((ok ? "PASS " : "FAIL ") + what); }
+
+    static int Main()
+    {
+        // ---- main menu: Free Skate moves into Play, Options and Help swap places
+        string[] game = { "Play Online", "Free Skate", "Customise Deck", "Open Loot Boxes", "Help", "Options", "Exit" };
+        List<string> order; int[] idx;
+        Check(Menu.MainOrder(game, out order, out idx), "main menu: the game's buttons are recognised");
+        Check(order.SequenceEqual(new[] { "Play", "Match Settings", "Free Skate", "Customise Deck", "Open Loot Boxes", "Options", "Help", "Exit" }),
+              "main menu order: Play, Match Settings, (Free Skate, hidden), Customise Deck, Open Loot Boxes, Options, Help, Exit (" + string.Join(", ", order) + ")");
+        Check(idx.SequenceEqual(new[] { 0, -1, 1, 2, 3, 5, 4, 6 }), "each shown button keeps the game's own action (Options -> the game's Options, Help -> Help)");
+        Check(Menu.MainOrder(new[] { "Play Online", "Free Skate", "Customise Deck", "Open Loot Boxes", "Help", "Options", "Credits", "Exit" }, out order, out idx)
+              && order[order.Count - 2] == "Credits" && idx[idx.Length - 2] == 6 && order.Last() == "Exit", "a button the mod doesn't know goes just before Exit");
+        Check(!Menu.MainOrder(new[] { "Play Online", "Exit" }, out order, out idx), "an unexpected menu: left as the game made it");
+
+        // ---- Play Online > Network
+        Check(Config.NormalNetwork("") == "Internet" && Config.NormalNetwork("p2p") == "P2P" && Config.NormalNetwork("LAN") == "LAN" && Config.NormalNetwork("Your Network (LAN)") == "LAN",
+              "network setting: Internet is the default; P2P and LAN are read back");
+        Check(Menu.NextNetwork("Internet") == "P2P" && Menu.NextNetwork("P2P") == "LAN" && Menu.NextNetwork("LAN") == "Internet", "Network row cycles Internet -> P2P -> LAN");
+        Check(Menu.NetworkLabel("Internet") == "Internet (you host)" && Menu.NetworkLabel("P2P") == "P2P (no port forwarding)" && Menu.NetworkLabel("LAN") == "Your Network (LAN)", "network labels");
+        Check(Config.Network == "Internet" && Config.InternetHosting && !Config.P2P, "a fresh install hosts for the internet (listen server) by default");
+
+        // ---- the match list (this network + the world list)
+        var lan = new MatchTarget { Lan = new LanMatch { Address = "192.168.1.20", Port = 46700, HostName = "Sam", Map = "Plaza", Players = 3, MaxPlayers = 8, Open = true } };
+        var w = new MatchTarget { World = WorldMatch.From(JObject.Parse("{\"peer\":\"12D3KooWX\",\"info\":{\"name\":\"A Very Long Player Name Here\",\"map\":\"Lunar Bowls\",\"players\":5,\"max\":12,\"open\":true,\"mode\":\"P2P\"}}")) };
+        var started = new MatchTarget { World = WorldMatch.From(JObject.Parse("{\"peer\":\"p\",\"info\":{\"name\":\"Kim\",\"map\":\"Beach\",\"players\":4,\"max\":8,\"open\":false,\"mode\":\"Internet\"}}")) };
+        Check(Menu.MatchLabel(lan) == "Sam - Plaza (3/8)", "a match on your network: " + Menu.MatchLabel(lan));
+        Check(Menu.MatchLabel(w) == "A Very Long Play.. - Lunar Bowls (5/12) [P2P]", "a world-list match says how it's reached: " + Menu.MatchLabel(w));
+        Check(Menu.MatchLabel(started).Contains("- playing") && !started.Joinable && w.Joinable && lan.Joinable, "a started match is labelled and can't be joined");
+
+        // ---- victory screen: the best score in the middle slot
+        var players = new[] { "ann", "bob", "cat" };
+        var scores = new Dictionary<string, int> { { "ann", 120 }, { "bob", 900 }, { "cat", 450 } };
+        var ranked = Results.ByScore(players, p => scores[p]);
+        Check(ranked.SequenceEqual(new[] { "bob", "cat", "ann" }), "players ranked by points (" + string.Join(", ", ranked) + ")");
+        Check(Results.ByScore(new[] { "x", "y" }, p => 5).SequenceEqual(new[] { "x", "y" }), "equal points keep their order");
+        int[] slots = Results.MiddleFirst(new[] { "Board1", "Board2", "Board3" });
+        Check(slots != null && slots.SequenceEqual(new[] { 1, 0, 2 }), "3 winner slots fill middle (Board2), top (Board1), bottom (Board3)");
+        Check(Results.MiddleFirst(new[] { "Board3", "Board1", "Board2" }).SequenceEqual(new[] { 2, 1, 0 }), "slots in any order still fill middle first");
+        Check(Results.MiddleFirst(new[] { "Board1", "Board2" }).SequenceEqual(new[] { 0, 1 }) && Results.MiddleFirst(new[] { "Board1" }).SequenceEqual(new[] { 0 }), "2 and 1 winner slots");
+        Check(Results.MiddleFirst(new[] { "Board1", "Name" }) == null, "anything else isn't reordered");
+
+        // ---- still menu camera: the point the circling camera looks at
+        var target = new Vector3(1f, 2f, 3f);
+        var origins = new List<Vector3>(); var dirs = new List<Vector3>();
+        for (int i = 0; i < 24; i++) { float a = i * Mathf.PI * 2f / 24f; var o = target + new Vector3(Mathf.Cos(a) * 9f, 4f, Mathf.Sin(a) * 9f); origins.Add(o); dirs.Add(target - o); }
+        Vector3 pt;
+        Check(MenuCamera.ClosestPoint(origins.ToArray(), dirs.ToArray(), out pt) && (pt - target).magnitude < 0.01f, "the camera's aim point is found from its circling views (" + pt + ")");
+        Check(!MenuCamera.ClosestPoint(new[] { Vector3.zero, Vector3.one }, new[] { Vector3.forward, Vector3.forward }, out pt), "parallel views: no aim point (the camera keeps circling)");
+
+        // ---- the new boards are loot box prizes only
+        var owned = new HashSet<string> { "default", "deck_arrows", "wheel_colour001" };
+        for (int i = 0; i < Boards.Count; i++) foreach (var k in new[] { "deck", "truck", "wheel" }) owned.Add(Boards.Id(k, i));
+        int removed = Rewards.LockNewBoards(owned);
+        Check(Boards.Count == 25 && removed == 75, "all 75 new pieces (25 decks, trucks and wheels) are taken back (" + removed + ")");
+        Check(owned.SetEquals(new[] { "default", "deck_arrows", "wheel_colour001" }), "stock items stay owned");
+        Check(Rewards.LockNewBoards(owned) == 0, "locking again changes nothing");
+
+        // ---- 1.9.5: the game's own code made safe (mod/Robust.cs), as far as it runs without Unity
+        var sm = (Framework.Core.FSM.StateMachine)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Framework.Core.FSM.StateMachine));
+        bool disposed = false; try { sm.Dispose(); disposed = true; } catch (Exception e) { Console.WriteLine("   " + e.GetType().Name + ": " + e.Message); }
+        Check(disposed, "a state machine with nothing running yet can be disposed (the game's version threw)");
+        var ig = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(GameStateMachine.InGameState));
+        bool exited = false; try { exited = Robust.InGameExit(ig); } catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(exited, "leaving a match: every step is safe on its own; even with nothing set up, nothing escapes and the switch goes on");
+        bool exitPatched = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            Func<string, string, string> first = (t, m) => asm.MainModule.GetType(t).Methods.First(x => x.Name == m && !x.HasParameters).Body.Instructions
+                .Select(i => i.Operand as Mono.Cecil.MethodReference).First(r => r != null).FullName;
+            exitPatched = first("GameStateMachine.InGameState", "OnExitState").Contains("Hooks::InGameExitSafe")
+                && first("Bossa.Skateyboard.UI.MiniMapController", "Update").Contains("Hooks::MiniMapUpdate")
+                && first("Framework.Core.FSM.StateMachine", "Dispose").Contains("Hooks::SkipEmptyDispose")
+                && first("Networking.Setup.PhotonRoomCustomPropertiesExtensions", "GetMatchId").Contains("Hooks::MatchId")
+                && first("Data.UserInfoLoader", "GetUserInfo").Contains("Hooks::GetUserInfo");
+            // the menu's start-up failure no longer leads to the "unrecoverable error" screen
+            var mb = asm.MainModule.GetType("GameStateMachine.MainMenuContainerState").Methods.First(x => x.Name == "<OnEnterState>m__B");
+            exitPatched = exitPatched && mb.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::MenuStartFailed") == true)
+                && !mb.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.DeclaringType.Name == "UnrecoverableErrorState");
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(exitPatched, "the installed game calls the safe match exit, minimap, dispose, match id and player id, and its menu no longer goes to the unrecoverable error screen");
+
+        // ---- 1.9.8: bots taken over after a host change; the match clock across a host change
+        Check(BotCams.Skip(null), "a camera call on a skater with no camera does nothing (it threw NullReferenceException for taken-over bots)");
+        bool guardsSafe = false;
+        try
+        {
+            var gt = typeof(GameStateMachine.InGameState).Assembly.GetType("DeckSplashRevival.CameraGuards");
+            var cushion = gt.GetMethods().First(m => m.Name.EndsWith("_CushionOnLanding"));
+            var endShake = gt.GetMethods().First(m => m.Name.EndsWith("_EndContinuousScreenShake"));
+            cushion.Invoke(null, new object[] { null, 0.5f });
+            endShake.Invoke(null, new object[] { null });
+            guardsSafe = true;
+        }
+        catch (Exception e) { Console.WriteLine("   " + (e.InnerException ?? e).GetType().Name + ": " + (e.InnerException ?? e).Message); }
+        Check(guardsSafe, "the installed game's landing-cushion and screen-shake calls (the two in the 1.9.7 log) run safely with no camera");
+        bool guarded = false, noRefetch = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var guards = asm.MainModule.GetType("DeckSplashRevival.CameraGuards").Methods.ToList();
+            guarded = guards.Count > 10 && guards.All(g => g.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("BotCams::Skip") == true)
+                && !g.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("BotCams::IsDummy") == true));
+            Console.WriteLine("   " + guards.Count + " camera guards");
+            var mod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(BotCams).Assembly.Location);
+            var mig = mod.MainModule.GetType("DeckSplashRevival.Migration");
+            noRefetch = !mig.Methods.Where(m => m.HasBody).Any(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "FetchServerTimestamp"))
+                && mig.Methods.First(m => m.Name == "OnOpResponse").Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "ResyncClock");
+            var takeOver = mod.MainModule.GetType("DeckSplashRevival.Bots").Methods.First(m => m.Name == "TakeOver");
+            guarded = guarded && takeOver.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("BotCams::Wire") == true);
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(guarded, "every camera guard in the installed game uses the no-camera-safe test, and taking over bots gives their parts the stand-in camera");
+        Check(noRefetch, "after a host change the mod no longer refetches the clock (PUN reads 0 meanwhile); the rejoin answer's clock is checked instead");
+
+        // ---- 1.9.9: name tags of skaters that no longer exist (seen when removed from a match)
+        bool pruned = false, pruneCalled = false;
+        try
+        {
+            var widget = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(UI.Player.PlayerIndicatorHUDWidget));
+            var entries = new Dictionary<Game.Multiplayer.Player.PlayerDefinition, UI.PlayerIndicator>();
+            var gone = (Game.Multiplayer.Player.PlayerDefinition)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Game.Multiplayer.Player.PlayerDefinition));
+            var alive = (Game.Multiplayer.Player.PlayerDefinition)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Game.Multiplayer.Player.PlayerDefinition));
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(alive, new IntPtr(1));
+            entries[gone] = null; entries[alive] = null;
+            widget.GetType().GetField("_playerIndicatorEntries", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(widget, entries);
+            bool skipped = Robust.PruneIndicators(widget);
+            pruned = !skipped && entries.Count == 1 && entries.ContainsKey(alive);
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var upd = asm.MainModule.GetType("UI.Player.PlayerIndicatorHUDWidget").Methods.First(m => m.Name == "UpdatePlayerIndicators");
+            pruneCalled = upd.Body.Instructions.Select(i => i.Operand as Mono.Cecil.MethodReference).First(r => r != null).FullName.Contains("Hooks::PruneIndicators");
+        }
+        catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(pruned, "name tags: a skater that no longer exists is dropped (it threw NullReferenceException); a live one is kept");
+        Check(pruneCalled, "the installed game drops them before its own name tag update");
+
+        // ---- 1.9.10: a bot taken over in the middle of a grind (test 4 in the game)
+        bool grindRule = false, grindCalled = false;
+        try
+        {
+            var bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var gt = typeof(Bossa.Skateyboard.GrindController);
+            var g = (Bossa.Skateyboard.GrindController)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(gt);
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", bf).SetValue(g, new IntPtr(1));   // a live skater part
+            var fSpline = gt.GetField("_currentSpline", bf);
+            var rail = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(fSpline.FieldType);
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", bf).SetValue(rail, new IntPtr(1));
+            bool idle = Bots.ShownGrindOnly(g);
+            gt.GetField("_isGrinding", bf).SetValue(g, true);
+            bool shownOnly = Bots.ShownGrindOnly(g);
+            fSpline.SetValue(g, rail);
+            bool onRail = Bots.ShownGrindOnly(g);
+            fSpline.SetValue(g, null); gt.GetField("_isGrinding", bf).SetValue(g, false);
+            gt.GetField("<IsSnapping>k__BackingField", bf).SetValue(g, true);
+            bool snapping = Bots.ShownGrindOnly(g);
+            Console.WriteLine("   grind rule: idle " + idle + ", shown only " + shownOnly + ", on a rail " + onRail + ", snapping " + snapping);
+            grindRule = !idle && shownOnly && !onRail && snapping && !Bots.ShownGrindOnly(null);
+            var mod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(Bots).Assembly.Location);
+            var takeOver = mod.MainModule.GetType("DeckSplashRevival.Bots").Methods.First(m => m.Name == "TakeOver");
+            grindCalled = takeOver.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "EndShownGrind");
+        }
+        catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(grindRule, "taken-over bots: a grind with no rail on this copy is ended; a real grind, or no grind, is left alone");
+        Check(grindCalled, "taking over the bots checks each one for such a grind");
+
+        // ---- 1.9.11: the lobby screen: the game's dead Steam party buttons are hidden
+        bool partyHidden = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var spb = asm.MainModule.GetType("UI.Screens.CommonScreenElements").Methods.First(m => m.Name == "SetPartyButtons");
+            var rets = spb.Body.Instructions.Where(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Ret).ToList();
+            partyHidden = rets.Count > 0 && rets.All(r => r.Previous != null && (r.Previous.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::HidePartyButtons") == true);
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(partyHidden, "the installed game hides its Steam party Invite / Leave buttons every time it sets them up");
+
+        // the self-test's error check: the game's normal "[Photon] Disconnected" error doesn't count, a real exception does
+        bool filter = false;
+        try
+        {
+            var td = typeof(Robust).Assembly.GetType("DeckSplashRevival.TestDriver");
+            var bf = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            td.GetField("_migrationSeen", bf).SetValue(null, true);
+            var onLog = td.GetMethod("OnLog", bf);
+            onLog.Invoke(null, new object[] { "[Photon] Disconnected", "", LogType.Error });
+            onLog.Invoke(null, new object[] { "Receiving failed. SocketException: ConnectionReset", "", LogType.Error });
+            int quiet = (int)td.GetField("_errorsAfterMove", bf).GetValue(null);
+            onLog.Invoke(null, new object[] { "NullReferenceException", "UnityEngine.Component.GetComponent[PhotonView] ()\nPhotonView.Get", LogType.Exception });
+            int real = (int)td.GetField("_errorsAfterMove", bf).GetValue(null);
+            string first = (string)td.GetField("_firstError", bf).GetValue(null);
+            filter = quiet == 0 && real == 1 && first.StartsWith("NullReferenceException at UnityEngine.Component.GetComponent");
+            td.GetField("_migrationSeen", bf).SetValue(null, false);
+        }
+        catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(filter, "self-test: the game's own disconnect message isn't counted as an error after a host change; an exception is, with where it happened");
+
+        // 1.9.12 launch: no switch from a window to fullscreen at start-up
+        Check(Display.Parse("") == WindowMode.Windowed && Display.Parse("Windowed") == WindowMode.Windowed && Display.Parse("Fullscreen") == WindowMode.Fullscreen
+              && Display.Parse("Borderless") == WindowMode.Borderless && Display.Parse("Borderless Window") == WindowMode.Borderless,
+              "Window Mode: blank means Windowed (it used to mean exclusive Fullscreen); the three names read as before");
+        Check(Config.WindowModeAfterUpdate("Fullscreen", true) == "Windowed" && Config.WindowModeAfterUpdate("Fullscreen", false) == "Fullscreen"
+              && Config.WindowModeAfterUpdate("Borderless", true) == "Borderless" && Config.WindowModeAfterUpdate("Windowed", true) == "Windowed"
+              && Config.WindowModeAfterUpdate("", true) == "",
+              "updating from 1.9.11 or older: an exclusive Fullscreen the old version picked becomes Windowed once; a file from 1.9.12 keeps Fullscreen; other modes are kept");
+        bool sawVersion = false;
+        try
+        {
+            var bf = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var f = typeof(Config).GetField("_sawSettingsVersion", bf);
+            f.SetValue(null, false);
+            typeof(Config).GetMethod("Apply", bf).Invoke(null, new object[] { "settingsversion", "1.9.12" });
+            sawVersion = (bool)f.GetValue(null);
+            f.SetValue(null, false);
+        }
+        catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(sawVersion, "the settings file's SettingsVersion line is recognised (so the one-time change happens once)");
+        Check(Display.Shows(WindowMode.Windowed, 1600, 900, 60, false, 1600, 900, 60, 2560, 1440)
+              && Display.Shows(WindowMode.Fullscreen, 1920, 1080, 144, true, 1920, 1080, 144, 1920, 1080)
+              && Display.Shows(WindowMode.Fullscreen, 1920, 1080, 0, true, 1920, 1080, 60, 1920, 1080)
+              && Display.Shows(WindowMode.Borderless, 1280, 720, 60, false, 2560, 1440, 60, 2560, 1440),
+              "start-up: a window that already opened the way Window Mode asks is left alone (no flash, no mode switch)");
+        Check(!Display.Shows(WindowMode.Fullscreen, 1920, 1080, 144, false, 1920, 1080, 60, 1920, 1080)
+              && !Display.Shows(WindowMode.Windowed, 1920, 1080, 60, true, 1920, 1080, 60, 1920, 1080)
+              && !Display.Shows(WindowMode.Windowed, 1600, 900, 60, false, 960, 540, 60, 2560, 1440)
+              && !Display.Shows(WindowMode.Fullscreen, 1920, 1080, 144, true, 1920, 1080, 60, 1920, 1080)
+              && !Display.Shows(WindowMode.Borderless, 1280, 720, 60, true, 2560, 1440, 60, 2560, 1440),
+              "start-up: a different mode, size or (Fullscreen) refresh rate is still changed");
+        int sw, sh; bool sfull;
+        bool startW = Display.StartupWindow(WindowMode.Windowed, 1600, 900, 2560, 1440, out sw, out sh, out sfull) && sw == 1600 && sh == 900 && !sfull;
+        bool startF = Display.StartupWindow(WindowMode.Fullscreen, 1920, 1080, 2560, 1440, out sw, out sh, out sfull) && sw == 1920 && sh == 1080 && sfull;
+        bool startB = Display.StartupWindow(WindowMode.Borderless, 1280, 720, 2560, 1440, out sw, out sh, out sfull) && sw == 2560 && sh == 1440 && !sfull;
+        bool startBad = !Display.StartupWindow(WindowMode.Windowed, 0, 0, 2560, 1440, out sw, out sh, out sfull);
+        Check(startW && startF && startB && startBad, "the window the next start opens: Windowed / Fullscreen at the saved Resolution, Borderless at the monitor's size; nonsense sizes aren't written");
+        Check(Display.StartFullscreenKey == "Screenmanager Is Fullscreen mode" && Display.StartWidthKey == "Screenmanager Resolution Width" && Display.StartHeightKey == "Screenmanager Resolution Height",
+              "Unity 5.5's own start-up window values (registry names ..._h3981298716, _h182942802, _h2627697771)");
+        bool quitHook = false, killHook = false, startHook = false;
+        try
+        {
+            var mod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(Display).Assembly.Location);
+            var quit = mod.MainModule.GetType("DeckSplashRevival.NetLifetime").Methods.First(m => m.Name == "OnApplicationQuit");
+            var firstCall = quit.Body.Instructions.First(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Call);
+            quitHook = ((Mono.Cecil.MethodReference)firstCall.Operand).FullName.Contains("Display::OnQuit");
+            var td = mod.MainModule.GetType("DeckSplashRevival.TestDriver");
+            foreach (var m in td.Methods.Where(x => x.HasBody))
+            {
+                var calls = m.Body.Instructions.Where(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Call || i.OpCode == Mono.Cecil.Cil.OpCodes.Callvirt).Select(i => ((Mono.Cecil.MethodReference)i.Operand).FullName).ToList();
+                int kill = calls.FindIndex(c => c.Contains("Process::Kill"));
+                if (kill > 0 && calls.Take(kill).Any(c => c.Contains("Display::OnQuit"))) killHook = true;
+            }
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var apply = asm.MainModule.GetType("Data.Settings.Video.VideoSettingsLoader").Methods.First(m => m.Name == "ApplySettings");
+            startHook = apply.Body.Instructions.Any(i => i.Operand is Mono.Cecil.MethodReference r && r.FullName.Contains("Hooks::DisplaySetResolution"))
+                     && !apply.Body.Instructions.Any(i => i.Operand is Mono.Cecil.MethodReference r && r.FullName.Contains("Screen::SetResolution"));
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(quitHook, "closing the game leaves the start-up window values first, before the network shuts down");
+        Check(killHook, "the self-test's on-purpose crash leaves them too, before it kills the game");
+        Check(startHook, "the game's start-up video settings go through Window Mode (no direct Screen.SetResolution left)");
+
+        // 1.9.13: Options tabs and the post-processing switches
+        Check(OptionsTabs.Order.SequenceEqual(new[] { OptionsTabs.General, OptionsTabs.Video, OptionsTabs.Audio, OptionsTabs.Controls, OptionsTabs.Credits, OptionsTabs.Help }),
+              "Options tabs left to right: General, Video, Audio, Controls, Credits, Help");
+        var walk = new List<int> { OptionsTabs.General };
+        for (int i = 0; i < 6; i++) walk.Add(OptionsTabs.Next(walk.Last()));
+        var back = new List<int> { OptionsTabs.General };
+        for (int i = 0; i < 6; i++) back.Add(OptionsTabs.Previous(back.Last()));
+        Check(walk.SequenceEqual(new[] { 3, 0, 2, 1, 4, 5, 3 }) && back.SequenceEqual(new[] { 3, 5, 4, 1, 2, 0, 3 }),
+              "RB goes General > Video > Audio > Controls > Credits > Help > General, LB the other way (" + string.Join(",", walk) + " / " + string.Join(",", back) + ")");
+        Check(OptionsTabs.Next(99) == OptionsTabs.General && OptionsTabs.Previous(99) == OptionsTabs.Help, "from an unknown tab, RB goes to the first tab and LB to the last");
+        Check(OptionsTabs.Tidy("Teammates caught inside your <i>Shockwave</i>  will receive a temporary\r\n      buff in which every trick") == "Teammates caught inside your <i>Shockwave</i>  will receive a temporary buff in which every trick"
+              && OptionsTabs.Tidy("Check the stopwatch.\nThe paint bar will shift.\r") == "Check the stopwatch.\nThe paint bar will shift."
+              && OptionsTabs.Tidy("<i>B E T T E R   L A N D I N G </i>") == "<i>B E T T E R   L A N D I N G </i>",
+              "Help page texts: a line break in mid-sentence becomes a space, one after a sentence stays, spaced-out letters are kept");
+        var off = PostFx.Want(0, true, true, true, true, new[] { true, true });
+        var fxaaLow = PostFx.Want(2, false, false, true, true, new[] { true, true });
+        var fxaaTop = PostFx.Want(5, true, true, false, false, new[] { true, true });
+        var taa = PostFx.Want(6, true, true, true, true, new[] { false, true });
+        Check(!off.AntiAliasing && off.AmbientOcclusion && off.Bloom
+              && fxaaLow.AntiAliasing && !fxaaLow.Taa && fxaaLow.FxaaPreset == 1 && !fxaaLow.AmbientOcclusion && !fxaaLow.Bloom
+              && fxaaTop.FxaaPreset == 4 && !fxaaTop.ColorGrading && !fxaaTop.Vignette
+              && taa.AntiAliasing && taa.Taa && !taa.ColorGrading && taa.Vignette,
+              "effects: the game's Anti Aliasing choices (Off, FXAA Very Low..Very High, TAA), Ambient Occlusion and Bloom as set; Color Grading and Vignette only switch off what the map's profile has on");
+        bool oldKeys = false;
+        try
+        {
+            var bf = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            var apply = typeof(Config).GetMethod("Apply", bf);
+            apply.Invoke(null, new object[] { "colorgrading", "false" });
+            bool cgOff = !Config.ColorGrading;
+            apply.Invoke(null, new object[] { "colorgrading", "true" });
+            apply.Invoke(null, new object[] { "chromaticaberration", "false" });
+            apply.Invoke(null, new object[] { "depthoffield", "false" });
+            oldKeys = cgOff && Config.ColorGrading && typeof(Config).GetField("ChromaticAberration") == null && typeof(Config).GetField("DepthOfField") == null;
+        }
+        catch (Exception e) { Console.WriteLine("   " + e); }
+        Check(oldKeys, "settings file: ColorGrading is read; the old ChromaticAberration / DepthOfField lines are ignored (those switches did nothing)");
+        bool tabHooks = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var os = asm.MainModule.GetType("UI.Screens.OptionsScreen");
+            Func<string, string, bool> calls = (m, hook) => os.Methods.First(x => x.Name == m).Body.Instructions.Any(i => i.Operand is Mono.Cecil.MethodReference r && r.FullName.Contains("Hooks::" + hook));
+            var setTab = os.Methods.First(x => x.Name == "SetTab");
+            var rets = setTab.Body.Instructions.Where(i => i.OpCode == Mono.Cecil.Cil.OpCodes.Ret).ToList();
+            int hookCalls = setTab.Body.Instructions.Count(i => i.Operand is Mono.Cecil.MethodReference r && r.FullName.Contains("Hooks::OptionsSetTab"));
+            tabHooks = calls("NextTab", "OptionsNextTab") && calls("PreviousTab", "OptionsPreviousTab") && hookCalls == rets.Count
+                       && os.Methods.First(x => x.Name == "NextTab").Body.Instructions.Count < 8;
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(tabHooks, "the installed game's LB / RB (NextTab / PreviousTab) go through the mod's tab order, and every tab change tells it (SetTab)");
+
+        // 1.9.14: anti-aliasing rows, TAA default, MSAA, field of view
+        Check(OptionsExtras.AntiAliasingFrom(true, 0) == 6 && OptionsExtras.AntiAliasingFrom(true, 3) == 6 && OptionsExtras.AntiAliasingFrom(false, 0) == 0
+              && OptionsExtras.AntiAliasingFrom(false, 4) == 4 && OptionsExtras.FxaaEntry(6) == 0 && OptionsExtras.FxaaEntry(0) == 0 && OptionsExtras.FxaaEntry(5) == 5,
+              "TAA switch + FXAA list <-> the game's Anti Aliasing number: TAA = 6, FXAA levels 1-5, both off = 0; the FXAA list shows Off while TAA is on");
+        Check(OptionsExtras.FxaaNames.SequenceEqual(new[] { "Off", "Very Low", "Low", "Medium", "High", "Very High" }) && OptionsExtras.MsaaChoices.SequenceEqual(new[] { 0, 2, 4, 8 }),
+              "FXAA: Off, Very Low .. Very High; MSAA: Off, 2x, 4x, 8x");
+        Check(OptionsExtras.SharpnessFromSlider(0f) == 0f && Math.Abs(OptionsExtras.SharpnessFromSlider(OptionsExtras.SliderFromSharpness(0.3f)) - 0.3f) < 0.001f
+              && OptionsExtras.SharpnessFromSlider(1f) == 3f && Math.Abs(OptionsExtras.SharpnessFromSlider(0.51f) - 1.5f) < 0.001f,
+              "TAA Sharpness slider: 0 to 3 in steps of 0.1 (0.3 = the game's)");
+        var sharpTaa = PostFx.Want(6, true, true, true, true, new[] { true, true }, 2.5f);
+        var sharpClamp = PostFx.Want(6, true, true, true, true, new[] { true, true }, 9f);
+        Check(sharpTaa.Taa && Math.Abs(sharpTaa.Sharpen - 2.5f) < 0.001f && sharpClamp.Sharpen == 3f, "TAA's sharpen comes from the slider (kept within 0-3)");
+        Check(Config.MsaaSamples(0) == 0 && Config.MsaaSamples(1) == 0 && Config.MsaaSamples(2) == 2 && Config.MsaaSamples(3) == 2 && Config.MsaaSamples(6) == 4 && Config.MsaaSamples(16) == 8,
+              "MSAA setting: 0, 2, 4 or 8 (anything else rounds down to one of them)");
+        Check(Config.OlderThan("", "1.9.14") && Config.OlderThan("1.9.13", "1.9.14") && Config.OlderThan("1.9.9", "1.9.14") && !Config.OlderThan("1.9.14", "1.9.14")
+              && !Config.OlderThan("1.10.0", "1.9.14") && !Config.OlderThan("2.0", "1.9.14"),
+              "settings versions compare as numbers (1.9.9 < 1.9.13 < 1.9.14 < 1.10.0)");
+        Check(Config.FovMin == 45f && Config.FovMax == 120f && Smooth.AdjustFov(null, 60f) == Config.FieldOfView && Smooth.AdjustFov(null, 75f) <= 170f,
+              "Field of View 45-120; the game's own speed widening still adds on top");
+        int[] h0 = new int[256]; h0[0] = 5000; h0[255] = 3000;
+        int[] h2 = (int[])h0.Clone(); h2[188] = 40;
+        int[] h8 = (int[])h0.Clone(); foreach (int v in new[] { 99, 137, 166, 188, 209, 225, 240 }) h8[v] = 30;
+        int[] hNoise = (int[])h0.Clone(); h8[150] += 0; hNoise[100] = 1; hNoise[200] = 2;
+        Check(TestDriver.GreySteps(h0) == 0 && TestDriver.GreySteps(h2) == 1 && TestDriver.GreySteps(h8) == 7 && TestDriver.GreySteps(hNoise) == 0,
+              "test 8's edge measure: hard edges 0 grey steps, 2x MSAA 1, 8x MSAA 7, a stray pixel or two ignored");
+        bool defaultsHook = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var md = asm.MainModule.GetType("Data.Settings.Video.VideoSettings").Methods.First(m => m.Name == "MakeDefault");
+            defaultsHook = md.Body.Instructions.Any(i => i.Operand is Mono.Cecil.MethodReference r && r.FullName.Contains("Hooks::VideoDefaults"));
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(defaultsHook, "the installed game's video defaults (new settings, DEFAULTS) go through the mod (TAA)");
+
+        // 1.9.14: Skip Title Screen also skips the Bossa logo (the start-up file's splash byte)
+        string ggm = Environment.GetEnvironmentVariable("DSR_GGM");
+        if (string.IsNullOrEmpty(ggm)) ggm = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(Display).Assembly.Location), "..", "globalgamemanagers");
+        if (System.IO.File.Exists(ggm))
+        {
+            byte[] shipped = System.IO.File.ReadAllBytes(ggm);
+            byte[] noLogo = StartupLogo.WithLogo(shipped, false), logoBack = StartupLogo.WithLogo(noLogo, true);
+            byte[] other = (byte[])shipped.Clone(); other[100] ^= 1;
+            Check(StartupLogo.LogoState(shipped) == 1 && StartupLogo.LogoState(noLogo) == 0 && StartupLogo.Md5(noLogo) == StartupLogo.WithoutLogoMd5
+                  && StartupLogo.Md5(logoBack) == StartupLogo.WithLogoMd5 && StartupLogo.LogoState(other) == -1 && shipped[StartupLogo.Offset] == 1,
+                  "the installed start-up file shows the Bossa logo; switching its one splash byte gives the known logo-skipped version and back; any other file is left alone");
+        }
+        else Console.WriteLine("   (skipped the start-up file check: set DSR_GGM to the mod's globalgamemanagers)");
+
+        // ---- 1.9.16: Update Now (GitHub's answer for the latest release, the version check, the button, the finishing script)
+        string gh = "{\"tag_name\":\"v1.9.17\",\"html_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/tag/v1.9.17\",\"assets\":["
+                  + "{\"name\":\"notes.txt\",\"size\":10,\"browser_download_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.17/notes.txt\"},"
+                  + "{\"name\":\"Decksplash-Revived-1.9.17.zip\",\"size\":123456789,\"browser_download_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.17/Decksplash-Revived-1.9.17.zip\"}]}";
+        Updater.Release rel = Updater.Parse(gh);
+        Check(rel != null && rel.Version == "1.9.17" && rel.ZipName == "Decksplash-Revived-1.9.17.zip" && rel.ZipSize == 123456789 && rel.Page.EndsWith("/tag/v1.9.17"),
+              "updates: GitHub's latest release is read (version 1.9.17, its zip and size, its page)");
+        Check(Updater.Parse("{\"tag_name\":\"Pre-Release\",\"assets\":[]}") == null && Updater.Parse("not json") == null && Updater.Parse("{}") == null,
+              "updates: a release whose tag isn't a version number (like the old \"Pre-Release\") or a broken answer means no update");
+        Updater.Release elsewhere = Updater.Parse("{\"tag_name\":\"1.9.20\",\"html_url\":\"https://evil.example/x\",\"assets\":[{\"name\":\"a.zip\",\"size\":1,\"browser_download_url\":\"https://evil.example/a.zip\"}]}");
+        Check(elsewhere != null && elsewhere.Version == "1.9.20" && elsewhere.Zip == null && elsewhere.Page == "https://github.com/KowabungaOfficial/Decksplash-Revived/releases/latest",
+              "updates: only zips from this repo's releases are downloaded, and only its pages opened");
+        Check(Updater.VersionOf("v1.9.16") == "1.9.16" && Updater.VersionOf("2.0") == "2.0" && Updater.VersionOf("1.9.16-beta") == null && Updater.VersionOf("") == null, "updates: tags v1.9.16 / 2.0 are versions; 1.9.16-beta isn't");
+        Check(Updater.IsNewer("1.9.16", "1.9.17") && Updater.IsNewer("1.9.16", "1.10") && Updater.IsNewer("1.9.16", "2.0.0") && !Updater.IsNewer("1.9.16", "1.9.16")
+              && !Updater.IsNewer("1.9.16", "1.9.9") && !Updater.IsNewer("1.9.16", "1.9") && !Updater.IsNewer("1.9.16", null),
+              "updates: newer is 1.9.17, 1.10, 2.0.0; not 1.9.16 itself, 1.9.9 or 1.9");
+        Check(Updater.Label(Updater.State.Available, rel, 0, 0, "") == "UPDATE NOW - Decksplash Revived 1.9.17"
+              && Updater.Label(Updater.State.Downloading, rel, 61728394, 123456789, "") == "Downloading 1.9.17 - 50%"
+              && Updater.Label(Updater.State.Downloading, rel, 5 * 1048576, -1, "") == "Downloading 1.9.17 - 5 MB"
+              && Updater.Label(Updater.State.Ready, rel, 0, 0, "") == "INSTALL 1.9.17 AND RESTART"
+              && Updater.Label(Updater.State.Failed, rel, 0, 0, "x") == "UPDATE FAILED - PRESS TO TRY AGAIN"
+              && Updater.Label(Updater.State.UpToDate, rel, 0, 0, "") == "" && Updater.Label(Updater.State.Off, null, 0, 0, "") == "",
+              "updates: the button reads UPDATE NOW -> Downloading 50% -> INSTALL AND RESTART (or UPDATE FAILED - PRESS TO TRY AGAIN); nothing when up to date");
+        string fin = Updater.FinishScript("1.9.17", 4242, "Decksplash Revived");
+        Check(fin.Contains("PID eq 4242") && fin.Contains("call \"%~dp01.9.17\\Decksplash Revived\\Install Decksplash Revived.bat\" /quiet \"%~dp0..\"")
+              && fin.IndexOf(":closed") < fin.IndexOf("call ") && fin.IndexOf("if errorlevel 1 goto failed") < fin.IndexOf("start \"\" \"%~dp0..\\Decksplash.exe\"")
+              && fin.Contains("\r\n") && fin.All(ch => ch < 128),
+              "updates: the finishing script waits for the game, runs the new installer quietly for the game folder, then starts the game (plain ASCII, CRLF)");
+        Check(Updater.FinishScript("1.9.17", 1, "").Contains("call \"%~dp01.9.17\\Install Decksplash Revived.bat\" /quiet")
+              && Updater.FinishScript("1.9.17", 1, "DeckSplash Revived (Preview)").Contains("call \"%~dp01.9.17\\DeckSplash Revived (Preview)\\Install Decksplash Revived.bat\""),
+              "updates: the script also finds an installer at the top of the zip or in a differently named folder");
+        string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "dsr-update-test-" + Environment.ProcessId);
+        Func<string, string> pkgAt = sub =>
+        {
+            if (System.IO.Directory.Exists(tmp)) System.IO.Directory.Delete(tmp, true);
+            string d = sub == null ? tmp : System.IO.Path.Combine(tmp, sub);
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(d, "files/Decksplash_Data/Managed"));
+            System.IO.File.WriteAllText(System.IO.Path.Combine(d, "Install Decksplash Revived.bat"), "x");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(d, "files/Decksplash_Data/Managed/DeckSplashRevival.dll"), "x");
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tmp, "aaa other"));
+            string found = Updater.PackageIn(tmp);
+            return found == null ? null : (found == tmp ? "" : System.IO.Path.GetFileName(found));
+        };
+        Check(pkgAt("Decksplash Revived") == "Decksplash Revived" && pkgAt("My Zip (2)") == "My Zip (2)" && pkgAt(null) == "" && pkgAt("bad&name") == null,
+              "updates: the unpacked package is found in \"Decksplash Revived\", another top folder, or the top; a folder name the script can't quote safely isn't used");
+        System.IO.Directory.Delete(tmp, true);
+        System.IO.Directory.CreateDirectory(tmp);
+        Check(Updater.PackageIn(tmp) == null && Updater.PackageIn(tmp + "-missing") == null, "updates: an empty or missing download isn't a package");
+        System.IO.Directory.Delete(tmp, true);
+        string realGh = Environment.GetEnvironmentVariable("DSR_GH_RELEASE");
+        if (!string.IsNullOrEmpty(realGh))
+        {
+            JObject real = JObject.Parse(System.IO.File.ReadAllText(realGh));
+            string realTag = (string)real["tag_name"];
+            Updater.Release asIs = Updater.Parse(real.ToString());
+            real["tag_name"] = "v1.9.99";
+            Updater.Release renamed = Updater.Parse(real.ToString());
+            Check((Updater.VersionOf(realTag) != null) == (asIs != null) && renamed != null && renamed.Version == "1.9.99" && renamed.Zip != null && renamed.Zip.StartsWith(Updater.DownloadPrefix) && renamed.ZipSize > 0,
+                  "updates: GitHub's real answer for this repo is read (tag \"" + realTag + "\"" + (asIs == null ? ", not a version: no update" : "") + "; with a version tag: " + (renamed != null ? renamed.ZipName + ", " + renamed.ZipSize + " bytes" : "nothing") + ")");
+        }
+        else Console.WriteLine("   (skipped GitHub's real answer: set DSR_GH_RELEASE to a saved releases/latest answer)");
+        string credits = ModCredits.Section();
+        Check(credits.Contains("Melodic In Fusion") && credits.Contains("https://melodinfusion.bandcamp.com") && credits.Contains("CC BY 4.0") && credits.Contains("https://creativecommons.org/licenses/by/4.0/")
+              && ModCredits.HomeRecordings.Length + ModCredits.StartSomewhere.Length == 13 && ModCredits.HomeRecordings.Concat(ModCredits.StartSomewhere).All(t => credits.Contains("\"" + t + "\"")),
+              "credits: the 13 songs, the artist, where they're from and the CC BY 4.0 licence with its link");
+        string helper = StartupLogo.HelperArguments(@"C:\G (x86)\Decksplash_Data\globalgamemanagers.dsr-next", @"C:\G (x86)\Decksplash_Data\globalgamemanagers");
+        Check(helper.StartsWith("/c for /l %i in (1,1,60) do (") && helper.Contains("move /y \"C:\\G (x86)\\Decksplash_Data\\globalgamemanagers.dsr-next\" \"C:\\G (x86)\\Decksplash_Data\\globalgamemanagers\"")
+              && helper.EndsWith("&& exit /b 0)"),
+              "the closing-time helper moves the changed copy over the file (paths quoted), retrying about once a second for a minute");
+
+        Console.WriteLine(passes + " passed, " + fails + " failed");
+        return fails == 0 ? 0 : 1;
+    }
+}

@@ -1,4 +1,4 @@
-// DeckSplash Revival - local replacements for PlayFab (catalog, inventory, XP, cloud scripts) and the Steam party
+// Decksplash Revived - local replacements for PlayFab (catalog, inventory, XP, cloud scripts) and the Steam party
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -63,7 +63,7 @@ namespace DeckSplashRevival
                 item.ItemId = key;
                 item.ItemClass = itemClass;
                 item.CatalogVersion = "DeckCatalogue";
-                item.DisplayName = Pretty(key, itemClass);
+                item.DisplayName = Boards.DisplayName(key) ?? Pretty(key, itemClass);
                 item.Description = "";
                 item.Tags = new List<string> { itemClass, RarityOf(key), "dsr" };
                 // Customise Deck reads a coin price for every item (shown on locked ones); without it the list stays empty
@@ -86,7 +86,8 @@ namespace DeckSplashRevival
             if (id == null) return "common";
             if (_rarity.TryGetValue(id, out r)) return r;
             string l = id.ToLowerInvariant();
-            if (l.Contains("iambread") || l.Contains("surgeon") || l.Contains("alpha")) r = "legendary";
+            if ((r = Boards.Rarity(id)) != null) { }
+            else if (l.Contains("iambread") || l.Contains("surgeon") || l.Contains("alpha")) r = "legendary";
             else
             {
                 uint h = 2166136261;
@@ -196,7 +197,9 @@ namespace DeckSplashRevival
         public static object GetCatalogItems(object version) { return Promise<Catalog>.Resolved(BuildCatalog()); }
         public static object GetInventory() { return Promise<List<ItemInstance>>.Resolved(InventoryList()); }
         public static object UnlockLootBox(object a, object b) { return Promise<List<ItemInstance>>.Rejected(new Exception("Loot boxes need the old PlayFab servers. Everything is already unlocked.")); }
-        public static object Login() { return Promise<LoginResult>.Rejected(new Exception("PlayFab login is disabled by DeckSplash Revival")); }
+        public static object Login() { return Promise<LoginResult>.Rejected(new Exception("PlayFab login is disabled by Decksplash Revived")); }
+        static float _claimedAt = -1f;
+
         public static object CheckMailingList(object email)
         {
             string response = "AlreadyClaimed";
@@ -205,8 +208,11 @@ namespace DeckSplashRevival
                 Rewards.FreeClaimed = true;
                 Rewards.AddLootBoxes(Rewards.FreeClaimAmount, "free loot box claim");
                 SyncPlayerInventory();
+                _claimedAt = Time.realtimeSinceStartup;
                 response = "Subscribed";
             }
+            else if (_claimedAt >= 0f && Time.realtimeSinceStartup - _claimedAt < 120f)
+                response = "Subscribed";   // the claim button pressed again on the same screen: the box is already there
             return Promise<CheckMailingListSubscriptionStatusResponse>.Resolved(JsonConvert.DeserializeObject<CheckMailingListSubscriptionStatusResponse>("{\"SubscriptionResponse\":\"" + response + "\"}"));
         }
 

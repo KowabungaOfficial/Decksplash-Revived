@@ -1,4 +1,4 @@
-// DeckSplash Revival - custom map geometry kernel.
+// Decksplash Revived - custom map geometry kernel.
 // Pure C# (no UnityEngine types) so the same code builds the maps in game and in the offline preview tool.
 // Conventions: y is up, maps are laid out on x/z. Yaw is in degrees, clockwise seen from above (Unity style):
 // yaw 0 faces +z, yaw 90 faces +x. Triangles are emitted so that Cross(b - a, c - a) points to the visible side.
@@ -548,6 +548,120 @@ namespace DeckSplashRevival.MapGen
                     Quad(side, new V3(pi, y0), new V3(po, y0), new V3(po, y1), new V3(pi, y1), new V3(tdir.x, 0, tdir.y), false);
                 }
             }
+        }
+
+        // ---------------- 1.9: solids in any orientation (furniture, crayons, planets) ----------------
+
+        /// <summary>Outline in the plane (o, u, v) extruded along d: faces at o and o + d ('face' slot), rim ('side' slot).</summary>
+        public void Extrude(string face, string side, IList<V2> outline, V3 o, V3 u, V3 v, V3 d, bool paint = false)
+        {
+            int n = outline.Count;
+            if (n < 3) return;
+            V3 dn = d.Norm;
+            List<V3> front = new List<V3>(), back = new List<V3>();
+            V3 cen = new V3(0, 0, 0);
+            foreach (V2 q in outline) { V3 p = o + u * q.x + v * q.y; front.Add(p); back.Add(p + d); cen = cen + p; }
+            cen = cen / n;
+            if (face != null) { Poly(face, front, -dn, paint); Poly(face, back, dn, paint); }
+            if (side == null) return;
+            for (int i = 0; i < n; i++)
+            {
+                V3 a = front[i], b = front[(i + 1) % n];
+                V3 e = b - a;
+                if (e.Len < 1e-4f) continue;
+                V3 outw = V3.Cross(e, dn).Norm;
+                if (V3.Dot(outw, (a + b) * 0.5f - cen) < 0) outw = -outw;
+                Quad(side, a, b, b + d, a + d, outw, false);
+            }
+        }
+
+        /// <summary>Cylinder (or cone when r1 differs) from centre a to centre b. Smooth sides with uvs in metres.</summary>
+        public void Cylinder(string side, string cap, V3 a, V3 b, float r0, float r1, int sides, bool paint = false, float rot = 0, bool capA = true, bool capB = true)
+        {
+            V3 ax = b - a; float len = ax.Len;
+            if (len < 1e-4f) return;
+            V3 t = ax / len;
+            V3 p = Math.Abs(t.y) > 0.9f ? new V3(1, 0, 0) : V3.Cross(V3.Up, t).Norm;
+            V3 q = V3.Cross(t, p).Norm;
+            V3[,] pos = new V3[sides + 1, 2]; V3[,] nrm = new V3[sides + 1, 2]; V2[,] uv = new V2[sides + 1, 2];
+            float slope = (r0 - r1) / len;      // cone: normals tilt toward the narrow end
+            float rm = (r0 + r1) * 0.5f;
+            for (int i = 0; i <= sides; i++)
+            {
+                double ang = (rot + 360.0 * i / sides) * Math.PI / 180.0;
+                V3 rad = p * (float)Math.Cos(ang) + q * (float)Math.Sin(ang);
+                V3 nn = (rad + t * slope).Norm;
+                pos[i, 0] = a + rad * r0; pos[i, 1] = b + rad * r1;
+                nrm[i, 0] = nn; nrm[i, 1] = nn;
+                float uu = (float)(2 * Math.PI * rm * i / sides);
+                uv[i, 0] = new V2(uu, 0); uv[i, 1] = new V2(uu, len);
+            }
+            Grid(side, pos, nrm, uv, paint);
+            if (cap == null) return;
+            for (int e = 0; e < 2; e++)
+            {
+                float r = e == 0 ? r0 : r1;
+                if (r < 1e-3f || (e == 0 && !capA) || (e == 1 && !capB)) continue;
+                V3 c = e == 0 ? a : b;
+                List<V3> ring = new List<V3>();
+                for (int i = 0; i < sides; i++)
+                {
+                    double ang = (rot + 360.0 * i / sides) * Math.PI / 180.0;
+                    ring.Add(c + (p * (float)Math.Cos(ang) + q * (float)Math.Sin(ang)) * r);
+                }
+                Poly(cap, ring, e == 0 ? -t : t, paint && t.y * (e == 0 ? -1 : 1) > 0.7f);
+            }
+        }
+
+        /// <summary>Square-ish beam between two points (furniture legs, easel struts): width w across, thickness h.</summary>
+        public void Beam(string slot, V3 a, V3 b, float w, float h)
+        {
+            V3 t = (b - a).Norm;
+            V3 p = Math.Abs(t.y) > 0.9f ? new V3(1, 0, 0) : V3.Cross(V3.Up, t).Norm;
+            V3 q = V3.Cross(t, p).Norm;
+            List<V2> sq = new List<V2> { new V2(-w / 2, -h / 2), new V2(w / 2, -h / 2), new V2(w / 2, h / 2), new V2(-w / 2, h / 2) };
+            Extrude(slot, slot, sq, a, p, q, b - a);
+        }
+
+        /// <summary>UV sphere (or ellipsoid via squash). uv01: equirectangular 0..1 uvs (for a picture map); otherwise metres.
+        /// inward: seen from inside (sky dome). bump: random radial bumps (rocks, crumpled paper).</summary>
+        public void Sphere(string slot, V3 c, float r, int segU, int segV, bool inward = false, bool uv01 = false, float squash = 1f,
+                           float bump = 0f, int seed = 0, float lat0 = -90f, bool paint = false)
+        {
+            V3[,] pos = new V3[segU + 1, segV + 1]; V3[,] nrm = new V3[segU + 1, segV + 1]; V2[,] uv = new V2[segU + 1, segV + 1];
+            Random rng = new Random(seed);
+            float[] bumpTab = new float[(segU + 1) * (segV + 1)];
+            for (int k = 0; k < bumpTab.Length; k++) bumpTab[k] = (float)(rng.NextDouble() * 2 - 1);
+            for (int i = 0; i <= segU; i++)
+                for (int j = 0; j <= segV; j++)
+                {
+                    double lon = 2 * Math.PI * i / segU;
+                    double lat = (lat0 + (90.0 - lat0) * j / segV) * Math.PI / 180.0;
+                    V3 dir = new V3((float)(Math.Cos(lat) * Math.Sin(lon)), (float)Math.Sin(lat), (float)(Math.Cos(lat) * Math.Cos(lon)));
+                    float rr = r;
+                    if (bump > 0)
+                    {
+                        int ii = i == segU ? 0 : i;                       // seam and poles stay closed
+                        bool pole = j == 0 && lat0 <= -89.9f || j == segV;
+                        rr += pole ? 0 : bump * bumpTab[ii * (segV + 1) + j];
+                    }
+                    pos[i, j] = c + new V3(dir.x * rr, dir.y * rr * squash, dir.z * rr);
+                    V3 n = new V3(dir.x, dir.y / Math.Max(0.05f, squash), dir.z).Norm;
+                    nrm[i, j] = inward ? -n : n;
+                    uv[i, j] = uv01 ? new V2(inward ? 1f - (float)i / segU : (float)i / segU, (float)((lat * 180.0 / Math.PI + 90.0) / 180.0))
+                                    : new V2((float)(r * lon), (float)(r * lat));
+                }
+            Grid(slot, pos, nrm, uv, paint);
+        }
+
+        /// <summary>A picture: one quad with 0..1 uvs (give its slot Mpr = 1). 'facing' = the side it is seen from.</summary>
+        public void Picture(string slot, V3 corner, V3 right, V3 up, V3 facing)
+        {
+            V3[,] pos = { { corner, corner + up }, { corner + right, corner + right + up } };
+            V3 n = facing.Norm;
+            V3[,] nrm = { { n, n }, { n, n } };
+            V2[,] uv = { { new V2(0, 0), new V2(0, 1) }, { new V2(1, 0), new V2(1, 1) } };
+            Grid(slot, pos, nrm, uv, false);
         }
 
         // ---------------- gameplay data ----------------

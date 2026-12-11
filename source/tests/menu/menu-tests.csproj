@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 1.9.2 checks of the menu, results and camera code against the INSTALLED mod (no game window needed):
+       dotnet run -p:GameManaged="<DeckSplash>\Decksplash_Data\Managed" -p:CecilDll=<Mono.Cecil.dll>   (after running the installer) -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>CS0618;MSB3277;CS1701;CS1702</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)/Assembly-CSharp.dll</HintPath></Reference>
+    <Reference Include="DeckSplashRevival"><HintPath>$(GameManaged)/DeckSplashRevival.dll</HintPath></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)/UnityEngine.dll</HintPath></Reference>
+    <Reference Include="Mono.Cecil"><HintPath>$(CecilDll)</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/WellFired.Newtonsoft.Json.Unity.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -19,8 +19,11 @@ Decksplash is back. Now with modern features including FOV slider, Better Contro
 DeckSplash Revival restores the original Decksplash build, making it playable
 again without Easy Anti-Cheat, a Steam login, or the discontinued Bossa/PlayFab
 servers. It preserves the game's original graphics, menus and gameplay while
-adding offline bots, online multiplayer, five new maps (work in progress), modern PC settings,
-custom music, controller support and restored cosmetic progression.
+adding offline bots, online multiplayer (no accounts, with host migration), seven new maps, modern PC settings,
+music (13 songs included, or add your own), controller support and restored cosmetic progression.
+
+Current version: **1.9.16** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+README.txt has the full list of changes in every version.
 
 
 Installation
@@ -32,16 +35,24 @@ Installation
 > https://steamdb.info/sub/205020/
 > After that you can put the game where you'd like.
 
-1. Copy everything in decksplash revived folder into your game directory, where
-   Decksplash.exe is located.
-2. Run "Install DeckSplash Revival.bat". The installer backs up the original
-   Assembly-CSharp.dll and globalgamemanagers files to "DeckSplash Revival Backup".
+1. Download the release zip and copy the "Decksplash Revived" folder from it into your
+   game directory, where Decksplash.exe is located.
+2. Run "Install Decksplash Revived.bat". The installer backs up the original
+   Assembly-CSharp.dll and globalgamemanagers files to "Decksplash Revived Backup".
 3. Launch the game using Decksplash.exe.
+
+To undo everything, run "Uninstall Decksplash Revived.bat".
 
 
 Updates
 -------
-Updating: Run the installer again. Your existing settings are preserved.
+When a new version is released here, an UPDATE NOW button appears on the main menu
+(under the GitHub link). Press it to download the update; it then says INSTALL AND
+RESTART, which closes the game, runs the new installer and starts the game again.
+Updating is never required: the button just stays there until you update. To turn the
+check off, set CheckForUpdates=false in DeckSplashRevival.ini.
+
+Updating by hand: run the new version's installer. Your existing settings are preserved.
 
 
 > [!NOTE] 
@@ -54,27 +65,39 @@ Select Play > Play Offline from the main menu. A match begins with bots filling
 all remaining player slots. Match Settings controls player count, bot skill
 and map selection.
 
-ONLINE PLAY (WORK IN PROGESS, NOT FINAL ONLINE SOLUTION)
+ONLINE PLAY
 ------
-Online multiplayer uses Photon, the networking service the original game was
-built on. A free Photon account supports 20 concurrent players under the plan
-described for this release. Bots do not count toward that limit.
+Someone hosts, the others join. Nobody needs an account, and there is no server to
+set up: the host's game is the server.
 
-One-time setup:
-1. Create a free account at https://www.photonengine.com/.
-2. In the Photon dashboard, create a new app using PUN (Photon Unity Networking).
-3. Copy the App ID.
-4. Open DeckSplashRevival.ini, located next to Decksplash.exe, in Notepad.
-5. Paste the App ID after PhotonAppId= and save the file.
-6. Have your friends use the same App ID, region and Revival version.
+Select Play > Play Online:
 
-Select Play > Play Online. The first player searches for an existing match and
-hosts one if none is found. Other players can join using the same menu option.
+  Host Public Match        Your match goes on the world match list, so players
+                           anywhere can find it. The lobby shows an invite code.
+  Host Invite-Only Match   Only players with the invite code can join.
+  Join Public Match /      Find a match on the world list or your own network.
+  Browse Matches
+  Join with Invite Code    Type or paste a friend's code.
 
-While hosting, Play becomes "Lobby (players/max)". Select it for Start Now or
-Cancel Matchmaking. Matches start automatically when the lobby is full or the
-LobbyWaitSeconds timer expires (60 seconds by default). Empty slots are filled
-with bots unless Online Bots is disabled.
+Play > Quick Match joins a match if there is one, or hosts one.
+
+Network (in Play Online):
+
+  Internet (default)   Your router is asked to open the match ports (UPnP) so players
+                       connect straight to you; if it can't, they connect through P2P.
+  P2P                  No router ports needed: players connect through both routers,
+                       or through a relay behind strict firewalls or carrier-grade NAT.
+  Your Network (LAN)   Only players on your own network.
+
+If the host leaves or drops out mid-match, the match moves to another player and goes
+on. If Windows Firewall asks about Decksplash, choose Allow.
+
+In the lobby the host can press Start Now. Matches start automatically when the lobby
+is full or the LobbyWaitSeconds timer expires (60 seconds by default). Empty slots are
+filled with bots unless Online Bots is disabled.
+
+"Test Online Play.bat" runs self-tests (hosting, joining, host migration, P2P, the
+Options window, anti-aliasing, updates) by starting the game in small windows.
 
 
 Match Settings:
@@ -87,7 +110,6 @@ Available from the main menu, directly below Play:
                   Default: 8 players (4v4). Maximum: 12 players (6v6).
   Online Bots     Enable or disable bots in empty online slots.
   Bot Skill       Easy, Normal or Hard.
-  Online Region   Must match your friends' region.
   Maps            All Maps, New Maps Only, Classic Maps Only or a single map.
 
 The selected map option is marked with ">". Online matches use the host's map
@@ -97,7 +119,7 @@ selection. Match settings are also available in DeckSplashRevival.ini.
 MAPS
 =======
 
-Five new arenas supplement the original maps. Each uses assets from an existing
+Seven new arenas supplement the original maps. Each uses assets from an existing
 arena, custom textures styled to match the game's brush-stroke visuals, and a
 Splatoon-inspired layout with mirrored halves, opposing team bases and a
 central contested area.
@@ -129,12 +151,23 @@ central contested area.
   boost-strip lanes and steel tread plates with brass bolts.
   Landing zone: gear hub.
 
-All five maps support offline play, online multiplayer, bots and Free Skate.
+  PAINTER'S BEDROOM (Plaza)
+  Skate at 1:20 scale on a paint-spattered drop cloth on an artist's bedroom floor,
+  with giant art portfolios as team bases, a paint palette, books, brushes as rails
+  and the room towering around you.
+
+  LUNAR BOWLS (Beach)
+  Skate the Moon: the floor of a huge crater with smaller craters as bowls, launch
+  ramps, pipeline rails, a lunar lander and a rover, under a black sky with Earth
+  over the horizon.
+
+All seven maps support offline play, online multiplayer, bots and Free Skate.
 Painting, minimaps, spawns, out-of-bounds detection and mid-match landing zones
 are supported. The map name appears during loading.
 
 The "map previews" folder contains overhead views with spawn points and landing
-zones marked by coloured posts. Previews are rendered outside the game, so
+zones marked by coloured posts, and the loading pictures; "board previews" shows the
+new decks, trucks and wheels. Previews are rendered outside the game, so
 lighting may differ.
 
 OPTIONS, IMPROVEMENTS, AND PERFORMANCE
@@ -161,19 +194,27 @@ VIDEO:
                        Enter).
   VSync                Synchronizes frame rate with the display. Disable it
                        to use the frame rate limit.
-  Depth of Field       Can be disabled.
-  Vignette             Can be disabled.
-  Chromatic Aberration Can be disabled.
+  TAA Anti-Aliasing    On by default (the game's own look). TAA Sharpness
+                       0 to 3 (default 0.3).
+  FXAA Anti-Aliasing   Off by default, Very Low to Very High.
+  MSAA Anti-Aliasing   Off, 2x, 4x or 8x.
+  Ambient Occlusion,   A switch for each post-processing effect the game uses.
+  Bloom, Color Grading,
+  Vignette
 
 GENERAL:
 
-  Field of View     Adjustable from 45 to 95 degrees (original default: 60).
+  Field of View     Adjustable from 45 to 120 degrees (original default: 60).
                     The camera still widens the view at higher speeds.
   Smooth Motion     Interpolates board rendering between the game's 50 Hz
                     physics steps and updates the camera every rendered frame,
                     improving motion on high-refresh displays without changing
                     the physics update rate. Disable for the original feel.
-  Skip Title Screen Launches directly into the main menu.
+  Skip Title Screen Launches directly into the main menu and skips the Bossa
+                    Studios logo from the next start.
+
+The Options tabs are General, Video, Audio, Controls, Credits and Help (the game's
+Tricks & Tips pages, moved here from the main menu).
 
 
 CONTROLLERS AND BUTTON PROMPTS
@@ -226,8 +267,9 @@ DeckSplashRevival.ini.
 CUSTOM MUSIC
 ===============
 
-Add MP3 files to the Music folder next to Decksplash.exe. The installer creates
-this folder automatically, and subfolders are supported.
+The Music folder next to Decksplash.exe comes with 13 songs by Melodic In Fusion
+(see Music Credits below). Add your own MP3 files there too; subfolders are supported.
+A song you delete isn't added back by later updates.
 
 Recommended filename formats:
 
@@ -273,7 +315,8 @@ mode before opening it.
 KNOWN LIMITATIONS
 =====================
 
-- Bots are controlled by the host. If the host leaves mid-match, bots stop moving.
+- Bots are controlled by the host. If the host leaves mid-match, the match (and the
+  bots) move to another player.
 - Bots can skate, jump, spin, grind and fire shockwaves, but may get stuck on
   scenery. Stuck bots automatically respawn after a period of time.
 - Larger matches may not display every player's name on pre-match and results
@@ -284,6 +327,22 @@ KNOWN LIMITATIONS
 - Profile pictures are visible only to the local player.
 - Unfinished power-up pickups remain unchanged from the original build.
 - New maps use the loading artwork of their original base arenas.
+
+
+MUSIC CREDITS
+=============================
+
+The songs in the Music folder are by **Melodic In Fusion** - https://melodinfusion.bandcamp.com
+
+- From "2013 Home Recordings": "Time Goes By", "See You Smile", "This Silence",
+  "Faked Reality", "Let Go", "Isolation", "Lost & Found", "Sleep My Thoughts Away",
+  "Point Of No Return"
+- From "start somewhere": "EmptyV", "Don't Count On Me", "Down Again", "The Future Is The Past"
+
+Licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
+The recordings are unchanged (only the file names were set to "Artist - Song.mp3").
+They are also credited in Options > Credits and in Music\Music credits.txt. The songs
+are in the release zips, not in this repository.
 
 
 SOURCE CODE AND LICENSING

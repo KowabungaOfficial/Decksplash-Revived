@@ -1,0 +1,32 @@
+Music in this folder
+====================
+
+The 13 songs that come with Decksplash Revived are by Melodic In Fusion
+https://melodinfusion.bandcamp.com
+
+From "2013 Home Recordings":
+  "Time Goes By"
+  "See You Smile"
+  "This Silence"
+  "Faked Reality"
+  "Let Go"
+  "Isolation"
+  "Lost & Found"
+  "Sleep My Thoughts Away"
+  "Point Of No Return"
+
+From "start somewhere":
+  "EmptyV"
+  "Don't Count On Me"
+  "Down Again"
+  "The Future Is The Past"
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+The recordings are unchanged; only the file names were set to "Artist - Song.mp3" so the
+game shows the artist and song while it plays them. The credits are also at the end of
+Options > Credits in the game.
+
+Add your own MP3s here too (named "Artist - Song.mp3"); they play during matches, Free Skate
+and challenges.

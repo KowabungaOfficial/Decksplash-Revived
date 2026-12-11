@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mono.Cecil comes from NuGet (0.11.x). To use a Mono.Cecil.dll you already have instead (e.g. 0.9.5, which has
+       no Rocks: Rocks.cs stands in for it), build with  -p:CecilDll=<path to Mono.Cecil.dll> -->
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>CS8632;CS0618</NoWarn></PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(CecilDll)' != ''">
+    <Reference Include="Mono.Cecil"><HintPath>$(CecilDll)</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(CecilDll)' == ''">
     <PackageReference Include="Mono.Cecil" Version="0.11.5" />
+    <Compile Remove="Rocks.cs" />
   </ItemGroup>
 </Project>

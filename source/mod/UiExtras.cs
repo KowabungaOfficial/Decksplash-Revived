@@ -1,4 +1,4 @@
-// DeckSplash Revival 1.4 - on-screen cards: "Now Playing" for your music and the level-up loot box notice
+// Decksplash Revived 1.4 - on-screen cards: "Now Playing" for your music and the level-up loot box notice
 using System;
 using System.Collections.Generic;
 using UnityEngine;

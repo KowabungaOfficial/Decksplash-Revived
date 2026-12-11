@@ -1,4 +1,4 @@
-// DeckSplash Revival - entry points called from patched game code. Every parameter is object/primitive on purpose.
+// Decksplash Revived - entry points called from patched game code. Every parameter is object/primitive on purpose.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,8 +45,9 @@ namespace DeckSplashRevival
                 FixBuildConfig(buildConfig);
                 var music = R.Get<Audio.Music.IPlayer>(self, "_musicPlayer");
                 UserInfoLoader.Save(new UserInfo { Name = Identity.Name, ID = Identity.Id });
-                PhotonNetwork.PhotonServerSettings.AppID = Config.PhotonAppId ?? "";
+                PhotonNetwork.PhotonServerSettings.AppID = NetLink.AppId;   // only a label now: matches are hosted by players
                 Identity.ApplyToPhotonPlayer();
+                NetLifetime.Ensure();
 
                 PartyDataContainer container = new PartyDataContainer();
                 LocalPartyHandler party = new LocalPartyHandler(container);
@@ -87,7 +88,7 @@ namespace DeckSplashRevival
             cfg.DevConsoleEnabled = false;
             cfg.IsDebug = false;
             cfg.IsProduction = true;
-            cfg.PhotonAppID = Config.PhotonAppId ?? "";
+            cfg.PhotonAppID = NetLink.AppId;
             return cfg;
         }
 
@@ -108,7 +109,7 @@ namespace DeckSplashRevival
                     err.HttpCode = 503;
                     err.HttpStatus = "ServiceUnavailable";
                     err.Error = PlayFabErrorCode.ServiceUnavailable;
-                    err.ErrorMessage = "PlayFab is not used by DeckSplash Revival (" + endpoint + ")";
+                    err.ErrorMessage = "PlayFab is not used by Decksplash Revived (" + endpoint + ")";
                     cb(err);
                 }
                 catch (Exception e) { Log.Exception("PlayFab error callback " + endpoint, e); }
@@ -122,12 +123,19 @@ namespace DeckSplashRevival
             Session.LastErrorIsOurs = d != null;
             return d != null ? d.Title : result;
         }
-        public static object ErrorText(object result, object ex) { DsrException d = ex as DsrException; return d != null ? d.Message : result; }
+        public static object ErrorText(object result, object ex)
+        {
+            DsrException d = ex as DsrException;
+            if (d != null) return d.Message;
+            // a match that never got going because the host left / the connection dropped while loading
+            if (ex != null && ex.GetType().Name == "CantConnectToMasterException" && !Util.Blank(NetLink.LostReason)) return NetLink.LostReason;
+            return result;
+        }
         public static string RetryLabel() { return Session.LastErrorIsOurs ? "Back" : "Retry"; }
 
         // ---------- menus ----------
         public static void OnMainMenuContainerEnter(object self) { Session.CurrentContainer = self; }
-        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); }
+        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); NetLink.OnMainMenuEnter(); }
         public static void OnMainMenuExit(object self) { Menu.OnMainMenuExit(); Session.CurrentMainMenu = null; }
         public static object SetMainButtons(object data, string[] texts) { return Menu.SetMainButtons(data, texts); }
 
@@ -138,12 +146,24 @@ namespace DeckSplashRevival
             IPartyHandler ph = R.Get<IPartyHandler>(self, "_partyHandler");
             IState next;
             if (Session.Requested == PlayMode.Offline) { Session.Active = PlayMode.Offline; next = new GoOfflineState(mm, ph); }
-            else { Session.Active = PlayMode.Online; next = new ConnectOnlineState(mm, ph); }
+            else
+            {
+                Session.Active = PlayMode.Online;
+                switch (NetLink.Intent)
+                {
+                    case OnlineIntent.Join:
+                        next = NetLink.JoinWorld != null ? new JoinOnlineState(mm, ph, NetLink.JoinWorld) : new JoinOnlineState(mm, ph, NetLink.JoinHost, NetLink.JoinPort, NetLink.JoinCode);
+                        break;
+                    case OnlineIntent.HostInvite: next = new HostOnlineState(mm, ph, true); break;
+                    case OnlineIntent.HostPublic: next = new HostOnlineState(mm, ph, false); break;
+                    default: next = new QuickOnlineState(mm, ph); break;   // Free Skate's pause menu "Play Online"
+                }
+            }
             Session.Requested = PlayMode.None;
+            NetLink.Intent = OnlineIntent.None;
+            NetLink.JoinWorld = null;
             R.Set(self, "_nextState", next);
         }
-
-        public static int SearchRetryCount(object self) { return Mathf.Max(1, Mathf.CeilToInt(Config.SearchSeconds / 5f)); }
 
         public static void GameHostEnter(object self) { Lobby.Begin(); }
         public static void GameHostExit(object self) { Lobby.End(); }
@@ -151,7 +171,9 @@ namespace DeckSplashRevival
         public static void GameHostUpdate(object self, float dt)
         {
             if (R.Get<object>(self, "_nextState") != null) return;
-            Lobby.Elapsed += dt;
+            // online, the countdown only runs once someone has joined (a host waiting for friends isn't rushed into a bot match)
+            if (!PhotonNetwork.offlineMode && (PhotonNetwork.room == null || PhotonNetwork.room.playerCount < 2)) Lobby.Elapsed = 0f;
+            else Lobby.Elapsed += dt;
             IMatchmaker mm = R.Get<IMatchmaker>(self, "_matchmaker");
             AuthRoomLogic auth = R.Get<AuthRoomLogic>(self, "_authRoomLogic");
             bool autoStart = R.Get<bool>(self, "_autoStart");
@@ -159,7 +181,7 @@ namespace DeckSplashRevival
             try { force = R.Get<bool>(self, "ForceStartGame"); } catch { }
             int players = PhotonNetwork.room != null ? PhotonNetwork.room.playerCount : 1;
             bool full = auth != null && auth.IsReadyToGo;
-            bool timer = !PhotonNetwork.offlineMode && Config.LobbyWaitSeconds > 0 && Lobby.Elapsed >= Config.LobbyWaitSeconds && (Config.FillWithBots || players >= 2);
+            bool timer = !PhotonNetwork.offlineMode && Config.LobbyWaitSeconds > 0 && Lobby.Elapsed >= Config.LobbyWaitSeconds && players >= 2;
             if (!(force || autoStart || full || timer || Lobby.StartRequested)) return;
 
             Log.Info("Starting match: " + players + " human(s), room size " + (PhotonNetwork.room != null ? PhotonNetwork.room.maxPlayers : 0) + (PhotonNetwork.offlineMode ? " (offline)" : " (online)"));
@@ -178,6 +200,7 @@ namespace DeckSplashRevival
                 if (Util.Blank(name)) name = "dsr-offline-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 Identity.ApplyToPhotonPlayer();
             }
+            else if (Util.Blank(name)) name = "dsr-" + Guid.NewGuid().ToString("N").Substring(0, 10);
             return PhotonNetwork.CreateRoom(name, ro, lobby as TypedLobby);
         }
 
@@ -188,7 +211,32 @@ namespace DeckSplashRevival
             try { OfflineEvents.OnRaise(code, content, options as RaiseEventOptions); } catch (Exception e) { Log.Exception("OnRaiseEvent", e); }
         }
 
-        public static string NameServerHost() { Config.EnsureLoaded(); return Util.Blank(Config.NameServer) ? "ns.exitgames.com" : Config.NameServer; }
+        // ---------- 1.7: player-hosted online matches ----------
+        public static string GameServerAddress(object peer, object value) { return NetLink.GameServerAddress(peer, value); }
+        public static bool OnOpResponse(object peer, object response) { try { return NetLink.OnOperationResponse(peer, response); } catch (Exception e) { Log.Exception("op response", e); return false; } }
+        public static bool OnPeerStatus(object peer, object status) { try { return Migration.OnPeerStatus(peer, status); } catch (Exception e) { Log.Exception("connection status", e); return false; } }
+        public static bool OnPeerDebug(object peer, object level, string message) { try { return Migration.OnPeerDebug(level, message); } catch { return false; } }
+
+        // ---------- 1.9: extra board items (see Boards.cs) ----------
+        public static object AugmentBoardLookup(object lookup) { return Boards.Augment(lookup); }
+        public static object AugmentBoardLookupFrom(object lookup, object textAsset) { return Boards.Augment(lookup); }
+        public static object LoadBoardOption(string path) { return Boards.LoadOption(path); }   // object: the patcher casts back (keeps game types out of hook signatures)
+        public static object LoadBoardTrucks(string path) { return Boards.LoadTrucks(path); }
+        public static void UnloadBoardAsset(UnityEngine.Object asset) { Boards.Unload(asset); }
+        public static Sprite LoadBoardThumbnail(string path) { return Boards.Thumbnail(path); }
+
+        // ---------- 1.9: loading pictures for the custom maps (see LoadingArt.cs) ----------
+        public static object MatchLoadingScreen(object screen, object state)
+        {
+            try { LoadingArt.Note(Networking.Setup.PhotonRoomCustomPropertiesExtensions.GetMap()); } catch { LoadingArt.Note(null); }
+            return screen;
+        }
+        public static object FreeSkateLoadingScreen(object screen, object state) { LoadingArt.Note(LoadingArt.FreeSkateLevel(state)); return screen; }
+        public static object LoadingScreenShown(object promise, object loadingScreen, object screenType) { LoadingArt.OnShow(loadingScreen, screenType); return promise; }
+        public static object MatchFoundPicture(object screenElements, object definition) { return LoadingArt.MatchFound(definition); }
+        public static void OnPhotonEvent(object peer, object ev) { try { NetLink.OnEvent(peer, ev); } catch (Exception e) { Log.Exception("event", e); } }
+        public static object PauseButtons(object data, string[] texts) { return VoteUi.PauseButtons(data, texts); }
+        public static void OnInGameEnter(object self) { NetLink.OnInGameEnter(self); }
 
         // ---------- bots: identity / teams ----------
         public static object FindPlayerFallback(object result, object id)
@@ -200,7 +248,7 @@ namespace DeckSplashRevival
         public static int GetTeamIdFor(object netPlayerObj)
         {
             INetPlayer np = netPlayerObj as INetPlayer;
-            if (!PhotonNetwork.inRoom) throw new Exception("Not in a room, or has no data.");
+            if (!PhotonNetwork.inRoom && !(Migration.Active && PhotonNetwork.room != null)) throw new Exception("Not in a room, or has no data.");
             if (np != null)
             {
                 BotInfo bot = BotRegistry.ByUserId(np.UniqueId);
@@ -233,13 +281,40 @@ namespace DeckSplashRevival
         public static void SpawnBotAvatars(object self) { Bots.SpawnAvatars(); }
         public static void BeforeSetupForPlay(object self, object cam) { Bots.BeforeSetup(self as Game.Multiplayer.Player.PlayerDefinition); }
         public static void AfterSetupForPlay(object self, object cam) { Bots.AfterSetup(self as Game.Multiplayer.Player.PlayerDefinition); }
-        public static void OnPlayingEnter(object self) { Bots.OnPlayingStarted(); }
-        public static void OnInGameExit(object self) { Bots.OnMatchEnded(); MusicDirector.StopGameplay("left the match"); }
+        public static void OnPlayingEnter(object self)
+        {
+            Bots.OnPlayingStarted();
+            if (TestDriver.Active) TestDriver.OnPlayingEnter();
+        }
+        // 1.9.5: the game's own code made safe for online play (mod/Robust.cs)
+        public static bool InGameExitSafe(object self) { return Robust.InGameExit(self); }
+        public static bool MiniMapUpdate(object self) { return Robust.MiniMapUpdate(self); }
+        public static bool PruneIndicators(object widget) { return Robust.PruneIndicators(widget); }
+        public static void HidePartyButtons(object elements) { Robust.HidePartyButtons(elements); }
+        public static bool SkipEmptyDispose(object machine) { return Robust.SkipEmptyDispose(machine); }
+        public static string MatchId() { return Robust.MatchId(); }
+        public static object GetUserInfo() { return Robust.UserInfo(); }   // (object: a game type here would make the game reference itself)
+        public static void MenuStartFailed(object container, Exception e) { Robust.MenuStartFailed(container, e); }
+
+        public static void OnInGameExit(object self) { NetLink.OnInGameExit(self); Bots.OnMatchEnded(); MusicDirector.StopGameplay("left the match"); }
 
         // ---------- 1.1: exit without the 100k splash, options, post effects, controllers, free loot box ----------
         public static void QuitNow(object endState) { Log.Info("Quitting"); Application.Quit(); }
         public static void NoUpdate(object self, float dt) { }
         public static void OptionsCreated(object screen, object data, object menuInput) { OptionsExtras.ScreenCreated(screen, data, menuInput); }
+        public static object OptionsNextTab(object screen)
+        {
+            try { return OptionsTabs.Step(screen, 1); } catch (Exception e) { Log.Exception("next options tab", e); return null; }
+        }
+        public static object OptionsPreviousTab(object screen)
+        {
+            try { return OptionsTabs.Step(screen, -1); } catch (Exception e) { Log.Exception("previous options tab", e); return null; }
+        }
+        public static object OptionsSetTab(object result, object screen) { return OptionsTabs.AfterSetTab(result, screen); }
+        public static void VideoDefaults(object videoSettings)
+        {
+            try { PostFx.VideoDefaults(videoSettings); } catch (Exception e) { Log.Exception("video defaults", e); }
+        }
         public static void PopulateResolutions(object data, object list) { OptionsExtras.PopulateResolutions(data, list); }
         public static void SelectSavedResolution(object data, object list, object settings) { OptionsExtras.SelectSavedResolution(data, list, settings); }
         public static void ApplyResolution(object screen) { OptionsExtras.ApplyResolution(screen); }
@@ -275,13 +350,42 @@ namespace DeckSplashRevival
         // The free loot box flow normally needs an email + mailing list; skip straight to "claim".
         public static object MapFreeLootPanel(object screen, object state)
         {
+            object shown = state;
             if (state is FreeLootBoxScreenState && (FreeLootBoxScreenState)state == FreeLootBoxScreenState.EnterEmail)
             {
                 try { ((GameStateMachine.FreeLootBoxesScreen)screen).SetEmailOnClaimScreen("Your free loot box is ready!"); } catch { }
-                return FreeLootBoxScreenState.Confirmation;
+                shown = FreeLootBoxScreenState.Confirmation;
             }
-            return state;
+            FreeLootFocus(screen, shown);
+            return shown;
         }
+
+        /// <summary>The free loot box panels' main button gets the focus, so a controller can press it (the menu's own
+        /// input is switched off while the panels are up).</summary>
+        public static void FreeLootFocus(object screen, object state)
+        {
+            Runtime.Defer(delegate
+            {
+                try
+                {
+                    FreeLootBoxesScreenData d = R.Get<FreeLootBoxesScreenData>(screen, "_freeLootBoxesScreenData");
+                    if (d == null) return;
+                    int st = state is FreeLootBoxScreenState ? (int)(FreeLootBoxScreenState)state : -1;
+                    UnityEngine.UI.Button b = st == 1 ? d.ClaimLootBoxesButton : st == 3 ? d.ExitButton : st == 4 ? d.ErrorPanelButton : null;
+                    if (b == null || !b.gameObject.activeInHierarchy || !b.interactable) return;
+                    UnityEngine.EventSystems.EventSystem es = UnityEngine.EventSystems.EventSystem.current;
+                    if (es != null) es.SetSelectedGameObject(b.gameObject);
+                }
+                catch (Exception e) { Log.Exception("free loot box focus", e); }
+            });
+        }
+
+        public static void FreeLootErrorShown(object screen, string error, string buttonText, Action onTryAgain) { FreeLootFocus(screen, FreeLootBoxScreenState.Error); }
+
+        // ---------- 1.9.2: quitting asks first, victory screen order ----------
+        public static bool ConfirmExit(object mainMenuData) { return Menu.ConfirmExit(mainMenuData); }
+        public static bool ConfirmLeave(object pauseData) { return PauseConfirm.BeforeExit(pauseData); }
+        public static void BeforePostMatch(object state) { Results.BeforePostMatch(state); }
 
         public static void FreeLootSubmitEmail(object lootState, string email)
         {
@@ -332,6 +436,13 @@ namespace DeckSplashRevival
         {
             try { Pending.OnHidden(screen); } catch (Exception e) { Log.Exception("options closed", e); }
         }
+        // ---------- 1.6: music player on the pause menu ----------
+        public static void PauseShow(object screen, object menuInput)
+        {
+            try { VoteUi.OnPauseShow(screen, menuInput); } catch (Exception e) { Log.Exception("vote pause", e); }
+            PauseMusic.OnPauseShow(screen, menuInput);
+        }
+
         public static void OptionsDefaults(object screen)
         {
             try { OptionsExtras.AfterRestoreDefaults(screen); } catch (Exception e) { Log.Exception("options defaults", e); }
@@ -380,8 +491,9 @@ namespace DeckSplashRevival
             {
                 int cap1 = Capacity(data, "Team1"), cap2 = Capacity(data, "Team2");
                 List<IGrouping<int, ExpectedPlayer>> result = new List<IGrouping<int, ExpectedPlayer>>();
-                foreach (IGrouping<int, ExpectedPlayer> g in groups)
+                foreach (IGrouping<int, ExpectedPlayer> g0 in groups)
                 {
+                    IGrouping<int, ExpectedPlayer> g = Results.Winners(g0, data);   // victory screen: top scorer in the middle
                     int cap = g.Key == 1 ? cap1 : cap2;
                     result.Add(new TeamGroup(g.Key, g.Take(cap).ToList()));
                 }

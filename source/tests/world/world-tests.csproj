@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the P2P network (mod/Net/World.cs + the native dsr_net library) with the real match server and Photon client.
+       Build:  dotnet build -c Release -o out -p:GameManaged="<DeckSplash>\Decksplash_Data\Managed" -p:NativeLib="<path>\dsr_net.dll or libdsr_net.so"
+       Run:    dotnet out/world-tests.dll run <testserver>     (two players and a stand-in for the public network, all on this PC)
+               dotnet out/world-tests.dll unit                 (no network: event parsing, endpoints, invite codes)
+       The test server is source/p2p/dsrnet/examples/testserver.rs (see BUILD.txt). -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>CS0618;CS0420;SYSLIB0021;SYSLIB0022;SYSLIB0023;CS0168;CS0219;CS0414;MSB3277</NoWarn><LangVersion>7.3</LangVersion><RollForward>Major</RollForward></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../mod/Net/P16.cs" />
+    <Compile Include="../../mod/Net/HostServer.cs" />
+    <Compile Include="../../mod/Net/VoteKick.cs" />
+    <Compile Include="../../mod/Net/Lan.cs" />
+    <Compile Include="../../mod/Net/Upnp.cs" />
+    <Compile Include="../../mod/Net/HostMigration.cs" />
+    <Compile Include="../../mod/Net/World.cs" />
+    <Reference Include="Photon3Unity3D"><HintPath>$(GameManaged)/Photon3Unity3D.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/WellFired.Newtonsoft.Json.Unity.dll</HintPath></Reference>
+    <None Include="$(NativeLib)" Condition="'$(NativeLib)' != ''" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

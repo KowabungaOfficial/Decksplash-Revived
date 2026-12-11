@@ -1,4 +1,4 @@
-// DeckSplash Revival 1.1 - DualSense support, camera effect toggles, profile pictures, local loot boxes
+// Decksplash Revived 1.1 - DualSense support, camera effect toggles, profile pictures, local loot boxes
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +20,7 @@ namespace DeckSplashRevival
         public DualSenseWinProfile()
         {
             Name = "DualSense Controller";
-            Meta = "DualSense / DualSense Edge on Windows (DeckSplash Revival)";
+            Meta = "DualSense / DualSense Edge on Windows (Decksplash Revived)";
             JoystickNames = new[]
             {
                 "DualSense Wireless Controller", "DualSense Edge Wireless Controller",
@@ -36,7 +36,7 @@ namespace DeckSplashRevival
         public DualSenseWindowsNativeProfile()
         {
             Name = "DualSense Controller";
-            Meta = "DualSense / DualSense Edge on Windows (DeckSplash Revival)";
+            Meta = "DualSense / DualSense Edge on Windows (Decksplash Revived)";
             Matchers = new[]
             {
                 new InControl.NativeInputDeviceMatcher { VendorID = 1356, ProductID = 3302 },
@@ -71,45 +71,127 @@ namespace DeckSplashRevival
         }
     }
 
-    // ---------------- camera effects ----------------
+    // ---------------- post-processing effects ----------------
+    // What the game draws on top of its picture (checked in 1.9.13 against every camera, profile and scene in the game):
+    //   the match and main menu cameras use Unity's post-processing stack with one of two profiles ("Default",
+    //   "Level_Observatory"): Anti-Aliasing (FXAA or TAA), Ambient Occlusion, Bloom, Color Grading and Vignette are on in
+    //   both; Depth of Field, Motion Blur, Chromatic Aberration, Grain, Eye Adaptation and Screen Space Reflections are off,
+    //   and the User LUT is on with no LUT (it changes nothing). The match screen also has painted vignette edges (HUD
+    //   images), and the board outline (Options > General) is the game's own outline effect.
+    //   Nothing else is used: the Standard Assets depth of field cameras sit under menu anchors that are never switched on,
+    //   the fisheye and fog are on a camera prefab no code loads, and the many other effect scripts are never attached.
+    // The game applied its own three (Anti-Aliasing, Ambient Occlusion, Bloom) only when one was changed on the Video tab,
+    // and only to the camera it found first; here every profile in use gets all of them, whenever it shows up.
     public static class PostFx
     {
-        static readonly Dictionary<int, bool[]> _profiles = new Dictionary<int, bool[]>();
-        static readonly Dictionary<int, float[]> _vac = new Dictionary<int, float[]>();
-        static readonly Dictionary<int, bool> _enabled = new Dictionary<int, bool>();
-        static float _next;
+        /// <summary>The model settings for one profile (pure, so it can be tested). Anti-aliasing uses the game's own
+        /// numbering: 0 off, 1-5 FXAA (very low ... very high), 6 TAA.</summary>
+        public struct Wanted
+        {
+            public bool AntiAliasing, Taa, AmbientOcclusion, Bloom, ColorGrading, Vignette;
+            public int FxaaPreset;
+            public float Sharpen;
+        }
 
+        public static Wanted Want(int antiAliasing, bool ambientOcclusion, bool bloom, bool colorGrading, bool vignette, bool[] original)
+        {
+            return Want(antiAliasing, ambientOcclusion, bloom, colorGrading, vignette, original, 0.3f);
+        }
+
+        public static Wanted Want(int antiAliasing, bool ambientOcclusion, bool bloom, bool colorGrading, bool vignette, bool[] original, float sharpen)
+        {
+            Wanted w = new Wanted();
+            w.AntiAliasing = antiAliasing > 0;
+            w.Taa = antiAliasing >= 6;
+            w.FxaaPreset = Mathf.Clamp(antiAliasing - 1, 0, 4);
+            w.Sharpen = Mathf.Clamp(sharpen, 0f, 3f);
+            w.AmbientOcclusion = ambientOcclusion;
+            w.Bloom = bloom;
+            // the mod's own two only switch off what the profile has on
+            w.ColorGrading = colorGrading && (original == null || original[0]);
+            w.Vignette = vignette && (original == null || original[1]);
+            return w;
+        }
+
+        static readonly Dictionary<int, bool[]> _original = new Dictionary<int, bool[]>();   // per profile: color grading, vignette as made
+        static readonly Dictionary<int, bool> _images = new Dictionary<int, bool>();          // HUD vignette pictures: shown as made
+        static bool _haveVideo;
+        static int _aa = 6;
+        /// <summary>The self-test sets these to try each kind of anti-aliasing (-1 = use the settings).</summary>
+        public static int TestAntiAliasing = -1;
+        public static float TestSharpen = -1f;
+        public static bool TestPlain;   // self-test: no other effects (ambient occlusion, bloom, colour grading, vignette)
+        static bool _ao = true, _bloom = true;
+        static float _next, _nextImages;
+
+        /// <summary>After the game applied its video settings (its loader has the new values).</summary>
         public static void Apply(object videoSettingsLoader)
         {
             try
             {
-                var beh = R.Get<UnityEngine.PostProcessing.PostProcessingBehaviour>(videoSettingsLoader, "_postProcessingBehaviour");
-                if (beh != null) ApplyBehaviour(beh);
+                var loader = videoSettingsLoader as Data.Settings.Video.VideoSettingsLoader;
+                if (loader != null) UseSettings(loader.CachedSettings);
             }
             catch (Exception e) { Log.Exception("PostFx.Apply", e); }
             ApplyAll();
         }
 
+        public static void UseSettings(Data.Settings.Video.VideoSettings vs)
+        {
+            if (vs == null) return;
+            _aa = vs.AntiAliasing; _ao = vs.AmbientOcclusion; _bloom = vs.Bloom;
+            _haveVideo = true;
+        }
+
+        static void LoadSaved()
+        {
+            if (_haveVideo) return;
+            try
+            {
+                var vs = Data.Settings.Video.VideoSettingsLoader.GetSavedSettings();
+                if (Config.TaaDefaultDue && !TestDriver.Active)
+                {
+                    Config.TaaDefaultDue = false;
+                    if (vs.AntiAliasing == GameDefaultAntiAliasing)
+                    {
+                        vs.AntiAliasing = Taa;
+                        PlayerPrefs.SetString("Skateboard.Preferences.VideoSettings", Newtonsoft.Json.JsonConvert.SerializeObject(vs));
+                        PlayerPrefs.Save();
+                        Log.Info("Anti-aliasing: TAA (1.9.14: the game's default again; it had FXAA Low saved)");
+                    }
+                }
+                UseSettings(vs);
+            }
+            catch (Exception e) { Log.Exception("saved video settings", e); }
+            _haveVideo = true;
+        }
+
+        /// <summary>The game's Anti Aliasing numbers: 0 off, 1-5 FXAA, 6 TAA. Its saved default was 2 (FXAA Low), but its
+        /// cameras showed TAA (the profiles' own setting) until something on the Video tab was changed.</summary>
+        public const int Taa = 6, GameDefaultAntiAliasing = 2;
+
+        /// <summary>VideoSettings.MakeDefault (new settings, DEFAULTS on the Video tab): TAA, as the game looked.</summary>
+        public static void VideoDefaults(object videoSettings)
+        {
+            var vs = videoSettings as Data.Settings.Video.VideoSettings;
+            if (vs != null && vs.AntiAliasing != Taa) vs.AntiAliasing = Taa;
+        }
+
         public static void ApplyAll()
         {
+            LoadSaved();
             try
             {
                 foreach (var beh in UnityEngine.Object.FindObjectsOfType<UnityEngine.PostProcessing.PostProcessingBehaviour>()) ApplyBehaviour(beh);
-                foreach (Camera cam in Camera.allCameras) ApplyCamera(cam);
-                foreach (Image img in UnityEngine.Object.FindObjectsOfType<Image>())
-                {
-                    string n = img.gameObject.name;
-                    if (n.StartsWith("HUD_vignette") || n == "Vignette") Toggle(img, Config.Vignette);
-                }
             }
             catch (Exception e) { Log.Exception("PostFx.ApplyAll", e); }
+            ApplyImages();
         }
 
         public static void Tick()
         {
             if (Time.unscaledTime < _next) return;
-            _next = Time.unscaledTime + 2f;
-            if (Config.DepthOfField && Config.Vignette && Config.ChromaticAberration && _enabled.Count == 0 && _vac.Count == 0) return;
+            _next = Time.unscaledTime + 1f;
             ApplyAll();
         }
 
@@ -119,41 +201,155 @@ namespace DeckSplashRevival
             UnityEngine.PostProcessing.PostProcessingProfile p = beh.Profile.UnityProfile();
             if (p == null) return;
             bool[] o;
-            if (!_profiles.TryGetValue(p.GetInstanceID(), out o))
+            if (!_original.TryGetValue(p.GetInstanceID(), out o))
             {
-                o = new[] { p.depthOfField.enabled, p.vignette.enabled, p.chromaticAberration.enabled };
-                _profiles[p.GetInstanceID()] = o;
+                o = new[] { p.colorGrading.enabled, p.vignette.enabled };
+                _original[p.GetInstanceID()] = o;
+                Log.Info("Post-processing profile '" + p.name + "': anti-aliasing " + On(p.antialiasing.enabled) + ", ambient occlusion " + On(p.ambientOcclusion.enabled)
+                    + ", bloom " + On(p.bloom.enabled) + ", color grading " + On(o[0]) + ", vignette " + On(o[1]) + " (as made); settings applied");
             }
-            p.depthOfField.enabled = o[0] && Config.DepthOfField;
-            p.vignette.enabled = o[1] && Config.Vignette;
-            p.chromaticAberration.enabled = o[2] && Config.ChromaticAberration;
-        }
-
-        static void ApplyCamera(Camera cam)
-        {
-            foreach (MonoBehaviour mb in cam.GetComponents<MonoBehaviour>())
+            bool plain = TestPlain;
+            Wanted w = Want(TestAntiAliasing >= 0 ? TestAntiAliasing : _aa, _ao && !plain, _bloom && !plain, Config.ColorGrading && !plain, Config.Vignette && !plain, o,
+                            TestSharpen >= 0f ? TestSharpen : Config.TaaSharpness);
+            if (p.antialiasing.enabled != w.AntiAliasing) p.antialiasing.enabled = w.AntiAliasing;
+            if (w.AntiAliasing)
             {
-                if (mb == null) continue;
-                var vac = mb as UnityStandardAssets.ImageEffects.VignetteAndChromaticAberration;
-                if (vac != null)
+                var s = p.antialiasing.settings;
+                var method = w.Taa ? UnityEngine.PostProcessing.AntialiasingModel.Method.Taa : UnityEngine.PostProcessing.AntialiasingModel.Method.Fxaa;
+                var preset = (UnityEngine.PostProcessing.AntialiasingModel.FxaaPreset)w.FxaaPreset;
+                if (s.method != method || (!w.Taa && s.fxaaSettings.preset != preset) || (w.Taa && Mathf.Abs(s.taaSettings.sharpen - w.Sharpen) > 0.001f))
                 {
-                    float[] o;
-                    if (!_vac.TryGetValue(vac.GetInstanceID(), out o)) { o = new[] { vac.intensity, vac.chromaticAberration }; _vac[vac.GetInstanceID()] = o; }
-                    vac.intensity = Config.Vignette ? o[0] : 0f;
-                    vac.chromaticAberration = Config.ChromaticAberration ? o[1] : 0f;
-                    continue;
+                    s.method = method;
+                    if (!w.Taa) s.fxaaSettings.preset = preset;
+                    else s.taaSettings.sharpen = w.Sharpen;
+                    p.antialiasing.settings = s;
                 }
-                string n = mb.GetType().Name;
-                if (n == "ChromaticAberration") Toggle(mb, Config.ChromaticAberration);
-                else if (n == "DepthOfField" || n == "DepthOfFieldDeprecated" || n == "TiltShift") Toggle(mb, Config.DepthOfField);
             }
+            if (p.ambientOcclusion.enabled != w.AmbientOcclusion) p.ambientOcclusion.enabled = w.AmbientOcclusion;
+            if (p.bloom.enabled != w.Bloom) p.bloom.enabled = w.Bloom;
+            if (p.colorGrading.enabled != w.ColorGrading) p.colorGrading.enabled = w.ColorGrading;
+            if (p.vignette.enabled != w.Vignette) p.vignette.enabled = w.Vignette;
         }
 
-        static void Toggle(Behaviour b, bool allowed)
+        static string On(bool b) { return b ? "on" : "off"; }
+
+        /// <summary>The match screen's painted vignette edges.</summary>
+        static void ApplyImages()
         {
-            bool orig;
-            if (!_enabled.TryGetValue(b.GetInstanceID(), out orig)) { orig = b.enabled; _enabled[b.GetInstanceID()] = orig; }
-            b.enabled = orig && allowed;
+            if (Config.Vignette && _images.Count == 0) return;   // nothing switched off: nothing to do
+            if (Time.unscaledTime < _nextImages) return;
+            _nextImages = Time.unscaledTime + 2f;
+            try
+            {
+                foreach (Image img in UnityEngine.Object.FindObjectsOfType<Image>())
+                {
+                    string n = img.gameObject.name;
+                    if (!n.StartsWith("HUD_vignette") && n != "Vignette") continue;
+                    bool orig;
+                    if (!_images.TryGetValue(img.GetInstanceID(), out orig)) { orig = img.enabled; _images[img.GetInstanceID()] = orig; }
+                    img.enabled = orig && Config.Vignette;
+                }
+            }
+            catch (Exception e) { Log.Exception("vignette images", e); }
+        }
+
+        /// <summary>A setting changed: apply it now (the HUD pictures too).</summary>
+        public static void Changed() { _nextImages = 0f; ApplyAll(); }
+
+        /// <summary>TAA's sharpen on the first profile in use (for the self-test).</summary>
+        public static float ProbeSharpen()
+        {
+            foreach (var beh in UnityEngine.Object.FindObjectsOfType<UnityEngine.PostProcessing.PostProcessingBehaviour>())
+            {
+                if (beh == null || beh.Profile == null || !beh.isActiveAndEnabled) continue;
+                var p = beh.Profile.UnityProfile();
+                if (p != null) return p.antialiasing.settings.taaSettings.sharpen;
+            }
+            return -1f;
+        }
+
+        /// <summary>What the first profile in use shows (for the self-test).</summary>
+        public static bool Probe(out bool antiAliasing, out bool taa, out bool ambientOcclusion, out bool bloom, out bool colorGrading, out bool vignette)
+        {
+            antiAliasing = taa = ambientOcclusion = bloom = colorGrading = vignette = false;
+            foreach (var beh in UnityEngine.Object.FindObjectsOfType<UnityEngine.PostProcessing.PostProcessingBehaviour>())
+            {
+                if (beh == null || beh.Profile == null || !beh.isActiveAndEnabled) continue;
+                var p = beh.Profile.UnityProfile();
+                if (p == null) continue;
+                antiAliasing = p.antialiasing.enabled; taa = p.antialiasing.settings.method == UnityEngine.PostProcessing.AntialiasingModel.Method.Taa;
+                ambientOcclusion = p.ambientOcclusion.enabled; bloom = p.bloom.enabled;
+                colorGrading = p.colorGrading.enabled; vignette = p.vignette.enabled;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    // ---------------- MSAA ----------------
+    // Multisample anti-aliasing (1.9.14). Unity 5.5 multisamples only in forward rendering and only without HDR, and the
+    // game draws in deferred rendering (and its main menu camera in HDR). So with MSAA on, every camera that draws to the
+    // screen switches to forward rendering without HDR, and Unity's per-pixel light limit goes up so the maps' point lights
+    // (up to 34 on one map) still light everything as in deferred. MSAA off puts every camera back as the game made it.
+    public static class Msaa
+    {
+        public const int ForwardPixelLights = 40;
+        /// <summary>Self-test: forward rendering without MSAA (to see what forward rendering alone changes).</summary>
+        public static bool TestForwardOnly;
+
+        struct Made { public RenderingPath Path; public bool Hdr; }
+        static readonly Dictionary<Camera, Made> _made = new Dictionary<Camera, Made>();
+        static int _pixelLights = -1, _logged = -1;
+        static float _next;
+
+        public static int Samples { get { return Config.MsaaSamples(Config.Msaa); } }
+        public static bool Forward { get { return Samples > 0 || TestForwardOnly; } }
+
+        public static void Tick()
+        {
+            if (Time.unscaledTime < _next) return;
+            _next = Time.unscaledTime + 1f;
+            Apply();
+        }
+
+        public static void Apply()
+        {
+            try
+            {
+                int n = Samples;
+                bool forward = Forward;
+                if (QualitySettings.antiAliasing != n) QualitySettings.antiAliasing = n;
+                if (_pixelLights < 0) _pixelLights = QualitySettings.pixelLightCount;
+                int lights = forward ? Mathf.Max(_pixelLights, ForwardPixelLights) : _pixelLights;
+                if (QualitySettings.pixelLightCount != lights) QualitySettings.pixelLightCount = lights;
+                List<Camera> gone = null;
+                foreach (var kv in _made) if (kv.Key == null) (gone ?? (gone = new List<Camera>())).Add(kv.Key);
+                if (gone != null) foreach (Camera c in gone) _made.Remove(c);
+                foreach (Camera cam in Camera.allCameras)
+                {
+                    if (cam == null || cam.targetTexture != null) continue;     // only cameras drawing to the screen
+                    Made m;
+                    if (!_made.TryGetValue(cam, out m)) { m = new Made { Path = cam.renderingPath, Hdr = cam.hdr }; _made[cam] = m; }
+                    RenderingPath path = forward ? RenderingPath.Forward : m.Path;
+                    bool hdr = forward ? false : m.Hdr;
+                    if (cam.renderingPath != path) cam.renderingPath = path;
+                    if (cam.hdr != hdr) cam.hdr = hdr;
+                }
+                if (_logged != n * 2 + (forward ? 1 : 0))
+                {
+                    _logged = n * 2 + (forward ? 1 : 0);
+                    Log.Info("MSAA: " + (n > 0 ? n + "x (forward rendering, no HDR, up to " + lights + " per-pixel lights)" : forward ? "off, forward rendering (self-test)" : "off (the game's deferred rendering)")
+                             + "; Unity reports " + QualitySettings.antiAliasing + " samples");
+                }
+            }
+            catch (Exception e) { Log.Exception("MSAA", e); }
+        }
+
+        /// <summary>How a camera draws now (for the self-test).</summary>
+        public static string Describe(Camera cam)
+        {
+            if (cam == null) return "none";
+            return cam.name + ": " + cam.actualRenderingPath + (cam.hdr ? ", HDR" : "") + ", MSAA " + QualitySettings.antiAliasing;
         }
     }
 
@@ -355,17 +551,37 @@ namespace DeckSplashRevival
                 // first run: a starter set plus whatever is already equipped
                 Catalog c = LocalBackend.BuildCatalog();
                 foreach (string cls in new[] { "deck", "truck", "wheel" })
-                    foreach (CatalogItem i in c.Data.Where(x => x.ItemClass == cls).OrderBy(x => LocalBackend.RarityOf(x.ItemId) == "common" ? 0 : 1).ThenBy(x => x.ItemId).Take(3))
+                    foreach (CatalogItem i in c.Data.Where(x => x.ItemClass == cls && !Boards.IsOurs(x.ItemId)).OrderBy(x => LocalBackend.RarityOf(x.ItemId) == "common" ? 0 : 1).ThenBy(x => x.ItemId).Take(3))
                         _owned.Add(i.ItemId);
                 try
                 {
                     SaveData.PlayerData pd = SaveData.PlayerData.Load();
-                    foreach (string id in new[] { pd.CurrentDeck, pd.CurrentTruck, pd.CurrentWheel }) if (!Util.Blank(id)) _owned.Add(id);
+                    foreach (string id in new[] { pd.CurrentDeck, pd.CurrentTruck, pd.CurrentWheel }) if (!Util.Blank(id) && !Boards.IsOurs(id)) _owned.Add(id);
                 }
                 catch { }
                 Save();
             }
+            if (!PlayerPrefs.HasKey(LockedKey))
+            {
+                // 1.9.2: the 25 new decks, trucks and wheels are won from loot boxes only. 1.9 and 1.9.1 gave all of
+                // them to everyone (none could come out of a loot box then), so they are taken back once.
+                int removed = LockNewBoards(_owned);
+                PlayerPrefs.SetInt(LockedKey, 1);
+                Save();
+                if (removed > 0) Log.Info("The new boards are loot box prizes now: " + removed + " given away by 1.9 / 1.9.1 locked again");
+            }
             return _owned;
+        }
+
+        const string LockedKey = "DSR.NewBoardsLocked192";
+
+        /// <summary>Takes the new board items out of a set of owned item ids; returns how many were there.</summary>
+        public static int LockNewBoards(HashSet<string> owned)
+        {
+            int n = 0;
+            foreach (string kind in new[] { "deck", "truck", "wheel" })
+                for (int i = 0; i < Boards.Count; i++) if (owned.Remove(Boards.Id(kind, i))) n++;
+            return n;
         }
 
         public static void Own(string id) { if (Owned().Add(id)) Save(); }
