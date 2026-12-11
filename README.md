@@ -22,7 +22,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), seven new maps,
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.17** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.18** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -78,6 +78,7 @@ Play > Play Offline > Split-Screen (2-4 Players): 2 to 4 players on one screen a
 - Select a player and press A / Enter to type their name. Names and teams are kept until changed.
 - 2 players split top and bottom; 3 or 4 players get quarters (with 3, the fourth shows the arena).
 - Each player has their own camera and HUD, and each controller only works its own skater.
+- Each player sees the other players' names over their skaters (with Player 1's profile picture).
 - Split-screen is offline only.
 
 ONLINE PLAY
@@ -95,6 +96,9 @@ Select Play > Play Online:
   Join with Invite Code    Type or paste a friend's code.
 
 Play > Quick Match joins a match if there is one, or hosts one.
+
+Everyone in a match sees each player's name, board and profile picture: on the
+pre-match screen, on the results screens and over each skater.
 
 Network (in Play Online):
 
@@ -120,7 +124,8 @@ Match Settings:
 Available from the main menu, directly below Play:
 
   Name            Enter a player name; Enter saves, Esc cancels.
-  Profile Picture Select a PNG or JPG for your local player card.
+  Profile Picture Select a PNG or JPG. Everyone in your match sees it next to
+                  your name.
   Players         2, 4, 6, 8, 10 or 12 total players in two teams.
                   Default: 8 players (4v4). Maximum: 12 players (6v6).
   Online Bots     Enable or disable bots in empty online slots.
@@ -342,7 +347,7 @@ KNOWN LIMITATIONS
   still participate and score normally.
 - The original shop is nonfunctional because it relied on discontinued servers.
 - Steam party invites are not supported. Friends join through Play Online.
-- Profile pictures are visible only to the local player.
+- Bots and split-screen players 2-4 have no profile picture, only their name.
 - Unfinished power-up pickups remain unchanged from the original build.
 - New maps use the loading artwork of their original base arenas.
 

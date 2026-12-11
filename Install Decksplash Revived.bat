@@ -77,6 +77,7 @@ echo    (CC BY 4.0) into the Music folder - or unzip addedmusic.zip from the rel
 echo    Add your own MP3s named "Artist - Song.mp3" to skate to your own music.
 echo  - Split-screen: Play ^> Play Offline ^> Split-Screen, 2-4 players with a controller each.
 echo  - When a new version is out, UPDATE NOW shows on the main menu.
+echo  - Your profile picture ^(Match Settings^) is shown to everyone in a match, next to your name.
 echo  - Online: Play ^> Quick Match or Play Online. One player hosts and the others
 echo    connect to them: find public matches anywhere with Join Public Match, or use an
 echo    invite code (see README.txt). No account needed. If Windows Firewall asks about

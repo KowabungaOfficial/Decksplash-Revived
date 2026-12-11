@@ -135,7 +135,7 @@ namespace DeckSplashRevival
 
         // ---------- menus ----------
         public static void OnMainMenuContainerEnter(object self) { Session.CurrentContainer = self; }
-        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); NetLink.OnMainMenuEnter(); SplitScreen.OnMainMenu(); }
+        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); NetLink.OnMainMenuEnter(); SplitScreen.OnMainMenu(); ProfilePictures.OnMainMenu(); }
         public static void OnMainMenuExit(object self) { Menu.OnMainMenuExit(); Session.CurrentMainMenu = null; }
         public static object SetMainButtons(object data, string[] texts) { return Menu.SetMainButtons(data, texts); }
 
@@ -312,6 +312,16 @@ namespace DeckSplashRevival
         public static void SplitCountdown(object self) { SplitScreen.OnCountdown(); }
         public static void SplitPaused(object self) { SplitScreen.OnPaused(); }
         public static void SplitResumed(object self) { SplitScreen.OnResumed(self); }
+
+        // ---------- 1.9.18: everyone's profile picture and name ----------
+        public static void PreMatchPictures(object screen, object data, object groups) { ProfilePictures.OnPreMatch(data, groups); }
+        public static void StatsPictures(object screen, object data, object groups, object tracker) { ProfilePictures.OnStats(data, groups); }
+        public static void VictoryPictures(object screen, object data, object groups, object team, object input) { ProfilePictures.OnResults(data, groups, team, "victory"); }
+        public static void DefeatPictures(object screen, object data, object groups, object team, object input) { ProfilePictures.OnResults(data, groups, team, "defeat"); }
+        public static void TagPicture(object widget, object player, string name, int team, int score) { ProfilePictures.OnTag(widget, player, team); }
+        public static void TagWidgetReady(object widget, object gameCamera, object uiCamera, object myDefinition, object teams, object zoneData, object zoneLogic) { ProfilePictures.OnTagWidgetReady(widget, myDefinition); }
+        public static void BeginTags(object widget) { ProfilePictures.BeginTags(widget); }
+        public static bool TagIsOwn(object view) { return ProfilePictures.TagIsOwn(view); }
 
         public static void OnInGameExit(object self) { NetLink.OnInGameExit(self); Bots.OnMatchEnded(); MusicDirector.StopGameplay("left the match"); }
 

@@ -233,6 +233,7 @@ namespace DeckSplashRevival
                 who.Add("P" + (r.Seat + 1) + " " + r.Player.PlayerState.PlayerName + " " + SplitScreen.TeamName(r.Player.PlayerState.TeamId));
             }
             Check(named, "names and teams from the join screen: " + string.Join(", ", who.ToArray()));
+            CheckSplitTags(n, p1Hud);   // 1.9.18: name tags over the other players, Player 1's picture
             // one controller per player
             PlayerControls mine = me != null ? me.Input.Controls : null;
             Func<PlayerActionSet, bool> keysOnly = s => s != null && s.Actions.All(a => !a.Bindings.Any(b => b is DeviceBindingSource || b is UnknownDeviceBindingSource));

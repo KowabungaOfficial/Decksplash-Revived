@@ -560,6 +560,54 @@ static class P
               && helper.EndsWith("&& exit /b 0)"),
               "the closing-time helper moves the changed copy over the file (paths quoted), retrying about once a second for a minute");
 
+
+        // ---- 1.9.18: profile pictures, names and boards for everyone
+        byte[] jpg8 = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDVooor8iP1o//Z");
+        byte[] png16x12 = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAYAAABr5z2BAAAAHElEQVR4XmPkEpFrYKAAMFGgFwxGDRgNg8GRDgBh/gDUQHj3fgAAAABJRU5ErkJggg==");
+        byte[] prog300x200 = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wgARCADIASwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAH/xAAWAQEBAQAAAAAAAAAAAAAAAAAAAwT/2gAMAwEAAhADEAAAAYI5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/xAAUEAEAAAAAAAAAAAAAAAAAAACQ/9oACAEBAAEFAm2//8QAFBEBAAAAAAAAAAAAAAAAAAAAcP/aAAgBAwEBPwF3/8QAFBEBAAAAAAAAAAAAAAAAAAAAcP/aAAgBAgEBPwF3/8QAFBABAAAAAAAAAAAAAAAAAAAAkP/aAAgBAQAGPwJtv//EABQQAQAAAAAAAAAAAAAAAAAAAJD/2gAIAQEAAT8hbb//2gAMAwEAAgADAAAAEPfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff//EABQRAQAAAAAAAAAAAAAAAAAAAHD/2gAIAQMBAT8Qd//EABQRAQAAAAAAAAAAAAAAAAAAAHD/2gAIAQIBAT8Qd//EABQQAQAAAAAAAAAAAAAAAAAAAJD/2gAIAQEAAT8Qbb//2Q==");
+        int pw, ph, jw, jh, gw, gH;
+        bool sizesOk = ProfilePictures.ImageSize(jpg8, out jw, out jh) && jw == 8 && jh == 8
+                    && ProfilePictures.ImageSize(png16x12, out pw, out ph) && pw == 16 && ph == 12
+                    && ProfilePictures.ImageSize(prog300x200, out gw, out gH) && gw == 300 && gH == 200;
+        Check(sizesOk, "pictures: picture sizes read from the file header (JPG 8x8, PNG 16x12, progressive JPG 300x200)");
+        byte[] hugePng = (byte[])png16x12.Clone();
+        hugePng[16] = 0; hugePng[17] = 0; hugePng[18] = 0x0F; hugePng[19] = 0xA0; hugePng[20] = 0; hugePng[21] = 0; hugePng[22] = 0x0F; hugePng[23] = 0xA0;   // claims 4000x4000
+        byte[] tooBig = new byte[ProfilePictures.MaxBytes + 1];
+        Array.Copy(jpg8, tooBig, jpg8.Length);
+        byte[] gif = System.Text.Encoding.ASCII.GetBytes("GIF89a\u0008\u0000\u0008\u0000................................");
+        byte[] cut = jpg8.Take(30).ToArray();
+        Check(ProfilePictures.Acceptable(jpg8) && ProfilePictures.Acceptable(png16x12)
+              && !ProfilePictures.Acceptable(prog300x200) && !ProfilePictures.Acceptable(hugePng) && !ProfilePictures.Acceptable(tooBig)
+              && !ProfilePictures.Acceptable(gif) && !ProfilePictures.Acceptable(cut) && !ProfilePictures.Acceptable(new byte[0]) && !ProfilePictures.Acceptable(null),
+              "pictures: another player's picture is only opened if it's a PNG/JPG of at most 256x256 and 32 KB (bigger, cut-off or other files are ignored)");
+        Check(ProfilePictures.TestRoleOf("dsr-0123-test-join") == "join" && ProfilePictures.TestRoleOf("dsr-0123") == null
+              && ProfilePictures.SameBytes(jpg8, (byte[])jpg8.Clone()) && !ProfilePictures.SameBytes(jpg8, png16x12) && ProfilePictures.SameBytes(null, null),
+              "pictures: helpers (test copy's role from its id, byte comparison)");
+        Color ty = ProfilePictures.TeamColor(1), tb = ProfilePictures.TeamColor(2);
+        Check(Math.Abs(ty.r - 1f) < 0.01f && Math.Abs(ty.g - 228f / 255f) < 0.01f && Math.Abs(ty.b - 14f / 255f) < 0.01f && tb.r < 0.01f && Math.Abs(tb.g - 192f / 255f) < 0.01f && Math.Abs(tb.b - 1f) < 0.01f,
+              "pictures: frames in the team colours (yellow 255,228,14 / blue 0,192,255)");
+        bool picPatched = false;
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            Func<string, Func<Mono.Cecil.MethodDefinition, bool>, string, bool> callsIn = (t, sel, hook) => asm.MainModule.GetType(t).Methods.Where(sel).Any(m => m.Body.Instructions
+                .Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::" + hook) == true));
+            Func<Mono.Cecil.MethodDefinition, bool> ctor = m => m.IsConstructor && !m.IsStatic;
+            var upd = asm.MainModule.GetType("UI.Player.PlayerIndicatorHUDWidget").Methods.First(x => x.Name == "UpdatePlayerIndicators");
+            picPatched = callsIn("UI.Screens.Multiplayer.PreMatchScreen", ctor, "PreMatchPictures")
+                && callsIn("UI.Screens.Multiplayer.GameStatsScreen", ctor, "StatsPictures")
+                && callsIn("UI.Screens.Multiplayer.VictoryScreen", ctor, "VictoryPictures")
+                && callsIn("UI.Screens.Multiplayer.DefeatScreen", ctor, "DefeatPictures")
+                && callsIn("UI.Player.PlayerIndicatorHUDWidget", m => m.Name == "UpdatePlayerIndicatorEntry", "TagPicture")
+                && callsIn("UI.Player.PlayerIndicatorHUDWidget", m => m.Name == "Ready", "TagWidgetReady")
+                && callsIn("UI.Player.PlayerIndicatorHUDWidget", m => m.Name == "UpdatePlayerIndicators", "TagIsOwn")
+                && callsIn("UI.Player.PlayerIndicatorHUDWidget", m => m.Name == "UpdatePlayerIndicators", "BeginTags")
+                && !upd.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "get_isMine");
+        }
+        catch (Exception e) { Console.WriteLine("   " + e.Message); }
+        Check(picPatched, "pictures: the installed game hands the pre-match, stats, victory and defeat screens and the name tags to the mod, and hides only your own name tag");
+        Check(Hooks.TagIsOwn(null), "pictures: a name tag with no skater stays hidden");
+
         Console.WriteLine(passes + " passed, " + fails + " failed");
         return fails == 0 ? 0 : 1;
     }

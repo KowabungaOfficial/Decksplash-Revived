@@ -75,10 +75,20 @@ static class P
         string name = (string)m.Parameters[255];
         c.Disconnect();
         if (!c.ConnectAndAuth(port, Ver, userId, code, out auth) || auth.ReturnCode != 0) return auth;
-        var prm = new Dictionary<byte, object> { { 255, name }, { 249, new Hashtable { { (byte)255, c.Name } } }, { 250, true } };
+        var prm = new Dictionary<byte, object> { { 255, name }, { 249, new Hashtable { { (byte)255, c.Name }, { "dsrPic", PicFor(userId) } } }, { 250, true } };   // 1.9.18: a 32 KB profile picture
         if (create) { prm[248] = roomProps; prm[241] = true; c.Op(227, prm); return c.WaitResponse(227); }
         c.Op(226, prm);
         return c.WaitResponse(226);
+    }
+
+    /// <summary>1.9.18: the largest profile picture allowed, made from the player id (both sides can check it).</summary>
+    static byte[] PicFor(string userId)
+    {
+        var b = new byte[32 * 1024];
+        int seed = 12345; foreach (char ch in userId) seed = seed * 31 + ch;   // (string.GetHashCode differs between processes)
+        new Random(seed & 0x7fffffff).NextBytes(b);
+        for (int i = 0; i < userId.Length && i < b.Length; i++) b[i] = (byte)userId[i];
+        return b;
     }
 
     static int NodePort = 0;
@@ -243,7 +253,11 @@ static class P
         H.Pump(500);
         if (p2p) Check("the joiner reached the match server through a P2P tunnel and the server knows it", joinedOverP2P);
         else Check("the joiner reached the match server straight at its open port", joinedDirect);
-        Check("the host's player sees the joiner's join event", H.WaitEvent(255, 3000, e => (int)e.Parameters[254] == 2) != null);
+        var je = H.WaitEvent(255, 3000, e => (int)e.Parameters[254] == 2);
+        Check("the host's player sees the joiner's join event", je != null);
+        var jp = je != null ? je.Parameters[249] as Hashtable : null;
+        var jpic = jp != null ? jp["dsrPic"] as byte[] : null;
+        Check("...with the joiner's 32 KB profile picture intact" + (p2p ? " (through the tunnel)" : ""), jpic != null && jpic.SequenceEqual(PicFor("join-2")));
         // the match runs: an event from the host to the joiner and back (the joiner answers to every event 201)
         H.Op(253, new Dictionary<byte, object> { { 244, (byte)201 }, { 245, new byte[20000] } });
         var back = H.WaitEvent(202, 15000);
