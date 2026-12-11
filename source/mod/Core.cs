@@ -1,4 +1,4 @@
-// DeckSplash Revival - core helpers (config, logging, identity, runtime tick, offline events)
+// Decksplash Revived - core helpers (config, logging, identity, runtime tick, offline events)
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -104,17 +104,41 @@ namespace DeckSplashRevival
         public static bool FillWithBots = true;
         public static int BotSkill = 1;
         public static int LobbyWaitSeconds = 60;
-        public static int SearchSeconds = 6;
         public static string Maps = "";
-        public static string PhotonAppId = "";
-        public static string Region = "us";
-        public static string NameServer = "ns.exitgames.com";
         public static string GameVersion = "DSR-1";
+        public static int HostPort = 46700;          // TCP for the match, and the next port (UDP) for finding matches
+        // Play Online > Network: Internet (default: you host, your router's port is opened with UPnP and public matches
+        // go on the world list), P2P (players connect straight to each other, no router ports), LAN (your network only)
+        public static string Network = "Internet";
+        public static bool InternetHosting { get { return NormalNetwork(Network) != "LAN"; } set { Network = value ? "Internet" : "LAN"; } }
+        public static bool P2P { get { return NormalNetwork(Network) == "P2P"; } }
+        public static string NormalNetwork(string s)
+        {
+            string l = (s ?? "").Trim().ToLowerInvariant();
+            if (l.StartsWith("lan") || l.StartsWith("your")) return "LAN";
+            if (l.StartsWith("p2p") || l.StartsWith("peer")) return "P2P";
+            return "Internet";
+        }
+        public static string PublicAddress = "";     // your internet address, if UPnP can't tell (used in invite codes)
+        // P2P networking (world match list on Nostr relays, connections over iroh): its UDP port (0 = HostPort + 31),
+        // other relays than the built-in public ones (comma-separated), UPnP for it, and private addresses (LAN tests)
+        public static int WorldPort = 0;
+        public static string WorldListRelays = "";   // Nostr relays (wss://...), blank = built in
+        public static string WorldRelays = "";       // iroh relays (https://...), blank = n0's public ones
+        public static bool WorldUpnp = true;
+        public static bool WorldRelayOnly = false;   // tests (self-test 6): no direct paths, only the relay (not saved)
+        public static bool WorldAllowPrivate = false;
+        public static string LastJoin = "";          // the last invite code / address typed in Join
+        public static string RecentHosts = "";       // internet hosts you joined (ip:port, newest first): Quick Match asks them too
         public static bool UnlockAllCosmetics = false;
         public static bool SkipTitleScreen = false;
-        public static bool DepthOfField = true;
+        public static bool StillMenuCamera = false;   // Options: the main menu camera holds one view of the splash
+        public static float MenuCameraDistance = 1.35f;   // how far back that view is, times the camera's usual distance
         public static bool Vignette = true;
-        public static bool ChromaticAberration = true;
+        public static bool ColorGrading = true;      // 1.9.13 (the game's colour look: tone mapping, white balance, saturation)
+        public static int Msaa = 0;                  // 1.9.14: 0 (off), 2, 4 or 8 samples
+        public static bool CheckForUpdates = true;   // 1.9.16: ask GitHub for a newer release at start (UPDATE NOW)
+        public static float TaaSharpness = 0.3f;     // 1.9.14: TAA's sharpen, 0-3 (0.3 = the game's)
         public static int FrameRateLimit = -1;     // 0 = unlimited; -1 = not chosen yet (set on first start)
         public static string ButtonPrompts = "Auto";
         public static bool PlayMyMusic = true;
@@ -122,14 +146,15 @@ namespace DeckSplashRevival
         public static bool ShowSongNames = true;
         public static bool ShuffleMusic = true;
         public static string MusicFolder = "Music";
-        public static string WindowMode = "";       // Fullscreen / Borderless / Windowed; blank = carry over the game's old Fullscreen setting
+        public static string WindowMode = "";       // Fullscreen / Borderless / Windowed; blank = Windowed (set on first start)
         public static float FieldOfView = 60f;
         public static bool SmoothMotion = true;
         static float _saveAt = -1f;
         static bool _loaded;
+        static bool _sawSettingsVersion;   // the file was written by 1.9.12 or later
+        static string _settingsVersion = "";
 
         public static readonly string[] SkillNames = { "Easy", "Normal", "Hard" };
-        public static readonly string[] Regions = { "us", "usw", "eu", "asia", "jp", "au", "sa", "cae", "best" };
 
         public static string FilePath
         {
@@ -163,7 +188,8 @@ namespace DeckSplashRevival
                     Apply(key, val.Trim());
                 }
                 Normalize();
-                Log.Info("Settings loaded from " + path + " (match size " + MatchSize + ", bots " + (FillWithBots ? "on" : "off") + ", skill " + SkillName + ", region " + Region + ", Photon App ID " + (Util.Blank(PhotonAppId) ? "NOT SET" : "set") + ")");
+                UpdateFromOlder();
+                Log.Info("Settings loaded from " + path + " (match size " + MatchSize + ", bots " + (FillWithBots ? "on" : "off") + ", skill " + SkillName + ", hosting port " + HostPort + ", " + NormalNetwork(Network) + ")");
             }
             catch (Exception e) { Log.Exception("Config.Load", e); }
         }
@@ -177,17 +203,28 @@ namespace DeckSplashRevival
                 case "fillwithbots": FillWithBots = ParseBool(val, FillWithBots); break;
                 case "botskill": BotSkill = ParseSkill(val, BotSkill); break;
                 case "lobbywaitseconds": LobbyWaitSeconds = ParseInt(val, LobbyWaitSeconds); break;
-                case "searchseconds": SearchSeconds = ParseInt(val, SearchSeconds); break;
                 case "maps": Maps = val; break;
-                case "photonappid": PhotonAppId = val; break;
-                case "region": Region = val.ToLowerInvariant(); break;
-                case "nameserver": NameServer = val; break;
                 case "gameversion": GameVersion = val; break;
+                case "hostport": HostPort = ParseInt(val, HostPort); break;
+                case "networkmode": Network = NormalNetwork(val); break;
+                case "network": break;   // before 1.9.2 (LAN was the default); Internet is the default now
+                case "publicaddress": PublicAddress = val; break;
+                case "p2pport": WorldPort = ParseInt(val, WorldPort); break;
+                case "p2pbootstrap": break;   // 1.9.2 - 1.9.10 (the IPFS network): not used any more
+                case "p2pmatchlistrelays": WorldListRelays = val; break;
+                case "p2prelays": WorldRelays = val; break;
+                case "p2pupnp": WorldUpnp = ParseBool(val, WorldUpnp); break;
+                case "p2pallowprivate": WorldAllowPrivate = ParseBool(val, WorldAllowPrivate); break;
+                case "lastjoin": LastJoin = val; break;
+                case "recenthosts": RecentHosts = val; break;
                 case "unlockallcosmetics": UnlockAllCosmetics = ParseBool(val, UnlockAllCosmetics); break;
                 case "skiptitlescreen": SkipTitleScreen = ParseBool(val, SkipTitleScreen); break;
-                case "depthoffield": DepthOfField = ParseBool(val, DepthOfField); break;
+                case "stillmenucamera": StillMenuCamera = ParseBool(val, StillMenuCamera); break;
+                case "menucameradistance": { float f; if (float.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) MenuCameraDistance = Mathf.Clamp(f, 0.5f, 4f); break; }
+                case "depthoffield": break;          // 1.1 - 1.9.12: the game's depth of field cameras are never switched on
                 case "vignette": Vignette = ParseBool(val, Vignette); break;
-                case "chromaticaberration": ChromaticAberration = ParseBool(val, ChromaticAberration); break;
+                case "colorgrading": ColorGrading = ParseBool(val, ColorGrading); break;
+                case "chromaticaberration": break;   // 1.1 - 1.9.12: nothing in the game uses chromatic aberration
                 case "frameratelimit": FrameRateLimit = Util.Blank(val) ? -1 : ParseInt(val, FrameRateLimit); break;
                 case "buttonprompts": ButtonPrompts = val; break;
                 case "playmymusic": PlayMyMusic = ParseBool(val, PlayMyMusic); break;
@@ -196,12 +233,21 @@ namespace DeckSplashRevival
                 case "shufflemusic": ShuffleMusic = ParseBool(val, ShuffleMusic); break;
                 case "musicfolder": MusicFolder = val; break;
                 case "windowmode": WindowMode = val; break;
+                case "settingsversion": _sawSettingsVersion = true; _settingsVersion = val; break;
+                case "msaa": Msaa = ParseInt(val, Msaa); break;
+                case "checkforupdates": CheckForUpdates = ParseBool(val, CheckForUpdates); break;
+                case "taasharpness": TaaSharpness = ParseFloat(val, TaaSharpness); break;
                 case "fieldofview": FieldOfView = ParseInt(val, Mathf.RoundToInt(FieldOfView)); break;
                 case "smoothmotion": SmoothMotion = ParseBool(val, SmoothMotion); break;
             }
         }
 
         static int ParseInt(string s, int fallback) { int v; return int.TryParse(s, out v) ? v : fallback; }
+        static float ParseFloat(string s, float fallback)
+        {
+            float v;
+            return float.TryParse((s ?? "").Trim().Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
         static bool ParseBool(string s, bool fallback)
         {
             s = s.ToLowerInvariant();
@@ -224,11 +270,14 @@ namespace DeckSplashRevival
             if (MatchSize % 2 == 1) MatchSize = Mathf.Min(12, MatchSize + 1);
             BotSkill = Mathf.Clamp(BotSkill, 0, 2);
             LobbyWaitSeconds = Mathf.Clamp(LobbyWaitSeconds, 0, 600);
-            SearchSeconds = Mathf.Clamp(SearchSeconds, 0, 120);
-            if (Util.Blank(Region) || Array.IndexOf(Regions, Region) < 0) Region = "us";
-            if (Util.Blank(NameServer)) NameServer = "ns.exitgames.com";
             if (Util.Blank(GameVersion)) GameVersion = "DSR-1";
-            PhotonAppId = (PhotonAppId ?? "").Trim();
+            if (HostPort < 1024 || HostPort > 65534) HostPort = 46700;
+            if (WorldPort != 0 && (WorldPort < 1024 || WorldPort > 65535)) WorldPort = 0;
+            WorldListRelays = (WorldListRelays ?? "").Trim();
+            WorldRelays = (WorldRelays ?? "").Trim();
+            PublicAddress = (PublicAddress ?? "").Trim();
+            LastJoin = (LastJoin ?? "").Trim();
+            RecentHosts = (RecentHosts ?? "").Trim();
             PlayerName = (PlayerName ?? "").Trim();
             if (FrameRateLimit > 0) FrameRateLimit = Mathf.Clamp(FrameRateLimit, 10, 1000);
             else if (FrameRateLimit < -1) FrameRateLimit = 0;
@@ -236,8 +285,75 @@ namespace DeckSplashRevival
             MyMusicVolume = Mathf.Clamp01(MyMusicVolume);
             if (Util.Blank(ButtonPrompts)) ButtonPrompts = "Auto";
             if (Util.Blank(MusicFolder)) MusicFolder = "Music";
-            FieldOfView = Mathf.Clamp(Mathf.Round(FieldOfView), 45f, 95f);
+            FieldOfView = Mathf.Clamp(Mathf.Round(FieldOfView), FovMin, FovMax);
+            Msaa = MsaaSamples(Msaa);
+            TaaSharpness = Mathf.Clamp(Mathf.Round(TaaSharpness * 10f) / 10f, 0f, 3f);
             if (!Util.Blank(WindowMode)) WindowMode = Display.Name(Display.Parse(WindowMode));
+        }
+
+        /// <summary>One-time changes for a settings file from an older Decksplash Revived.</summary>
+        static void UpdateFromOlder()
+        {
+            if (_sawSettingsVersion && !OlderThan(_settingsVersion, "1.9.14")) return;
+            if (!_sawSettingsVersion)
+            {
+                // 1.5 - 1.9.11 could pick exclusive Fullscreen by themselves (from the game's old Fullscreen tick box), and the
+                // game then switched the monitor at every start. 1.9.12 starts in a window; Options > Video picks Fullscreen again.
+                string mode = WindowModeAfterUpdate(WindowMode, true);
+                if (mode != WindowMode)
+                {
+                    WindowMode = mode;
+                    Log.Info("Window Mode is Windowed again (1.9.12; Options > Video > Window Mode picks Fullscreen or Borderless Window)");
+                }
+            }
+            // 1.9.14: TAA is the default again, as the game showed it (its saved default was FXAA Low, which it never used)
+            TaaDefaultDue = true;
+            Save();   // writes SettingsVersion, so this happens once
+        }
+
+        /// <summary>Set when the settings file comes from before 1.9.14: the game's saved Anti-Aliasing, if still the game's
+        /// default (FXAA Low), becomes TAA once (done by PostFx when it first reads the video settings).</summary>
+        public static bool TaaDefaultDue;
+
+        /// <summary>a.b.c version a is older than b (a blank or unreadable version is older than anything).</summary>
+        public static bool OlderThan(string a, string b)
+        {
+            int[] x = VersionParts(a), y = VersionParts(b);
+            if (x == null) return true;
+            if (y == null) return false;
+            for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
+            {
+                int p = i < x.Length ? x[i] : 0, q = i < y.Length ? y[i] : 0;
+                if (p != q) return p < q;
+            }
+            return false;
+        }
+
+        static int[] VersionParts(string v)
+        {
+            if (Util.Blank(v)) return null;
+            string[] parts = v.Trim().Split('.');
+            int[] r = new int[parts.Length];
+            for (int i = 0; i < parts.Length; i++) if (!int.TryParse(parts[i], out r[i])) return null;
+            return r;
+        }
+
+        public const float FovMin = 45f, FovMax = 120f;
+
+        /// <summary>MSAA sample counts the setting allows: 0 (off), 2, 4, 8.</summary>
+        public static int MsaaSamples(int v)
+        {
+            if (v >= 8) return 8;
+            if (v >= 4) return 4;
+            if (v >= 2) return 2;
+            return 0;
+        }
+
+        /// <summary>The Window Mode after updating: Fullscreen from a file older than 1.9.12 becomes Windowed.</summary>
+        public static string WindowModeAfterUpdate(string mode, bool olderFile)
+        {
+            if (olderFile && !Util.Blank(mode) && Display.Parse(mode) == global::DeckSplashRevival.WindowMode.Fullscreen) return "Windowed";
+            return mode;
         }
 
         /// <summary>Saves a moment later (for sliders, which change many times a second).</summary>
@@ -246,32 +362,47 @@ namespace DeckSplashRevival
 
         public static void Save()
         {
+            if (TestDriver.Active) return;   // the online self-test changes settings for itself only
             try
             {
                 Normalize();
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("; DeckSplash Revival settings. Lines starting with ; are comments.");
+                sb.AppendLine("; Decksplash Revived settings. Lines starting with ; are comments.");
                 sb.AppendLine("; Most of these can also be changed in-game from the main menu > Match Settings.");
+                sb.AppendLine("; The Decksplash Revived that wrote this file (for one-time changes when updating; leave it as it is).");
+                sb.AppendLine("SettingsVersion=" + Runtime.Version);
                 sb.AppendLine();
                 sb.AppendLine("[Player]");
                 sb.AppendLine("; Your name in matches. Leave blank to use your Windows user name.");
                 sb.AppendLine("PlayerName=" + PlayerName);
                 sb.AppendLine();
-                sb.AppendLine("; Go straight to the main menu: no controller-recommended screen and no 'press any button' title screen.");
+                sb.AppendLine("; Go straight to the main menu: no Bossa Studios logo (from the next start), no controller-recommended screen and no 'press any button' title screen.");
                 sb.AppendLine("SkipTitleScreen=" + B(SkipTitleScreen));
+                sb.AppendLine("; Ask GitHub for a newer Decksplash Revived when the game starts; if there is one, UPDATE NOW shows on the main menu.");
+                sb.AppendLine("CheckForUpdates=" + B(CheckForUpdates));
+                sb.AppendLine("; Options > Still Menu Camera: the main menu camera holds one view of the splash instead of circling.");
+                sb.AppendLine("StillMenuCamera=" + B(StillMenuCamera));
+                sb.AppendLine("; How far back that view is (1 = the camera's usual distance).");
+                sb.AppendLine("MenuCameraDistance=" + MenuCameraDistance.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
                 sb.AppendLine();
                 sb.AppendLine("[Graphics]");
                 sb.AppendLine("; Fullscreen (exclusive: the game sets your monitor's refresh rate), Borderless (a window covering the screen) or Windowed.");
-                if (Util.Blank(WindowMode)) sb.AppendLine("; Left blank, it follows the game's old Fullscreen setting the first time the game starts.");
+                sb.AppendLine("; Blank = Windowed. Options > Video > Window Mode sets this too.");
                 sb.AppendLine("WindowMode=" + WindowMode);
-                sb.AppendLine("; Camera field of view, 45-95 (60 = the game's own). Options > General.");
+                sb.AppendLine("; Camera field of view, 45-120 (60 = the game's own). Options > General.");
                 sb.AppendLine("FieldOfView=" + Mathf.RoundToInt(FieldOfView));
                 sb.AppendLine("; Draw your board between physics steps and move the camera every frame (smooth on high refresh rate monitors).");
                 sb.AppendLine("SmoothMotion=" + B(SmoothMotion));
-                sb.AppendLine("; Camera effects (also in Options > Video).");
-                sb.AppendLine("DepthOfField=" + B(DepthOfField));
+                sb.AppendLine("; Post-processing effects (also in Options > Video). Anti-Aliasing, Ambient Occlusion and Bloom are the game's");
+                sb.AppendLine("; own settings and are kept with its other video settings, not here.");
+                sb.AppendLine("; ColorGrading: the game's colour look (tone mapping, white balance, saturation). Off = plain colours.");
+                sb.AppendLine("ColorGrading=" + B(ColorGrading));
+                sb.AppendLine("; MSAA: multisample anti-aliasing, 0 (off), 2, 4 or 8. On, the game draws in forward rendering, which MSAA needs.");
+                sb.AppendLine("MSAA=" + Msaa);
+                sb.AppendLine("; TAASharpness: how much TAA sharpens its picture, 0-3 (0.3 = the game's). TAA itself is in Options > Video.");
+                sb.AppendLine("TAASharpness=" + TaaSharpness.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                sb.AppendLine("; Vignette: the darker screen edges (also the darker edges painted on the match screen).");
                 sb.AppendLine("Vignette=" + B(Vignette));
-                sb.AppendLine("ChromaticAberration=" + B(ChromaticAberration));
                 sb.AppendLine("; Frame rate cap in FPS (Options > Video > Frame Rate Limit). 0 = Unlimited. Only applies with VSync off.");
                 if (FrameRateLimit < 0) sb.AppendLine("; Left blank, it is set to your monitor's refresh rate the first time the game starts.");
                 sb.AppendLine("FrameRateLimit=" + (FrameRateLimit >= 0 ? FrameRateLimit.ToString() : ""));
@@ -301,23 +432,39 @@ namespace DeckSplashRevival
                 sb.AppendLine("FillWithBots=" + (FillWithBots ? "true" : "false"));
                 sb.AppendLine("; Easy, Normal or Hard");
                 sb.AppendLine("BotSkill=" + SkillName);
-                sb.AppendLine("; Online host: start automatically after this many seconds (0 = only when full or when you press Start Now).");
+                sb.AppendLine("; Online host: start automatically this many seconds after the first friend joins (0 = only when full or when you press Start Now).");
                 sb.AppendLine("LobbyWaitSeconds=" + LobbyWaitSeconds);
-                sb.AppendLine("; Online: seconds to look for someone else's game before hosting your own.");
-                sb.AppendLine("SearchSeconds=" + SearchSeconds);
-                sb.AppendLine("; Blank = all maps. Or a comma list, e.g. Beach,Plaza or Coral Lagoon,Sandcastle,Pool Courtyard,Orrery,Gearworks");
+                sb.AppendLine("; Blank = all maps. Or a comma list, e.g. Beach,Plaza or Coral Lagoon,Sandcastle,Pool Courtyard,Orrery,Gearworks,Painter's Bedroom,Lunar Bowls");
                 sb.AppendLine("; (Match Settings > Maps sets this too.)");
                 sb.AppendLine("Maps=" + Maps);
                 sb.AppendLine();
                 sb.AppendLine("[Online]");
-                sb.AppendLine("; Free App ID from photonengine.com (application type: PUN). Everyone playing together needs the SAME id.");
-                sb.AppendLine("PhotonAppId=" + PhotonAppId);
-                sb.AppendLine("; us, usw, eu, asia, jp, au, sa, cae or best. Everyone playing together must use the SAME region.");
-                sb.AppendLine("Region=" + Region);
-                sb.AppendLine("; Only change if Photon tells you to (alternative: ns.photonengine.io)");
-                sb.AppendLine("NameServer=" + NameServer);
-                sb.AppendLine("; Players only see games with the same version text.");
+                sb.AppendLine("; Online matches are hosted by a player's own game (no game servers).");
+                sb.AppendLine("; Internet = you host: your game is the server, your router's HostPort is opened (UPnP) and public matches go on");
+                sb.AppendLine(";   the world list (on public Nostr relays, no servers of our own) so anyone can find them with Join Public Match.");
+                sb.AppendLine("; P2P = players connect straight to each other through their routers (no ports to open), or through a relay when");
+                sb.AppendLine(";   their networks don't allow that (carrier-grade NAT, strict firewalls); also on the world list.");
+                sb.AppendLine("; LAN = players on your own network (same router / Wi-Fi) only. (Play > Play Online > Network sets this too.)");
+                sb.AppendLine("NetworkMode=" + NormalNetwork(Network));
+                sb.AppendLine("; Port your game hosts matches on (TCP), plus the next port (UDP) for finding matches. Everyone can use the default.");
+                sb.AppendLine("; If your router has no UPnP, forward both of them to this PC by hand.");
+                sb.AppendLine("HostPort=" + HostPort);
+                sb.AppendLine("; Your internet address, only needed if UPnP can't find it (invite codes use it). Leave blank normally.");
+                sb.AppendLine("PublicAddress=" + PublicAddress);
+                sb.AppendLine("; P2P networking (the world match list, and connections through routers): its UDP port (0 = HostPort + 31),");
+                sb.AppendLine("; the match list relays (Nostr, wss://...; blank = the built-in public ones), the relays for players who can't");
+                sb.AppendLine("; connect directly (iroh, https://...; blank = the public ones by n0), UPnP for it, and whether private");
+                sb.AppendLine("; addresses are published too (LAN tests only). Several relays can be listed, separated by commas.");
+                sb.AppendLine("P2PPort=" + WorldPort);
+                sb.AppendLine("P2PMatchListRelays=" + WorldListRelays);
+                sb.AppendLine("P2PRelays=" + WorldRelays);
+                sb.AppendLine("P2PUPnP=" + (WorldUpnp ? "true" : "false"));
+                sb.AppendLine("P2PAllowPrivate=" + (WorldAllowPrivate ? "true" : "false"));
+                sb.AppendLine("; Players only find and join matches with the same version text.");
                 sb.AppendLine("GameVersion=" + GameVersion);
+                sb.AppendLine("; Remembered for you: the last invite code you typed, and internet hosts you've joined (Quick Match asks them too).");
+                sb.AppendLine("LastJoin=" + LastJoin);
+                sb.AppendLine("RecentHosts=" + RecentHosts);
                 File.WriteAllText(FilePath, sb.ToString());
             }
             catch (Exception e) { Log.Exception("Config.Save", e); }
@@ -326,26 +473,6 @@ namespace DeckSplashRevival
         static string B(bool v) { return v ? "true" : "false"; }
 
         public static string SkillName { get { return SkillNames[Mathf.Clamp(BotSkill, 0, 2)]; } }
-
-        public static CloudRegionCode RegionCode
-        {
-            get
-            {
-                switch (Region)
-                {
-                    case "eu": return CloudRegionCode.eu;
-                    case "us": return CloudRegionCode.us;
-                    case "usw": return CloudRegionCode.usw;
-                    case "asia": return CloudRegionCode.asia;
-                    case "jp": return CloudRegionCode.jp;
-                    case "au": return CloudRegionCode.au;
-                    case "sa": return CloudRegionCode.sa;
-                    case "cae": return CloudRegionCode.cae;
-                    case "best": return CloudRegionCode.none;
-                    default: return CloudRegionCode.us;
-                }
-            }
-        }
     }
 
     public static class Identity
@@ -357,15 +484,17 @@ namespace DeckSplashRevival
         {
             get
             {
-                if (_id != null) return _id;
-                _id = PlayerPrefs.GetString(IdKey, "");
-                if (Util.Blank(_id))
+                if (_id == null)
                 {
-                    _id = "dsr-" + Guid.NewGuid().ToString("N").Substring(0, 20);
-                    PlayerPrefs.SetString(IdKey, _id);
-                    PlayerPrefs.Save();
+                    _id = PlayerPrefs.GetString(IdKey, "");
+                    if (Util.Blank(_id))
+                    {
+                        _id = "dsr-" + Guid.NewGuid().ToString("N").Substring(0, 20);
+                        PlayerPrefs.SetString(IdKey, _id);
+                        PlayerPrefs.Save();
+                    }
                 }
-                return _id;
+                return TestDriver.Active ? _id + "-test-" + TestDriver.Role : _id;   // two test copies on one PC need different ids
             }
         }
 
@@ -374,6 +503,7 @@ namespace DeckSplashRevival
             get
             {
                 Config.EnsureLoaded();
+                if (TestDriver.Active) return "Test " + TestDriver.Role;
                 string n = Config.PlayerName;
                 if (Util.Blank(n)) { try { n = Environment.UserName; } catch { n = null; } }
                 if (Util.Blank(n)) n = "Skater";
@@ -463,6 +593,7 @@ namespace DeckSplashRevival
         public static void ShowError(string title, string message)
         {
             Log.Warn(title + ": " + message);
+            if (TestDriver.Active) TestDriver.OnError(title, message);
             object c = CurrentContainer;
             if (c == null) return;
             try
@@ -490,10 +621,10 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.5";
-        /// <summary>Photon app version: the INI's GameVersion plus a tag for this build's map set, so players
-        /// without the extra maps never end up in a room that picked one.</summary>
-        public static string NetVersion { get { Config.EnsureLoaded(); return Config.GameVersion + "+maps1"; } }
+        public const string Version = "1.9.16";
+        /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
+        /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
+        public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }
         static readonly List<Action> _deferred = new List<Action>();
         static bool _init;
 
@@ -505,7 +636,7 @@ namespace DeckSplashRevival
             {
                 _init = true;
                 Config.EnsureLoaded();
-                Log.Info("DeckSplash Revival " + Version + " active (no EAC / Steam / PlayFab needed). Settings: " + Config.FilePath);
+                Log.Info("Decksplash Revived " + Version + " active (no EAC / Steam / PlayFab needed). Settings: " + Config.FilePath);
             }
             if (_deferred.Count > 0)
             {
@@ -515,12 +646,20 @@ namespace DeckSplashRevival
             }
             try { OfflineEvents.Pump(); } catch (Exception e) { Log.Exception("OfflineEvents", e); }
             try { Bots.Tick(Time.deltaTime); } catch (Exception e) { Log.Exception("Bots.Tick", e); }
+            try { NetLink.Tick(); } catch (Exception e) { Log.Exception("NetLink.Tick", e); }
+            if (TestDriver.Active) TestDriver.Tick();
             try { Menu.Tick(); } catch (Exception e) { Log.Exception("Menu.Tick", e); }
             try { PostFx.Tick(); } catch (Exception e) { Log.Exception("PostFx.Tick", e); }
+            try { Msaa.Tick(); } catch (Exception e) { Log.Exception("Msaa.Tick", e); }
+            try { StartupLogo.Tick(); } catch (Exception e) { Log.Exception("StartupLogo.Tick", e); }
+            try { Updater.Tick(); } catch (Exception e) { Log.Exception("Updater.Tick", e); }
             try { OptionsExtras.Tick(); } catch (Exception e) { Log.Exception("Options.Tick", e); }
             try { Display.Tick(); } catch (Exception e) { Log.Exception("Display.Tick", e); }
             try { Smooth.Tick(); } catch (Exception e) { Log.Exception("Smooth.Tick", e); }
             try { SkipIntro.Tick(); } catch (Exception e) { Log.Exception("SkipIntro.Tick", e); }
+            try { MenuCamera.Tick(); } catch (Exception e) { Log.Exception("MenuCamera.Tick", e); }
+            try { PauseConfirm.Tick(); } catch (Exception e) { Log.Exception("PauseConfirm.Tick", e); }
+            try { WorldLink.Tick(); } catch (Exception e) { Log.Exception("WorldLink.Tick", e); }
             try { Prompts.Tick(); } catch (Exception e) { Log.Exception("Prompts.Tick", e); }
             try { MusicDirector.Tick(); } catch (Exception e) { Log.Exception("Music.Tick", e); }
             try { Config.FlushSoon(); } catch (Exception e) { Log.Exception("Config.FlushSoon", e); }

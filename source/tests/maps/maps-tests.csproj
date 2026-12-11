@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings><NoWarn>CS8632;CS0618;CS0162</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../mod/MapGeo.cs" />
+    <Compile Include="../../mod/MapDesigns.cs" />
+  </ItemGroup>
+</Project>

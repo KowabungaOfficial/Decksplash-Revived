@@ -1,4 +1,4 @@
-// DeckSplash Revival 1.4 - your own music: MP3s from the Music folder play during matches, Free Skate and challenges
+// Decksplash Revived 1.4 - your own music: MP3s from the Music folder play during matches, Free Skate and challenges
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -99,11 +99,11 @@ namespace DeckSplashRevival
                 {
                     Directory.CreateDirectory(folder);
                     File.WriteAllText(Path.Combine(folder, "Put your MP3s here.txt"),
-                        "Put MP3 files in this folder (sub-folders work too) and DeckSplash Revival plays them during matches,\r\n" +
+                        "Put MP3 files in this folder (sub-folders work too) and Decksplash Revived plays them during matches,\r\n" +
                         "Free Skate and challenges, instead of the game's own match music.\r\n\r\n" +
                         "Name the files  Artist - Song.mp3  and the game shows the artist and song when each one starts.\r\n\r\n" +
                         "Options > Audio has the My Music Volume slider, and switches for playing your music and showing song names.\r\n" +
-                        "F8 skips to the next song.\r\n");
+                        "While you skate: D-pad right (or F8) skips to the next song, D-pad left (or F7) goes back a song.\r\n");
                 }
                 return Directory.GetFiles(folder, "*.*", SearchOption.AllDirectories)
                     .Where(p => p.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && !bad.Contains(p))
@@ -165,6 +165,28 @@ namespace DeckSplashRevival
         readonly int _frames;            // ring capacity in stereo frames
         long _written, _read;            // frames
         readonly object _lock = new object();
+        long _seekMs = -1;               // a seek asked for by the main thread (milliseconds), done by the decoder thread
+        long _origin, _baseFrames;       // ring position of the last seek, and the song position (frames) it stands for
+        public volatile int SeekCount;   // bumped after every seek (the output drops its fractional position)
+        double _duration = -1;           // seconds; -1 while unknown
+
+        /// <summary>Song length in seconds (-1 until the decoder has worked it out).</summary>
+        public double Duration { get { return Interlocked.CompareExchange(ref _duration, 0, 0); } }
+
+        /// <summary>Where the song is now, in seconds (what has been heard, not what has been decoded).</summary>
+        public double Position
+        {
+            get
+            {
+                lock (_lock) return SampleRate > 0 ? (_baseFrames + (_read - _origin)) / (double)SampleRate : 0;
+            }
+        }
+
+        /// <summary>Jump to a point in the song (seconds). Safe to call from the main thread at any time.</summary>
+        public void Seek(double seconds)
+        {
+            Interlocked.Exchange(ref _seekMs, (long)(Math.Max(0, seconds) * 1000));
+        }
 
         public Mp3Stream(string path, int seconds = 3)
         {
@@ -189,13 +211,22 @@ namespace DeckSplashRevival
                 int ch = Math.Max(1, mp3.Channels);
                 float[] buf = new float[4096 * ch];
                 Ready = true;
+                try
+                {
+                    double d = mp3.Duration.TotalSeconds;
+                    Interlocked.Exchange(ref _duration, d > 0.5 ? d : -1);
+                }
+                catch { }
                 while (!_stop)
                 {
+                    long seek = Interlocked.Exchange(ref _seekMs, -1);
+                    if (seek >= 0) { DoSeek(mp3, seek / 1000.0); continue; }
+                    if (Ended) { Thread.Sleep(20); continue; }   // at the end: wait for a seek back (or Dispose)
                     int got = mp3.ReadSamples(buf, 0, buf.Length);
-                    if (got <= 0) break;
+                    if (got <= 0) { Ended = true; continue; }
                     int frames = got / ch;
                     int done = 0;
-                    while (done < frames && !_stop)
+                    while (done < frames && !_stop && Interlocked.Read(ref _seekMs) < 0)
                     {
                         int space;
                         lock (_lock) space = _frames - (int)(_written - _read);
@@ -223,6 +254,26 @@ namespace DeckSplashRevival
                 Ready = true;
                 Ended = true;
             }
+        }
+
+        void DoSeek(NLayer.MpegFile mp3, double seconds)
+        {
+            double d = Duration;
+            if (d > 0) seconds = Math.Min(seconds, Math.Max(0, d - 0.25));
+            double landed = seconds;
+            try
+            {
+                if (mp3.CanSeek) { mp3.Time = TimeSpan.FromSeconds(seconds); landed = mp3.Time.TotalSeconds; }
+            }
+            catch (Exception e) { Log.Warn("Music seek to " + seconds.ToString("0.0") + " s failed: " + e.Message); return; }
+            lock (_lock)
+            {
+                _read = _written;                 // drop what was decoded before the jump
+                _origin = _written;
+                _baseFrames = (long)(landed * SampleRate);
+            }
+            Ended = false;
+            SeekCount++;
         }
 
         public int Available { get { lock (_lock) return (int)(_written - _read); } }
@@ -254,6 +305,9 @@ namespace DeckSplashRevival
         public volatile float FadePerSecond = 2f;
         int _outRate = 48000;
         double _pos;                              // fractional source frame
+        public volatile bool Paused;
+        float _pauseGain = 1f;                    // 1 playing, 0 paused (ramped over ~30 ms)
+        int _seenSeek;
         AudioSource _src;
 
         void Awake()
@@ -283,6 +337,10 @@ namespace DeckSplashRevival
                 Array.Clear(data, 0, data.Length);
                 return;
             }
+            if (s.SeekCount != _seenSeek) { _seenSeek = s.SeekCount; _pos = 0; }
+            bool paused = Paused;
+            float pg = _pauseGain, pstep = 1f / Math.Max(1, _outRate * 0.03f);
+            if (paused && pg <= 0f) { Array.Clear(data, 0, data.Length); return; }
             double ratio = (double)s.SampleRate / _outRate;
             int avail = s.Available;
             double pos = _pos;
@@ -290,6 +348,12 @@ namespace DeckSplashRevival
             {
                 int i0 = (int)pos;
                 float l = 0f, r = 0f;
+                pg = paused ? Math.Max(0f, pg - pstep) : Math.Min(1f, pg + pstep);
+                if (paused && pg <= 0f)
+                {
+                    for (int c = 0; c < channels; c++) data[f * channels + c] = 0f;
+                    continue;
+                }
                 if (i0 + 1 < avail)
                 {
                     float t = (float)(pos - i0), l0, r0, l1, r1;
@@ -300,7 +364,7 @@ namespace DeckSplashRevival
                     pos += ratio;
                 }
                 if (gain < target) gain = Math.Min(target, gain + step); else if (gain > target) gain = Math.Max(target, gain - step);
-                float a = vol * gain;
+                float a = vol * gain * pg;
                 int o = f * channels;
                 if (channels == 1) data[o] = (l + r) * 0.5f * a;
                 else
@@ -313,6 +377,7 @@ namespace DeckSplashRevival
             if (whole > 0) s.Consume(whole);
             _pos = pos - whole;
             _gain = gain;
+            _pauseGain = pg;
         }
 
         public float Gain { get { return _gain; } }
@@ -330,9 +395,35 @@ namespace DeckSplashRevival
         static float _nextEnforce, _fadeDoneAt, _nextRetry;
         static UnityEngine.Audio.AudioMixer _mixer;
         static bool _gameMusicMuted;
+        // songs played so far, so D-pad left can go back; _pos is the one playing
+        static readonly List<Song> _history = new List<Song>();
+        static int _pos = -1;
+        const int HistoryMax = 100;
 
         public static bool Playing { get { return _active && _song != null; } }
         public static Song Current { get { return _song; } }
+        public static bool HasSong { get { return _active && _song != null && _stream != null; } }
+        public static bool Paused { get { return _out != null && _out.Paused; } }
+        public static double Position { get { Mp3Stream s = _stream; return s != null ? s.Position : 0; } }
+        public static double Duration { get { Mp3Stream s = _stream; return s != null ? s.Duration : -1; } }
+
+        // ---- the pause-menu music player
+        public static void TogglePause()
+        {
+            if (!HasSong) return;
+            Out.Paused = !Out.Paused;
+            Log.Info(Out.Paused ? "My music paused" : "My music playing");
+        }
+        public static void Next() { if (!HasSong) return; Out.Paused = false; NextSong(); }
+        public static void Previous() { if (!HasSong) return; Out.Paused = false; PreviousSong(); }
+        public static void Seek(double seconds) { Mp3Stream s = _stream; if (s != null && HasSong) s.Seek(seconds); }
+        /// <summary>Why there's nothing to play, for the pause-menu player.</summary>
+        public static string IdleReason()
+        {
+            if (!Config.PlayMyMusic) return "My music is off (Options > Audio)";
+            if (MusicLibrary.Count == 0) return "Put MP3 files in the Music folder";
+            return "Not playing";
+        }
 
         static MusicOutput Out
         {
@@ -387,30 +478,91 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("music stop", e); }
         }
 
+        /// <summary>The next song: forward through songs you went back past, then new ones from the shuffle.</summary>
         static void NextSong()
         {
             for (int attempt = 0; attempt < 5; attempt++)
             {
-                Song s = MusicLibrary.Next();
-                if (s == null) { _active = false; MuteGameMusic(false); return; }
-                if (!File.Exists(s.Path)) { MusicLibrary.Skip(s); MusicLibrary.Scan(true); continue; }
-                if (_stream != null) _stream.Dispose();
-                _stream = new Mp3Stream(s.Path);
-                _stream.Start();
-                _song = s;
-                MusicOutput o = Out;
-                o.Volume = Volume();
-                o.ResetPosition();
-                o.Stream = _stream;
-                o.FadePerSecond = 4f;
-                o.FadeTarget = 1f;
-                Toasts.NowPlaying(s.Title, s.Artist);
-                Log.Info("Now playing (" + _mode + "): " + s.Display);
-                return;
+                Song s;
+                if (_pos >= 0 && _pos < _history.Count - 1) s = _history[++_pos];
+                else
+                {
+                    s = MusicLibrary.Next();
+                    if (s == null) { _active = false; MuteGameMusic(false); return; }
+                    _history.Add(s);
+                    if (_history.Count > HistoryMax) _history.RemoveAt(0);
+                    _pos = _history.Count - 1;
+                }
+                if (Play(s)) return;
             }
         }
 
-        public static void SkipSong() { if (_active) NextSong(); }
+        /// <summary>Back a song (the first song of the session starts again instead).</summary>
+        static void PreviousSong()
+        {
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                if (_pos <= 0 || _pos > _history.Count - 1)
+                {
+                    if (_song != null && Play(_song)) return;
+                    NextSong();
+                    return;
+                }
+                if (Play(_history[--_pos])) return;
+            }
+        }
+
+        static bool Play(Song s)
+        {
+            if (s == null) return false;
+            if (!File.Exists(s.Path))
+            {
+                MusicLibrary.Skip(s);
+                MusicLibrary.Scan(true);
+                int i = _history.IndexOf(s);
+                if (i >= 0) { _history.RemoveAt(i); if (_pos >= i) _pos--; }
+                return false;
+            }
+            if (_stream != null) _stream.Dispose();
+            _stream = new Mp3Stream(s.Path);
+            _stream.Start();
+            _song = s;
+            MusicOutput o = Out;
+            o.Volume = Volume();
+            o.ResetPosition();
+            o.Stream = _stream;
+            o.FadePerSecond = 4f;
+            o.FadeTarget = 1f;
+            Toasts.NowPlaying(s.Title, s.Artist);
+            Log.Info("Now playing (" + _mode + "): " + s.Display);
+            return true;
+        }
+
+        /// <summary>D-pad left / right while skating: back a song / next song. Not while a menu (pause, options) is open.</summary>
+        static int SongButtons()
+        {
+            int dir = 0;
+            if (Input.GetKeyDown(KeyCode.F8)) dir = 1;
+            else if (Input.GetKeyDown(KeyCode.F7)) dir = -1;
+            else
+            {
+                InControl.InputDevice dev = InControl.InputManager.IsSetup ? InControl.InputManager.ActiveDevice : null;
+                if (dev == null || dev == InControl.InputDevice.Null) return 0;
+                if (dev.DPadRight.WasPressed) dir = 1;
+                else if (dev.DPadLeft.WasPressed) dir = -1;
+                if (dir != 0 && MenuOpen()) return 0;
+            }
+            return dir;
+        }
+
+        static bool MenuOpen()
+        {
+            UnityEngine.EventSystems.EventSystem es = UnityEngine.EventSystems.EventSystem.current;
+            GameObject sel = es != null ? es.currentSelectedGameObject : null;
+            if (sel != null && sel.activeInHierarchy) return true;
+            UI.Screens.PauseScreenData pause = UnityEngine.Object.FindObjectOfType<UI.Screens.PauseScreenData>();
+            return pause != null && pause.isActiveAndEnabled;
+        }
 
         static float Volume()
         {
@@ -457,12 +609,16 @@ namespace DeckSplashRevival
                     if (MusicLibrary.Count > 0) StartGameplay(_mode);
                 }
                 if (!_active || _stream == null) return;
-                if (Input.GetKeyDown(KeyCode.F8)) { Log.Info("F8: next song"); NextSong(); return; }
+                int dir = SongButtons();
+                if (dir > 0) { Log.Info("Next song"); Out.Paused = false; NextSong(); return; }
+                if (dir < 0) { Log.Info("Previous song"); Out.Paused = false; PreviousSong(); return; }
                 if (now >= _nextEnforce) { _nextEnforce = now + 0.5f; if (!Config.PlayMyMusic) { StopGameplay("turned off in Options"); return; } MuteGameMusic(true); }
                 if (_stream.Failed && _stream.Available < 2)
                 {
                     Log.Warn("Could not play " + (_song != null ? _song.Path : "?") + ": " + _stream.Error);
                     MusicLibrary.Skip(_song);
+                    int i = _history.IndexOf(_song);
+                    if (i >= 0) { _history.RemoveAt(i); if (_pos >= i) _pos--; }
                     NextSong();
                 }
                 else if (_stream.Drained) NextSong();

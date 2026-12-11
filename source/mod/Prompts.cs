@@ -1,4 +1,4 @@
-// DeckSplash Revival 1.4 - button prompts that follow what you are playing with (keyboard, Xbox, PlayStation or Switch)
+// Decksplash Revived 1.4 - button prompts that follow what you are playing with (keyboard, Xbox, PlayStation or Switch)
 using System;
 using System.Collections.Generic;
 using System.IO;

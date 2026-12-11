@@ -1,4 +1,4 @@
-// DeckSplash Revival 1.5 - window modes (Fullscreen / Borderless Window / Windowed) and smoother motion
+// Decksplash Revived 1.5 - window modes (Fullscreen / Borderless Window / Windowed) and smoother motion
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -33,20 +33,21 @@ namespace DeckSplashRevival
         {
             string v = (s ?? "").Trim().ToLowerInvariant();
             if (v.StartsWith("border")) return WindowMode.Borderless;
-            if (v.StartsWith("window")) return WindowMode.Windowed;
-            return WindowMode.Fullscreen;
+            if (v.StartsWith("full")) return WindowMode.Fullscreen;
+            return WindowMode.Windowed;   // "Windowed", and blank (1.9.12: the game starts in a window until you pick another mode)
         }
 
         public static string Name(WindowMode m) { return m == WindowMode.Borderless ? "Borderless" : m == WindowMode.Windowed ? "Windowed" : "Fullscreen"; }
 
-        /// <summary>First start of 1.5: carry over the old Fullscreen on/off.</summary>
+        /// <summary>A new settings file: Windowed. (1.5 - 1.9.11 carried over the game's old Fullscreen tick box here, which could
+        /// be left on from long ago, and then switched the monitor to exclusive fullscreen at start-up.)</summary>
         public static void Migrate(bool fullScreen)
         {
             Config.EnsureLoaded();
             if (!Util.Blank(Config.WindowMode)) return;
-            Config.WindowMode = fullScreen ? "Fullscreen" : "Windowed";
+            Config.WindowMode = "Windowed";
             Config.Save();
-            Log.Info("Window Mode set to " + Config.WindowMode + " (Options > Video)");
+            Log.Info("Window Mode: Windowed (Options > Video changes it)");
         }
 
         /// <summary>Replaces Screen.SetResolution inside the game's video settings: the window mode comes from Window Mode.</summary>
@@ -65,8 +66,18 @@ namespace DeckSplashRevival
         {
             if (w <= 0 || h <= 0) { w = Screen.width; h = Screen.height; }
             if (!force && _haveLast && w == _lastW && h == _lastH && rate == _lastRate && mode == _lastMode) return;
+            bool first = !_haveLast;
             _haveLast = true; _lastW = w; _lastH = h; _lastRate = rate; _lastMode = mode;
             _borderlessAtFrame = -1;
+            if (!force && AlreadyShowing(w, h, rate, mode))
+            {
+                // the game's window opened like this (Unity remembers the last one): changing nothing means no flash and no
+                // switch between a window and fullscreen at start-up
+                if (mode == WindowMode.Borderless) _borderlessAtFrame = Time.frameCount + 1;
+                else Win.RestoreFrame();
+                Log.Info("Display: " + Screen.width + "x" + Screen.height + ", " + ModeNames[(int)mode] + (first ? " (the window opened that way)" : " (no change)"));
+                return;
+            }
             switch (mode)
             {
                 case WindowMode.Fullscreen:
@@ -79,9 +90,8 @@ namespace DeckSplashRevival
                     break;
                 case WindowMode.Borderless:
                     {
-                        Win.Rect m;
-                        int mw = Screen.currentResolution.width, mh = Screen.currentResolution.height;
-                        if (Win.MonitorRect(out m)) { mw = m.Right - m.Left; mh = m.Bottom - m.Top; }
+                        int mw, mh;
+                        MonitorSize(out mw, out mh);
                         Screen.SetResolution(mw, mh, false, rate);
                         _borderlessAtFrame = Time.frameCount + 2;   // after Unity has made its window
                         w = mw; h = mh;
@@ -89,6 +99,101 @@ namespace DeckSplashRevival
                     }
             }
             Log.Info("Display: " + w + "x" + h + (mode == WindowMode.Borderless ? "" : " @ " + rate + " Hz") + ", " + ModeNames[(int)mode]);
+            if (!TestDriver.Active) SaveStartupWindow(w, h, mode);
+        }
+
+        /// <summary>The screen already shows this size and mode (refresh rate too, for Fullscreen).</summary>
+        static bool AlreadyShowing(int w, int h, int rate, WindowMode mode)
+        {
+            int mw = 0, mh = 0;
+            if (mode == WindowMode.Borderless) MonitorSize(out mw, out mh);
+            return Shows(mode, w, h, rate, Screen.fullScreen, Screen.width, Screen.height, Screen.currentResolution.refreshRate, mw, mh);
+        }
+
+        /// <summary>A screen that is fullscreen or not, sw x sh at refresh Hz, shows Window Mode mode at w x h and rate Hz
+        /// (Borderless: the monitor's size mw x mh).</summary>
+        public static bool Shows(WindowMode mode, int w, int h, int rate, bool fullScreen, int sw, int sh, int refresh, int mw, int mh)
+        {
+            if ((mode == WindowMode.Fullscreen) != fullScreen) return false;
+            switch (mode)
+            {
+                case WindowMode.Fullscreen: return sw == w && sh == h && (rate <= 0 || refresh == rate);
+                case WindowMode.Windowed: return sw == w && sh == h;
+                default: return sw == mw && sh == mh;
+            }
+        }
+
+        static void MonitorSize(out int mw, out int mh)
+        {
+            Win.Rect m;
+            if (Win.MonitorRect(out m)) { mw = m.Right - m.Left; mh = m.Bottom - m.Top; return; }
+            mw = Screen.currentResolution.width; mh = Screen.currentResolution.height;
+        }
+
+        // ---------------- the window the game opens with ----------------
+        // Unity makes the game's window before any of the game's code runs, from three values it keeps with the game's
+        // saved settings (in the registry). If they say "a window" and the game then asks for fullscreen (or the other way
+        // round), the screen goes black, flashes and switches at every start. They are kept the same as Window Mode and
+        // Resolution, so the window opens the way the game wants it. (The online self-test's small windows change them
+        // too; they put the game's own values back when they close.)
+        public const string StartFullscreenKey = "Screenmanager Is Fullscreen mode";
+        public const string StartWidthKey = "Screenmanager Resolution Width";
+        public const string StartHeightKey = "Screenmanager Resolution Height";
+
+        /// <summary>The size and fullscreen on/off the game will ask for at its next start.</summary>
+        public static bool StartupWindow(WindowMode mode, int savedW, int savedH, int monitorW, int monitorH, out int w, out int h, out bool full)
+        {
+            full = mode == WindowMode.Fullscreen;
+            if (mode == WindowMode.Borderless) { w = monitorW; h = monitorH; }
+            else { w = savedW; h = savedH; }
+            return w >= 320 && h >= 200 && w <= 16384 && h <= 16384;
+        }
+
+        static void SaveStartupWindow(int w, int h, WindowMode mode)
+        {
+            try
+            {
+                int sw, sh; bool full;
+                if (!StartupWindow(mode, w, h, w, h, out sw, out sh, out full)) return;
+                WriteStartupWindow(sw, sh, full);
+            }
+            catch (Exception e) { Log.Exception("start-up window", e); }
+        }
+
+        /// <summary>Game closing (the real game and the self-test copies): leave the values for the next start.</summary>
+        public static void OnQuit()
+        {
+            try
+            {
+                Config.EnsureLoaded();
+                WindowMode mode = Mode;
+                int savedW, savedH, mw, mh;
+                SavedResolution(out savedW, out savedH);
+                MonitorSize(out mw, out mh);
+                int w, h; bool full;
+                if (!StartupWindow(mode, savedW, savedH, mw, mh, out w, out h, out full)) return;
+                WriteStartupWindow(w, h, full);
+                Log.Info("Next start: " + w + "x" + h + ", " + ModeNames[(int)mode]);
+            }
+            catch (Exception e) { Log.Exception("start-up window", e); }
+        }
+
+        /// <summary>The Resolution the game saved (Options > Video).</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void SavedResolution(out int w, out int h)
+        {
+            global::Data.Settings.Video.VideoSettings vs = global::Data.Settings.Video.VideoSettingsLoader.GetSavedSettings();
+            w = vs.Width; h = vs.Height;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void WriteStartupWindow(int w, int h, bool full)
+        {
+            if (PlayerPrefs.GetInt(StartFullscreenKey, -1) == (full ? 1 : 0) && PlayerPrefs.GetInt(StartWidthKey, -1) == w && PlayerPrefs.GetInt(StartHeightKey, -1) == h) return;
+            PlayerPrefs.SetInt(StartFullscreenKey, full ? 1 : 0);
+            PlayerPrefs.SetInt(StartWidthKey, w);
+            PlayerPrefs.SetInt(StartHeightKey, h);
+            PlayerPrefs.Save();
         }
 
         public static void Tick()
@@ -320,7 +425,7 @@ namespace DeckSplashRevival
         public static float AdjustFov(object camera, object fov)
         {
             float f = fov is float ? (float)fov : 60f;
-            return Mathf.Clamp(f + (Config.FieldOfView - 60f), 20f, 150f);
+            return Mathf.Clamp(f + (Config.FieldOfView - 60f), 20f, 170f);
         }
     }
 }

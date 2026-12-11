@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Tests for the online code in mod/Net (no game or Unity needed): dotnet run -p:GameManaged="<DeckSplash>\Decksplash_Data\Managed" -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>MSB3277;CS0618;CS0420;SYSLIB0021;SYSLIB0022;SYSLIB0023;CS0168;CS0219;CS0414</NoWarn><LangVersion>7.3</LangVersion></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../mod/Net/P16.cs" />
+    <Compile Include="../../mod/Net/HostServer.cs" />
+    <Compile Include="../../mod/Net/VoteKick.cs" />
+    <Compile Include="../../mod/Net/Lan.cs" />
+    <Compile Include="../../mod/Net/Upnp.cs" />
+    <Compile Include="../../mod/Net/HostMigration.cs" />
+    <Compile Include="../../mod/Net/World.cs" />
+    <Reference Include="Photon3Unity3D"><HintPath>$(GameManaged)/Photon3Unity3D.dll</HintPath></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameManaged)/WellFired.Newtonsoft.Json.Unity.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

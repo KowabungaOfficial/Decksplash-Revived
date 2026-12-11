@@ -1,17 +1,680 @@
-DECKSPLASH REVIVAL 1.5
-======================
+DECKSPLASH REVIVED 1.9.16
+=========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
   * PLAY OFFLINE against bots (2 to 12 players, 8 by default)
-  * PLAY ONLINE with friends through a free Photon account, with bots filling empty slots
-  * 5 NEW MAPS built from the game's own art, on top of the original arenas
+  * PLAY ONLINE: one player's game hosts the match and everyone connects to them. Public
+    matches go on a world match list (on public relays, no servers of our own) so players
+    anywhere can find them; or share an invite code. P2P mode needs no router ports, and
+    works behind carrier-grade NAT and strict firewalls too (through a relay).
+    No accounts. Bots fill empty slots. If the host leaves or drops out mid-match, the
+    match moves to another player and goes on.
+  * 7 NEW MAPS: five built from the game's own art on top of the original arenas, plus
+    a giant painter's bedroom and the Moon
+  * 25 NEW DECKS (art underneath, their own grip tape on top) with matching designed
+    trucks and wheels - won from loot boxes
   * Loot boxes work again: one per level up, plus a one-time free box
-  * YOUR OWN MUSIC: drop MP3s in the Music folder and they play while you skate
+  * MUSIC: 13 songs by Melodic In Fusion come with the mod (CC BY 4.0), and you can drop
+    your own MP3s in the Music folder; a music player is on the pause menu
+  * UPDATE NOW: when a new version is out, a button on the main menu downloads and
+    installs it (never required)
   * Button prompts that match what you play with: keyboard, Xbox, PlayStation or Switch
-  * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play
+  * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play,
+    a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
+Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.16
+-------------
+* UPDATE NOW. A few seconds after the game starts it asks GitHub for the latest release of
+  Decksplash Revived (github.com/KowabungaOfficial/Decksplash-Revived/releases). Only when
+  that is newer than yours does a button appear on the main menu, under the GitHub link:
+    UPDATE NOW - Decksplash Revived 1.9.x
+  Updating is never required: ignore the button and play as usual; it simply stays there at
+  every start until you update. Pressing it:
+    1. downloads the release's zip into "Decksplash Revived Update" in the game folder and
+       unpacks it (the button shows the progress: "Downloading 1.9.x - 42%");
+    2. the button then says INSTALL 1.9.x AND RESTART. Pressing that closes the game, runs
+       the new version's own installer in a small window (the same installer you run by
+       hand, without the "press a key" stops) and starts the game again. Your settings file,
+       your Music folder and the backup of the original game files are kept, as with any
+       update. If anything goes wrong the window stays open and says how to finish by hand.
+  If the download fails the button says UPDATE FAILED - PRESS TO TRY AGAIN. The download
+  folder is removed again at the next start. Only zips from this project's GitHub
+  releases are downloaded, over HTTPS with the certificate checked.
+  No internet, or don't want the check? DeckSplashRevival.ini: CheckForUpdates=false.
+  (GitHub is asked once per start; nothing about you is sent beyond a normal web request.)
+* MUSIC: the Music folder now comes with 13 songs by Melodic In Fusion
+  (https://melodinfusion.bandcamp.com), licensed under Creative Commons Attribution 4.0
+  (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). They are credited at the end
+  of Options > Credits and in Music\Music credits.txt. The recordings are unchanged; only
+  the file names were set to "Melodic In Fusion - Song.mp3" so the game shows the artist
+  and song. The installer adds each of them once and never touches your own songs:
+  don't want one? Delete it from the Music folder and later updates won't add it again
+  (the installer keeps its list in Music\Songs added by Decksplash Revived.txt).
+* "Test Online Play.bat" has a 9th test (needs internet): asks GitHub for the latest
+  release and checks the button only shows when there is an update; then pretends a newer
+  version is out, presses UPDATE NOW, downloads and unpacks the real latest release, and
+  runs INSTALL AND RESTART's script on a stand-in game folder inside the test folder
+  (your game is not changed) - checking that it waits for the game to close, installs
+  everything (the mod, the network library, the songs) and then starts the game.
+  Test 7 also checks the music credits on the Credits tab.
+* The installer can be run as  "Install Decksplash Revived.bat" /quiet "<game folder>"
+  (what UPDATE NOW uses); run by hand it works exactly as before.
+* Online: 1.9.16 plays with 1.9.16.
+
+
+NEW IN 1.9.15
+-------------
+* SKIP TITLE SCREEN (Options > General) now also skips the Bossa Studios logo - from the
+  NEXT start. The logo is Unity's start-up splash screen: Unity draws it from the game's
+  start-up file (Decksplash_Data\globalgamemanagers) before any of the game's or the mod's
+  code runs, and this Unity has no way for code to stop it once it is showing. So the
+  setting switches that one value in the file:
+  - straight away if the game lets go of the file while it runs;
+  - otherwise as the game closes: a hidden command waits for the game to exit and puts the
+    changed copy in place (it tries for about a minute).
+  Turning Skip Title Screen off (or DEFAULTS on the General tab) brings the logo back the
+  same way. Only the two versions of the file this mod installs are ever changed; the
+  installer keeps the logo-skipped one, and uninstalling puts the game's original back.
+* Test 7 also reports whether the logo will show at the next start and whether the running
+  game lets the file be changed (it changes nothing).
+* Online: 1.9.15 plays with 1.9.15.
+
+
+NEW IN 1.9.14
+-------------
+* ANTI-ALIASING on the Video tab is now four rows:
+    TAA Anti-Aliasing    on / off. ON by default again: that is how the game looked (its
+                         effect profiles use TAA), even though its saved default was FXAA.
+                         Settings from 1.9.13 or older still at that saved default (FXAA Low)
+                         switch to TAA once; any other choice is kept.
+    TAA Sharpness        0 to 3 (0.3 = the game's). TAA softens the picture a little; this
+                         sharpens it back. Greyed out while TAA is off.
+    FXAA Anti-Aliasing   Off (default), Very Low ... Very High.
+    MSAA Anti-Aliasing   Off (default), 2x, 4x, 8x.
+  TAA and FXAA are one setting inside the game (its post-processing does one or the other),
+  so switching TAA on sets FXAA to Off, and picking an FXAA level switches TAA off. MSAA
+  goes with either. DEFAULTS on the Video tab: TAA on, sharpness 0.3, FXAA and MSAA off.
+* MSAA - what it takes in this game: Unity 5.5 can only multisample in forward rendering
+  and without HDR, and Decksplash draws in deferred rendering (its menu camera also in
+  HDR). So with MSAA on, every camera switches to forward rendering without HDR, and the
+  per-pixel light limit goes up to 40 so the maps' point lights (18 to 34 on the bigger
+  maps) still light everything. Turning MSAA off puts every camera back as the game made it.
+  It costs frame rate (more so at 8x and on the maps with many lights), and the main menu
+  loses HDR while it is on. Test 8 measures all of this on your PC (below).
+* FIELD OF VIEW goes up to 120 (was 95). 60 is still the game's own; the game's widening at
+  speed still adds on top.
+* All of these, and the other Video switches, apply to every camera in the game - main
+  menu, Customise Deck, matches, Free Skate and challenges - and are saved.
+* "Test Online Play.bat" has an 8th test (no network, one window, about 3 minutes):
+  - in the main menu it draws a white triangle on black with a test camera set up like the
+    game's, at MSAA off / 2x / 4x / 8x, and counts the grey steps on its edges (n samples
+    give up to n-1 steps; none without MSAA), also through the post-processing and in the
+    game's own deferred rendering;
+  - then in an offline match on Plaza, paused, it takes the same picture with no
+    anti-aliasing, FXAA High, TAA at sharpness 0 / 0.3 / 3, forward rendering alone, MSAA
+    2x / 4x / 8x and MSAA 8x + TAA, and checks that each one smooths the picture (less fine
+    jagged detail), that sharpness sharpens, and that forward rendering lights the map like
+    deferred; with the frame rate of each and a picture of each.
+  Test 7 now also tries the anti-aliasing rows (TAA / FXAA taking turns, APPLY, putting
+  them back) and the Field of View going to 120.
+* Online: 1.9.14 plays with 1.9.14.
+
+
+NEW IN 1.9.13
+-------------
+* POST-PROCESSING: every camera, effect profile and scene in the game was checked for the
+  effects it draws over the picture. The game uses five, and Options > Video now has a
+  switch for each:
+    Anti Aliasing        (the game's own: Off, FXAA Very Low to Very High, or TAA)
+    Ambient Occlusion    (the game's own: shading where surfaces meet)
+    Bloom                (the game's own: glow around bright things)
+    Color Grading        NEW - the game's colour look: film-style tone mapping, warmer white
+                         balance and a little extra saturation. Off = plain colours.
+    Vignette             darker screen edges (and the darker edges painted on the match
+                         screen)
+  Not used by the game (so no switch): Depth of Field, Motion Blur, Chromatic Aberration,
+  Film Grain, Eye Adaptation, Screen Space Reflections. The board outline is the game's own
+  "Show Personal Board Outline" in Options > General.
+* FIXED: two switches did nothing and are gone. "Depth of Field" and "Chromatic
+  Aberration" (added in 1.1) switched effects the game never shows: its depth of field
+  cameras are never turned on, and chromatic aberration is off everywhere.
+* FIXED: the game applied its own Anti Aliasing, Ambient Occlusion and Bloom settings only
+  when one of them was changed on the Video tab, and only to the first camera it found.
+  After a restart matches used the effect profiles' own values (TAA, Ambient Occlusion on,
+  Bloom on) whatever Options said. Now every camera uses what Options says, from the start
+  of the game and on every map. The game's defaults are FXAA (Low), Ambient Occlusion on
+  and Bloom OFF, so if you never changed them the picture can look a little different:
+  tick Bloom and pick TAA in Options > Video for the look you had before. (1.9.14: TAA is
+  the default again.)
+* OPTIONS TABS are now GENERAL, VIDEO, AUDIO, CONTROLS, CREDITS, HELP, and Options opens on
+  GENERAL. LB / RB go through them in that order. The window is 120 wider (799 instead of
+  679) so the sixth tab fits; everything in it stays centred, and the Controls list stays
+  under its column headings.
+* HELP moved from the main menu into Options as the last tab: the game's 15 "Tricks & Tips"
+  pages with their pictures. Left / right (stick, d-pad or arrow keys) or the PREVIOUS /
+  NEXT buttons turn the pages. The main menu is now Play, Match Settings, Customise Deck,
+  Open Loot Boxes, Options, Exit.
+* DeckSplashRevival.ini: ColorGrading= is new; DepthOfField= and ChromaticAberration= are
+  no longer used (lines left in an old file are ignored).
+* "Test Online Play.bat" has a 7th test (no network, one window, about a minute): it opens
+  Options, goes through all six tabs with RB checking the order and that everything on each
+  tab is inside the window with no rows overlapping, turns the Help pages and checks every
+  page's text fits, switches Color Grading and Vignette off and on against the menu camera,
+  and saves a picture of each tab in the "Online Self-Test" folder.
+* Online: 1.9.13 plays with 1.9.13.
+
+
+NEW IN 1.9.12
+-------------
+"Test Online Play.bat" tests 1 to 6 all pass in the game with 1.9.11.
+* FIXED: the game started as a window, went black or garbled for a moment, then switched
+  to fullscreen (it used to start in a window). Most likely two things did this (it
+  could not be watched happening here):
+  - The self-test's small windows changed the window the game opens with next time
+    (Unity keeps the last window size and fullscreen on/off with the game's saved
+    settings). So the game opened as a small window and then switched to fullscreen
+    when its own settings loaded - and exclusive fullscreen switches the monitor itself,
+    which is the black / garbled moment.
+  - With Window Mode not set yet, the mod copied the game's old Fullscreen tick box,
+    which can be left on from long ago, and picked exclusive Fullscreen.
+  Now:
+  - The game starts in a window. A new settings file means Windowed, and settings from
+    1.9.11 or older that say Fullscreen become Windowed once. To play fullscreen, pick
+    Fullscreen or Borderless Window in Options > Video > Window Mode and press APPLY;
+    that choice is kept from then on.
+  - The window the game opens with is kept the same as your Window Mode and Resolution
+    (when you press APPLY and when the game closes), so the game opens the way it stays.
+    If the window already opened that way, the game doesn't touch the screen at start-up.
+  - The installer sets that start-up window to "not fullscreen" when it updates settings
+    from 1.9.11 or older (or there are none yet), so the first start is a window too.
+  - "Test Online Play.bat" saves the game's settings before the test and puts them back
+    afterwards (and its copies leave the start-up window as your settings want it), so
+    testing no longer changes how the game starts.
+* DeckSplashRevival.ini has a new line near the top, SettingsVersion= (the game writes it;
+  it is how 1.9.12 knows the one-time Window Mode change has been done).
+* Online: 1.9.12 plays with 1.9.12.
+
+
+NEW IN 1.9.11
+-------------
+"Test Online Play.bat" tests 1 to 4 pass. Test 5 (P2P) found no match: neither copy could
+reach the public IPFS network the world list used ("0 peers"; the log doesn't say why,
+but that network uses ports many networks block, and its public relays aren't made to
+carry a game). P2P is rebuilt on two things that only need ordinary web traffic:
+* THE WORLD MATCH LIST AND INVITE CODES: public Nostr relays (several at once, run by
+  different people) over secure WebSockets on port 443, like any web site. A host's
+  match is listed for as long as it hosts and drops off within a few minutes if its game
+  vanishes. Invite codes are looked up the same way (only a hash of the code is public).
+* CONNECTIONS BETWEEN PLAYERS: iroh (github.com/n0-computer/iroh). Players connect
+  straight through both routers when they can (hole punching, UPnP / NAT-PMP / PCP);
+  when they can't (carrier-grade NAT, strict firewalls, UDP blocked), the connection goes
+  through a relay over HTTPS port 443, and switches to direct by itself if that starts
+  to work. Host migration's standby servers are reached the same way.
+* No servers of our own: the relays are free public ones; your own can be set in
+  DeckSplashRevival.ini (P2PMatchListRelays=, P2PRelays=; P2PBootstrap= is gone).
+* "Test Online Play.bat" has a 6th test: like test 5, but direct connections are switched
+  off in both copies, so the match must be found and joined through the internet relay.
+* FIXED: in the lobby, the game's old Steam party buttons INVITE and LEAVE showed through
+  the lobby's text (they did nothing: there are no Steam parties). They are hidden now.
+  The lobby's note is shorter, and if a long one would reach the player cards at the top
+  of the screen, its text gets smaller instead. The self-test checks both.
+* Online: 1.9.11 plays with 1.9.11 (older versions can't see 1.9.11's P2P matches).
+
+
+NEW IN 1.9.10
+-------------
+"Test Online Play.bat" tests 1 to 3 pass. Test 4 (the host's network cable "pulled") got
+through every step on all three copies; the errors it logged after the host change point
+to two real problems, now fixed:
+* FIXED: a bot that was grinding a rail at the moment of the host change made errors on
+  the new host every frame of that grind (NullReferenceException in the grind physics,
+  ArgumentNullException in the trick names). On that player's game the bot had only been
+  shown grinding; the rail itself was on the old host. The new host now ends such a grind
+  when it takes the bots over (the bot just drops off the rail where it is).
+* FIXED: a player who got back to the new host a moment later than the new host's own game
+  missed anything the new host made in between (in the test: a bot's shockwave), and
+  then got a "could not find" error when it was removed. A returning player now gets
+  everything the new host has kept for the match since the change, and only that (what
+  they already had isn't sent again, so no doubled skaters).
+* Online: 1.9.10 plays with 1.9.10.
+
+
+NEW IN 1.9.9
+------------
+"Test Online Play.bat" test 3 with 1.9.8: every step worked on all three copies (the
+match clock stayed steady, the new host's bots ran with no errors). The two failures
+came from 1.9.8's new "no errors after the host change" check:
+* FIXED: the player who was voted out got one NullReferenceException as the match
+  closed: the name tags over other skaters' heads kept skaters that no longer existed.
+  Name tags of skaters that are gone are now removed before the game updates them.
+* The new host's failure was the game's own "[Photon] Disconnected" message, which the
+  game logs as an error every time it disconnects, also when leaving normally. The
+  self-test no longer counts it.
+* Online: 1.9.9 plays with 1.9.9.
+
+
+NEW IN 1.9.8
+------------
+"Test Online Play.bat" test 3 (the host leaves) now gets through every step on the host
+and the new host; the third copy only failed its match clock check. That and one problem
+found in the new host's log are fixed:
+* FIXED: right after a host change, the match clock read 0 for a moment on the other
+  players (the test saw it jump by 56 s when it came back). The mod asked Photon for the
+  new host's clock, and Photon reads 0 until the answer arrives; anything timed by the
+  match clock in that moment (remote skaters' smoothing, timers) saw 0. The clock each
+  player keeps across the move is now simply kept: the new host sends its clock with the
+  rejoin answer, and a player's clock is only corrected (in one step) if the two really
+  differ (by more than 0.75 s).
+* FIXED: after taking over the bots, the new host's log filled with errors (2,600 in the
+  test) every time a bot landed a trick, and bots that fell out of the map couldn't be put
+  back. Those bots had been set up as another player's skaters, without a camera, and the
+  bot code kept the empty one. They now get the stand-in camera, and a skater with no
+  camera at all is skipped instead of throwing an error.
+* The self-test is stricter: the match clock must carry straight on across the host
+  change (it used to start counting again after it), and any error logged after the host
+  change fails the test, naming the first one.
+* Online: 1.9.8 plays with 1.9.8.
+
+
+NEW IN 1.9.7
+------------
+"Test Online Play.bat" tests 1 (basic) and 2 (host migration after the host's game
+crashes) now pass in the real game. Test 3 (the host LEAVES the match on purpose) found
+two timing problems that only show when the match moves at once, which it does when the
+host says it's leaving:
+* FIXED: the player taking over as host couldn't get into its own new match server: its
+  game sent skater positions a moment before signing in, the server answered "Authenticate
+  first", and that was counted as a failed reconnect (four times, then it gave up). Game
+  traffic that arrives before signing in is now dropped quietly, and only the sign-in and
+  joining the room decide whether reconnecting worked.
+* FIXED: the other players gave up with "Lost the connection to the host" within a fraction
+  of a second: they asked the next host where the match was before that player had
+  noticed the host was gone, got "still with the old host", and took that to mean only
+  their own connection had dropped. Once the host has said it's leaving, that answer is
+  no longer given, and if it comes anyway the players keep asking.
+* Online: 1.9.7 plays with 1.9.7.
+
+
+NEW IN 1.9.6
+------------
+More from "Test Online Play.bat" (the 1.9.5 minimap fix is confirmed working in the game):
+* FIXED: a player removed from a match still didn't get back to the main menu: the
+  results screen asked the room for its match id, and the player had already left the
+  room. It now uses the last match's id.
+* FIXED: after an online match the main menu could switch to the game's "unrecoverable
+  error" screen (seen on the hosting copy of the self-test). The game read the player's
+  id from a setting every copy of the game on one PC shares, so the second test window
+  changed the first one's id. Each copy now uses its own, and if a step of the menu's
+  start-up fails anyway, it is written to the log and the menu carries on (that screen
+  was meant for Bossa's old version check with its servers).
+* Online: 1.9.6 plays with 1.9.6.
+
+
+NEW IN 1.9.5
+------------
+Found with "Test Online Play.bat" (test 1 now gets through hosting, the code check,
+joining, a match and the vote to kick in the real game):
+* FIXED: a player removed from an online match (voted out, or the connection to the host
+  lost) was stuck on the frozen match instead of going back to the main menu with a
+  message. The game's own "leave the match" code stopped every skater's sounds, and a
+  skater the disconnect had already removed made it fail half way, so the game never
+  switched screens. Each step of leaving a match is now done on its own, so one gone
+  skater can't stop the rest.
+* FIXED: the MINIMAP stopped updating and filled the log with errors every frame when a
+  match had more players than the game's original minimap has dots (it happened in every
+  8-player match, the default). It now gets a dot for every player, up to 12, and a
+  player who leaves mid-match disappears from it. The steady stream of errors (thousands
+  per match, which also costs frame time) is gone.
+* FIXED: an error when going back to the main menu after a match (a menu was closed
+  before it had started); the clean-up after it was being skipped.
+* Online: 1.9.5 plays with 1.9.5.
+
+
+NEW IN 1.9.4
+------------
+* FIXED: "Test Online Play.bat" stopped at the second game window with "Fatal error -
+  Player is already running". The game's own start-up settings allow only one copy of
+  Decksplash at a time. The installer now switches that off (in
+  Decksplash_Data\globalgamemanagers, like the fullscreen setting; the original stays in
+  the backup folder), so the test's two or three windows can start. Nothing else in
+  that file changes.
+* Online: 1.9.4 plays with 1.9.4.
+
+
+NEW IN 1.9.3
+------------
+* FIXED: hosting an online match failed with "The host has a different GameVersion
+  setting in DeckSplashRevival.ini" - even the host's own game was turned away by its
+  own match server. The game's network code (PUN) adds its own version tag to the
+  version it sends ("..._1.76"), and the match server compared the whole text. It now
+  ignores that tag and still checks the rest, so players on a different Decksplash
+  Revived version, map set or GameVersion setting are still kept out (they would break
+  the match). This bug was there since online play arrived in 1.7.
+* The online tests now sign in exactly the way the game's PUN does, so they catch this.
+* Online: 1.9.3 plays with 1.9.3.
+
+
+NEW IN 1.9.2
+------------
+* THE NEW DECKS, TRUCKS AND WHEELS, REDONE:
+    - Each deck's art is now on the BOTTOM of the board (the side the trucks are on),
+      the right way up, like the game's own decks.
+    - The TOP is grip tape designed for that deck, in its colours and theme, with the
+      deck's name along it and sand grain over the print (for example window panes for
+      Skate Windows, coffee beans for Starbails Coffee, a green brick wall over a grid
+      floor for XBrick Series X, camouflage and a scope for Call of Ollie, a golden ring
+      for Lord of the Bearings).
+    - Every WHEEL has a design on both faces that goes with its deck (a crosshair, a
+      sun, a spiral, paw prints, a zig-zag...).
+    - Every TRUCK has a graphic on its hanger and coloured bushings.
+    - Customise Deck still shows each deck's art in its picture.
+  "board previews" has all 25 (underside and grip tape) and close-ups of the wheel and
+  truck designs.
+* THE NEW BOARDS ARE LOOT BOX PRIZES: the 75 new items are locked and only come out of
+  loot boxes (level-up boxes and the free box). The free set that 1.9 / 1.9.1 handed out
+  is taken back once when 1.9.2 first starts (new pieces won from boxes in 1.9 / 1.9.1
+  go too - they can't be told apart); if you had a new piece equipped, a stock piece
+  goes back on. Stock items you own are not touched.
+* FREE LOOT BOX: the whole flow (claim, the box arrives, open it) was traced through the
+  game's code. Its buttons can now be pressed with a controller or the keyboard (they
+  had no focus), and claiming twice can't hand out a second box.
+* MAIN MENU:
+    - "Decksplash Revived - GitHub" is at the TOP RIGHT.
+    - Free Skate moved into Play (Play > Free Skate).
+    - Options and Help swapped places (Options first).
+    - EXIT ASKS FIRST: "Are you sure you want to quit Decksplash?" Yes, Quit / No
+      (No is selected first). Leaving a match from the pause menu asks too.
+* STILL MENU CAMERA (Options > General): the main menu camera stops circling and holds
+  one view aimed at the yellow splash, backed up so all the skateboards are in view.
+  Only the main menu; MenuCameraDistance= in DeckSplashRevival.ini sets how far back.
+* VICTORY SCREEN: the winning player with the most points stands in the MIDDLE, the next
+  ones above and below.
+* START-UP: the Bossa Studios logo shows at launch again (1.5 to 1.9.1 had hidden it).
+  With Skip Title Screen on, the "controller recommended" picture no longer shows; you
+  get the plain loading picture.
+* PLAY OFFLINE now opens a list: Join Offline Match, Maps: All (12) (pick the maps,
+  as in Play Online), Back.
+* PLAY ONLINE - the player who hosts is the server (a listen server) and everyone
+  connects to them. The list is now:
+    Join Public Match       finds an open public match - on your network first, then in
+                            the WORLD MATCH LIST - and joins it (none: offers to host)
+    Host Public Match       the match goes on the world list for players anywhere
+    Host Invite-Only Match  only players with the invite code
+    Join with Invite Code
+    Browse Matches          public matches on your network and in the world list
+    Network: Internet (you host) / P2P (no port forwarding) / Your Network (LAN)
+    Maps / Back
+  - INTERNET (the default now; everyone is switched to it once): your game is the server.
+    Your router is asked to open the match port (UPnP); players connect straight to your
+    address. If the router can't be opened, players still get in through P2P.
+  - P2P (new): no router ports at all. Your game is still the host; the two games make a
+    direct connection through both routers (hole punching), using a public relay only to
+    set it up. Invite codes for P2P matches work from anywhere (they hold no address).
+  - LAN: as before, your network only.
+  - The world match list and P2P go through dsr_net.dll, which the installer puts in
+    Decksplash_Data\Plugins. There is no server of ours anywhere. (Since 1.9.11 it uses
+    Nostr relays for the list and iroh for connections: see NEW IN 1.9.11.)
+  - Host migration works for P2P players too (their standby servers are reached through
+    P2P), and a player voted out over P2P stays out even with a new player id.
+  - Windows Firewall may ask about Decksplash when you open Play or host: choose Allow.
+* The "PLAY ONLINE" header and its text no longer run off the left of the screen: the
+  header lines up with the buttons and stays on screen at any resolution.
+* "Test Online Play.bat" has a 5th test: two windows host and join through the real
+  world match list and a P2P connection (needs an internet connection).
+* Fixed: the self-test pressed the wrong rows after the Play / Play Online lists changed;
+  the installer said 5 new maps (there are 7); the source's patcher project pointed at a
+  file on the build machine (it now gets Mono.Cecil from NuGet).
+* Online: 1.9.2 plays with 1.9.2.
+
+NOT TESTED IN THE GAME - please read
+* 1.9.16's UPDATE NOW could not be run in the game here (no Windows). Checked outside the
+  game: the network library on GitHub itself - it read this project's real releases answer
+  and downloaded the real 109 MB release zip through GitHub's redirect, and its unpacking
+  came out identical to a standard unzip tool; HTTPS certificate checks (a fake certificate
+  is refused, https can't be sent on to http), downloads that are cut short, too big or
+  missing leave nothing behind, unsafe and damaged zips are refused; GitHub's answer read
+  into a version, zip and page (only this project's zips), the version comparison, the
+  button's wording at each step, finding the installer in the unpacked zip, and the
+  finishing script's text. The new Windows network library exports the download functions
+  and needs nothing new from Windows. Not seen: the button on the main menu, a real
+  download and install in the game, and the finishing script and the installer's /quiet
+  mode on Windows (batch files can't run on the build machine) - test 9 does all of these
+  on a stand-in game folder.
+  Test 9's download needs a numbered release (a tag like v1.9.16) on GitHub: the only
+  release there now is the old "Pre-Release", which the updater ignores (it isn't a
+  version number), so until 1.9.16 is published test 9 stops after the check.
+* The Credits tab text and the installer's song copying were not seen in the game or run
+  on Windows here (test 7 checks the credits; test 9 checks the copying).
+* 1.9.15's logo skip could not be run here. Checked outside the game: the installed start-up
+  file shows the logo, switching its one value gives the known logo-skipped file and back,
+  other files are left alone, and the closing-time command is put together right. Not
+  seen: the logo actually gone at the next start, and the hidden command on Windows.
+* 1.9.14's anti-aliasing could not be run here (no Windows, no graphics card). Checked
+  outside the game: the TAA switch / FXAA list <-> the game's setting, the sharpness slider's
+  range, what each choice gives the effect profiles, the MSAA setting's values, the settings
+  version check for the one-time switch to TAA, the 45-120 field of view, the installed
+  game's defaults going through the mod, and test 8's edge measure. Whether MSAA really
+  smooths the picture on your PC, what it costs, and whether forward rendering looks the same
+  are exactly what test 8 measures - please run it and send the results and pictures.
+* 1.9.13's Options changes could not be run here (no Windows). Checked outside the game:
+  the tab order and LB / RB going round it both ways, the Help pages' text clean-up, which
+  settings each effect switch gives a profile (all seven Anti Aliasing choices), the old
+  settings lines being ignored, and that the installed game's LB / RB and tab changes go
+  through the mod. The effect inventory was read from the game's own files (cameras,
+  profiles, scenes, prefabs). Not seen yet: the wider window, the six tabs, the Help tab
+  and the switches on screen - "Test Online Play.bat" test 7 checks exactly these in the
+  game and saves pictures of each tab.
+* 1.9.12's start-up fix could not be run here (no Windows). Checked outside the game:
+  blank Window Mode means Windowed; an old Fullscreen becomes Windowed once and a new
+  one is kept; a window that already opened the right way is left alone and anything
+  else is still changed; the start-up window written for each mode; the names of the
+  values match Unity 5.5's own; the game's start-up video settings go through Window
+  Mode; closing the game (and the self-test's on-purpose crash) writes the values.
+  Not seen: the game actually opening in a window on your PC, and the two batch files'
+  new registry steps (batch files can't run on the build machine).
+* 1.9.11: all six self-tests pass in the game on a Windows PC, including P2P through
+  the public relays (tests 5 and 6). The lobby fix was checked in the installed game's
+  code (the party buttons are hidden every time the game sets them up), not on screen.
+* 1.9.8 to 1.9.10's fixes (host migration's clock, taken-over bots' cameras and grinds,
+  name tags, a returning player's events) were first checked outside the game; the
+  self-tests that showed those problems (2, 3 and 4) now pass in the game.
+* Nothing in 1.9.2 could be run inside Decksplash here (the game can't run on the build
+  machine). Every change was checked with automated tests outside the game (listed in
+  source\BUILD.txt), but none of these has been seen working in the game yet: the new
+  deck/grip/wheel/truck textures on the 3D board, the GitHub link position, the still
+  camera's view, the victory screen order, the quit and leave questions, the Play
+  Offline list, the header fix, the free loot box buttons, the start-up logo and the
+  loading picture, and all of online play's new parts.
+* dsr_net.dll (P2P, rebuilt in 1.9.11) was built for 32-bit Windows; it was first loaded
+  on Windows by the self-tests 5 and 6 on your PC (both pass). Before that the same code
+  was tested as a Linux library on one PC,
+  with a stand-in Nostr relay and a stand-in iroh relay: the match list, invite codes,
+  a match through the tunnel with the real match server and Photon client, players with
+  no direct path at all (everything through the relay), a direct path when there is
+  one, host migration's standby servers, bans. If the DLL doesn't load, the game still
+  runs: online falls back to your network and invite codes with addresses, and the log
+  says why.
+* The real internet wasn't reachable from the build machine; the public Nostr relays and
+  iroh's public relays were first used for real by "Test Online Play.bat" tests 5 and 6
+  on your PC (6 forces the relay path). Two PCs on different networks haven't been tried.
+
+
+NEW IN 1.9.1
+------------
+* No real company logos on the new decks any more. The eight decks that carried one
+  now have an original emblem, drawn into the deck in that deck's own style; their
+  names, characters and everything else are unchanged:
+    Skate Windows        - a cracked, glowing porthole window
+    MicroOof             - an orange tile with a skateboard snapped in two
+    McKickflip's         - a golden skateboard mid-kickflip
+    Mobster Energy       - a neon-green raccoon paw print (on the cans too)
+    SkateStation 5       - a navy skateboard badge with a white rim
+    XBrick Series X      - a glowing green brick
+    The Elder Skates: Skaterim - a winged silver shield with a skateboard
+    Nintendon't          - the (R) mark is gone
+  Pear Pro Max and the rest are unchanged.
+* Every new map has its own LOADING PICTURE: the map's name in the game's title
+  lettering over a picture of that map, laid out like the game's own arena loading
+  pictures (before, a new map showed the picture of the arena it is built in). The
+  "game found" screen after matchmaking shows it too.
+* Online: 1.9.1 plays with 1.9.1.
+* Checked against the game's code: the new decks, trucks and wheels go through the
+  same code as the stock ones everywhere they appear (Customise Deck list and 3D
+  preview, the main menu, your board and everyone else's in matches and online, bots,
+  loot box reveals), and the new maps' loading pictures go everywhere the arena
+  pictures go (loading screen for online, offline and Free Skate, and the "game found"
+  screen). The game has no other place that shows a board item or a map picture. The
+  edited deck art is what is inside the mod.
+
+
+NEW IN 1.9
+----------
+* 25 NEW DECKS, each with its own matching TRUCKS and WHEELS (75 new items):
+    Skate Windows, MicroOof, Pear Pro Max, McKickflip's, Kentucky Fried Kickflips,
+    Starbails Coffee, Taco Bail, Wheely Wonka, Mountain Oof, Mobster Energy,
+    Red Bullfrog, Pizza Hurt, SkateStation 5, XBrick Series X, Nintendon't,
+    Grand Theft Skateboard, Call of Ollie, Red Deck Redemption,
+    The Elder Skates: Skaterim, The Walking Deck, Tony Pork's Pro Skater,
+    Breaking Board, Jurassic Skate, Fast & Flurrious, Lord of the Bearings
+  The deck art is on the top of the board; the bottom is bare maple (1.9.2: art
+  underneath, designed grip tape on top). Each truck's hanger and each wheel (with a
+  contrasting core ring) are coloured to go with their deck (1.9.2: with designs).
+  Decks are Epic, trucks and wheels Rare.
+  Everyone gets all 75 once, the first time 1.9 starts (they're in Customise Deck,
+  with their own names and pictures); after that they can also turn up in loot boxes.
+  (1.9.2: loot boxes only.)
+  They show for everyone online and bots use them too.
+* NEW MAP - PAINTER'S BEDROOM (built in the Plaza arena): you skate at 1:20 scale on a
+  paint-spattered drop cloth spread over an artist's bedroom floor. The drop cloth's
+  rolled-up edges are the quarter-pipe all round; the bases are stacks of giant art
+  portfolios in the team colours; in the middle a round paint palette with paint-blob
+  bumps; book manual pads with grind edges, books stacked with a sketchbook leaning on
+  them, paintbrushes lying on erasers as rails, paint-tube rollers and a tipped-over
+  paint tin. Around it the room towers over you: the bed (taller than five skaters),
+  the easel with its painting, the desk and chair, a bookshelf, a dresser and a door,
+  a bucket of brushes, a leaning tower of books, a big window with curtains and a
+  ceiling lamp, flowered wallpaper, framed paintings.
+* NEW MAP - LUNAR BOWLS (built in the Beach arena, relit): skate the Moon. The arena is
+  the floor of a huge crater: its banked wall is the edge, smaller craters are the
+  bowls (their raised rims make the transitions; the big one in the middle has coping
+  and the landing zone), launch ramps fire you over the big crater's rim, pipeline rails,
+  boulders, a lunar lander and a rover. Team bases are habitat decks with domes, solar
+  panels, antennas and team flags. Grey plains and mountains run to the horizon under a
+  black sky full of stars and the Milky Way, with Earth hanging over the horizon. The
+  sunlight is harsh and white and the shadows are deep.
+* New textures for both maps, painted for them: drop cloth, floorboards, wallpaper,
+  patchwork quilt, linen, wood, book cloth, page edges, sketch paper, paint, brushed
+  metal, the palette, three paintings, moon dust with craters and boot prints, gold
+  foil, spacecraft panels, the star sky and Earth.
+* Pictures: "board previews" shows all 25 decks with their trucks and wheels; "map
+  previews" has the two new maps and all seven loading pictures (rendered outside the
+  game, so the lighting differs).
+* Online: 1.9 plays with 1.9 (new maps and items).
+
+
+NEW IN 1.8
+----------
+* AUTOMATIC HOST MIGRATION: if the host leaves, crashes or loses their connection in the
+  middle of an online match, the match isn't over. "MIGRATING HOST..." appears at the
+  top of the screen, another player's game becomes the host, and everyone else
+  reconnects to it by themselves, usually within a few seconds. Scores, teams, painted
+  ground, the timer and everyone's skater carry on where they were; the new host's game
+  takes over the bots too. "HOST MIGRATED" says who hosts now.
+* How it works: while you play, the host's game keeps every player supplied with a copy
+  of the match, plus the order in which players should take over: players the others
+  can connect to first, then enough upload speed, then the steadiest and lowest ping.
+  Every player's game runs a small standby server for this (on HostPort, 46700, or the
+  next free even port above it). If the host disappears, the first player in that order who
+  is still there takes over; if they can't, the next one does, and so on.
+* No double hosts: before anyone takes over, the players check that the old host is
+  really gone (if only YOUR connection dropped, you get "Lost the connection to the
+  host" instead of starting a match of your own), and they all follow the same order. A
+  host that was cut off notices that the others carried on without it and leaves the
+  match with a message.
+* Invite-only matches stay invite-only after a move, and players who were voted out stay
+  out. A player who doesn't come back within 20 seconds is removed.
+* Before a match starts (in the lobby), a host who leaves still closes the lobby.
+* "Test Online Play.bat" can now also test host migration with three game windows: the
+  host's game is killed, leaves, or is cut off from the others mid-match.
+
+
+NEW IN 1.7
+----------
+* ONLINE PLAY WITHOUT PHOTON: the game no longer uses Photon's cloud (no App ID, no
+  account, no region). The player who hosts runs the match on their own PC and
+  everyone else connects straight to them. Your DeckSplashRevival.ini's old
+  PhotonAppId / Region / NameServer / SearchSeconds lines are simply ignored and
+  tidied away the next time the game saves settings.
+* PLAY now offers, in this order:
+    Quick Match   finds a public match on your network (any map) and joins it. If
+                  there is none it says so and offers to host one.
+    Play Online   Host Public Match / Host Invite-Only Match / Join with Invite Code /
+                  Find Matches on Your Network / Network: Your Network or Internet /
+                  Maps / Back
+    Play Offline  as before
+* PUBLIC MATCHES show up for everyone on your network (Quick Match and Find Matches).
+  INVITE-ONLY MATCHES never show up in searches and refuse anyone without the code.
+* INVITE CODES look like 4K7Q-M9XA-2BTR-HE6P. They hold the host's address, port and
+  the match's secret, plus a check digit (a typo is caught instead of joining the
+  wrong place; O/0 and I/1/L mix-ups are forgiven). The host's lobby shows the code
+  and has "Copy Invite Code"; joiners press Play > Play Online > Join with Invite
+  Code, then type it or press Paste (Ctrl+V works while typing). The same code keeps
+  working for the next match until you close the game.
+* NETWORK: "Your Network (LAN)" is for players on the same router / Wi-Fi.
+  "Internet" also asks your router to open the match port (UPnP) and puts your internet
+  address in the invite code, so friends anywhere can join. If the router refuses, the
+  lobby says why and which ports to forward by hand.
+* THE HOST'S LOBBY opens by itself with the invite code. Start Now starts at once;
+  otherwise the match starts when the room is full, or LobbyWaitSeconds after the first
+  friend joins (a host waiting alone is no longer rushed into a bot match).
+  Joiners see "Leave Lobby (players/max)" on the Play button.
+* VOTE TO KICK: online, the pause menu has "Vote to Kick". Pick a player; everyone
+  else sees a banner at the top of the screen and votes Yes / No from their own pause
+  menu. More than half of the other players must vote yes within 30 seconds. The vote
+  is counted by the host's game, one vote per player, the host can't be voted out,
+  you can't start a new vote for 60 s (or re-vote the same player for 90 s), and a
+  player who was voted out can't come back into that match.
+* CLEAR MESSAGES when things go wrong: wrong / missing invite code, match full,
+  already started, different version, host left, connection lost, voted out.
+* Play Online in Free Skate's pause menu joins a public match on your network, or hosts
+  one if there is none.
+* "Test Online Play.bat": starts two small game windows on this PC that host and join
+  each other through the real menus, play a short match and run a vote to kick, then
+  prints PASS / FAIL for every step (see IF SOMETHING GOES WRONG).
+* Online, 1.7 only plays with 1.7 (the online system is new).
+
+
+NEW IN 1.6
+----------
+* NEW NAME: the mod is now called Decksplash Revived. Your settings file
+  (DeckSplashRevival.ini), Music folder and backup carry over; the backup folder is
+  renamed to "Decksplash Revived Backup" the next time you install or uninstall.
+  The old "DeckSplash Revival" package folder can be deleted after installing.
+* MUSIC PLAYER ON THE PAUSE MENU (right side), while your own music is playing:
+    - the song and artist, the time and the song's length
+    - PREV, PAUSE / PLAY and NEXT
+    - a progress bar: click it or drag it to jump. With a controller or the keyboard,
+      move onto the bar (right from the pause buttons, then up) and use left / right
+      to skip through the song 5 seconds at a time (10 when held); it jumps when you
+      let go.
+  The song keeps going (or stays paused) when you close the pause menu. Without
+  songs, or with My Music switched off, it says why instead.
+* D-PAD LEFT / RIGHT while skating: previous / next song (F7 / F8 on the keyboard).
+  On a controller the D-pad was only used for quick chat, which this game version
+  never finished, so nothing else is lost.
+* GITHUB LINK: "Decksplash Revived - GitHub" at the bottom right (1.9.2: top right) of the main menu
+  opens the project page in your web browser (click it, or move to it with the
+  controller / arrow keys and press A / Enter).
+* MAP FIXES (Coral Lagoon and Sandcastle):
+    - sand now fills the gap between the boardwalk and the island, so there's no water
+      or empty space between them any more
+    - the clean-up of the old arena no longer leaves palm-tree tops floating in the air
+      (a tree is now removed whole, trunk and leaves)
 
 
 NEW IN 1.5
@@ -31,10 +694,10 @@ NEW IN 1.5
                         monitor's own resolution (quick to alt-tab)
     Windowed            a normal window at the Resolution you pick
   Rows that do nothing in the chosen mode are greyed out. The first time 1.5 starts it
-  picks Fullscreen if the game was fullscreen, Windowed otherwise.
+  picks Fullscreen if the game was fullscreen, Windowed otherwise. (1.9.12: Windowed.)
   "Play Decksplash (exclusive fullscreen).bat" is no longer needed; the installer
   removes it.
-* FIELD OF VIEW slider (Options > General): 45 to 95, 60 is the game's own. The game
+* FIELD OF VIEW slider (Options > General): 45 to 95 (1.9.14: 120), 60 is the game's own. The game
   still widens the view at speed on top of it.
 * SMOOTHER MOTION: the game's physics runs 50 times a second and the camera moved in
   those steps, so on a 120 Hz or 144 Hz monitor it looked like 30-50 fps whatever the
@@ -48,7 +711,7 @@ NEW IN 1.5
   screen while it loads) and no title screen.
   The Bossa logo at launch is gone for everyone: the installer switches it off in the
   game's start-up settings (Decksplash_Data\globalgamemanagers; the original is kept
-  in the backup folder).
+  in the backup folder). (1.9.2: the logo is back.)
 * Online: 1.5 plays with 1.3 and 1.4 (the maps are the same).
 
 
@@ -171,7 +834,8 @@ NEW IN 1.1
   UnlockAllCosmetics=true in DeckSplashRevival.ini.
 * Match Settings has "Name" (click it, type, press Enter; Esc cancels) and
   "Profile Picture" (pick any PNG or JPG; it shows on your player card).
-* Options > Video: Depth of Field, Vignette and Chromatic Aberration can be turned off,
+* Options > Video: Depth of Field, Vignette and Chromatic Aberration can be turned off
+  (1.9.13: only Vignette ever did anything; Color Grading was added),
   and Resolution and Refresh Rate are now two separate lists.
 * Options > General: "Skip Title Screen" goes straight to the main menu on launch.
 * Fixed: leaving Match Settings no longer makes the "Match Settings" button vanish.
@@ -179,10 +843,10 @@ NEW IN 1.1
 
 INSTALL
 -------
-1. Copy this whole "DeckSplash Revival" folder into your DeckSplash game folder
+1. Copy this whole "Decksplash Revived" folder into your DeckSplash game folder
    (the folder that contains Decksplash.exe).
-2. Double-click "Install DeckSplash Revival.bat".
-   It backs up the original files to "DeckSplash Revival Backup" first
+2. Double-click "Install Decksplash Revived.bat".
+   It backs up the original files to "Decksplash Revived Backup" first
    (Assembly-CSharp.dll and globalgamemanagers).
    (Updating from an older version? Just run it again - your settings file is kept.)
 3. Start the game with Decksplash.exe.
@@ -190,37 +854,46 @@ INSTALL
    folder so it can't be started by accident. The EasyAntiCheat folder is no longer used
    and can be deleted.)
 
-To undo everything, run "Uninstall DeckSplash Revival.bat".
+To undo everything, run "Uninstall Decksplash Revived.bat".
 
 
 PLAY OFFLINE (vs bots)
 ----------------------
-Main menu > Play > Play Offline. A match starts on a random map with bots filling every
-other slot. Use "Match Settings" to change the number of players, bot skill and maps.
+Main menu > Play > Play Offline > Join Offline Match. A match starts on one of the maps
+chosen in "Maps" (all of them by default) with bots filling every other slot. Use
+"Match Settings" to change the number of players and bot skill.
 
 
-PLAY ONLINE WITH FRIENDS (one-time setup, about 5 minutes)
-----------------------------------------------------------
-The original online servers belonged to Bossa and are gone, so online play uses
-Photon (the same service the game was built on) with your own free account.
-The free plan allows 20 people online at once, which is plenty for a 12-player match
-(bots don't count).
+PLAY ONLINE
+-----------
+Someone hosts, the others join. Nobody needs an account. The host's game is the server.
 
-1. Go to photonengine.com and create a free account.
-2. In the dashboard choose "Create a new app". Set the type to PUN (Photon Unity
-   Networking) and give it any name.
-3. Copy the App ID (a long code like 1a2b3c4d-....).
-4. Open DeckSplashRevival.ini (in the game folder, next to Decksplash.exe) with
-   Notepad and paste it after  PhotonAppId=
-5. Give your friends the same App ID (or send them your whole game folder after
-   installing). Everyone must use the SAME App ID and the SAME Region.
+Anywhere (Network: Internet, the default, or P2P):
+  Host:   Play > Play Online > Host Public Match (or Host Invite-Only Match).
+          Public matches go on the world match list. The lobby shows the invite code;
+          press Copy Invite Code to send it to friends.
+          Internet: your router is asked to open TCP port 46700 and UDP 46701 (UPnP) so
+          players can connect straight to you; if it can't, they connect through P2P.
+          P2P: no ports are opened; players connect through both routers (hole punching),
+          or through a relay when their networks don't allow that.
+  Others: Play > Quick Match or Play Online > Join Public Match (or Browse Matches to
+          pick one), or Join with Invite Code and type / Paste the code.
+  If UPnP can't tell your internet address, put it after PublicAddress= in
+  DeckSplashRevival.ini (only needed for direct connections).
+  When Windows Firewall asks about Decksplash (the first time you open Play, host or
+  join), choose Allow: other players need to reach your game, also to keep a match going
+  if the host leaves.
 
-Then everyone presses Play > Play Online. The first player looks for a game for a few
-seconds and, if none is found, hosts one. Others who press Play Online join it.
-While you are hosting, the Play button shows "Lobby (players/max)": press it and choose
-"Start Now" to start immediately, or the match starts by itself when the room is full or
-after LobbyWaitSeconds (60 by default). Empty slots are filled with bots unless you
-switch "Online Bots" off in Match Settings.
+On the same network (same router / Wi-Fi) - any Network setting finds these:
+  Host:   Play > Play Online > Host Public Match.
+  Others: Play > Quick Match (or Play Online > Browse Matches).
+  Network: Your Network (LAN) keeps everything on your network (no world list).
+
+In the lobby the host presses Start Now, or the match starts when the room is full or
+LobbyWaitSeconds (60 by default) after the first friend joined. Empty slots are filled
+with bots unless "Online Bots" is off in Match Settings. A public match can also be
+joined with an address instead of a code (Join with Invite Code: 192.168.1.20).
+Friends you joined over the internet are remembered, and Quick Match asks them too.
 
 
 CONTROLLERS
@@ -239,8 +912,8 @@ MATCH SETTINGS (main menu)
   Players         2/4/6/8/10/12 total, split into two teams (8 = 4v4)
   Online Bots     fill empty online slots with bots, or not
   Bot Skill       Easy / Normal / Hard
-  Online Region   must match your friends'
   Maps            opens a list: All / New Maps Only / Classic Maps Only / one map
+                  (also in Play > Play Online; the host's choice is used)
 Everything is also in DeckSplashRevival.ini.
 
 
@@ -249,22 +922,73 @@ IF SOMETHING GOES WRONG
 The game writes a log to  Decksplash_Data\output_log.txt
 Every line from this mod starts with [DSR]. If something breaks, close the game and
 send that file - it shows exactly where things went wrong.
+Online not working? Close the game and run "Test Online Play.bat" (in this folder). It
+starts the game two or three times in small windows, and the copies host, join, play,
+vote, and (if you pick a host migration test) move the match to a new host by
+themselves. Don't touch them; it takes about 3-6 minutes. Then it prints every step
+with ok / FAIL and keeps the results and the game logs in the "Online Self-Test" folder
+in your game folder. It puts your game's settings back as they were when it finishes.
+If the game opens in the wrong size or mode, pick Window Mode and Resolution in
+Options > Video and press APPLY; it opens that way from the next start.
 If the profile picture window opens behind the game, switch the game to windowed
 mode (Options > Video) first.
 
 
 KNOWN LIMITS
 ------------
-* Bots are run by whoever hosts. If the host quits mid-match, the bots stop moving.
+* Online, the host's PC runs the match; if it goes away mid-match the match moves to
+  another player (see NEW IN 1.8). A player can take over as host only if the others can
+  connect to their PC: on your own network that's normal; over the internet their router
+  has to allow it (UPnP is tried automatically). If nobody can take over, the match ends
+  with a message. Moments of play during the move itself (a second or two) can be lost.
+* If two players lose contact with the host AND with each other at the same moment
+  (for example both their internet connections drop), each could end up carrying on
+  alone with the bots; nothing breaks, but they won't be in the same match any more.
+* The world match list lives on public Nostr relays: finding matches there takes a few
+  seconds (your network answers at once). Matches show up for players with the same
+  version only. It needs at least one of the relays to be reachable; they are run by
+  different people, and others can be set in DeckSplashRevival.ini (P2PMatchListRelays).
+* Direct connections need the host's router to let players in (UPnP does it on most home
+  routers; or forward the ports by hand). Without that, players connect through P2P: hole
+  punching through both routers where possible, otherwise through a relay over HTTPS.
+  Nothing is fully unblockable: a network that blocks all web traffic blocks this too.
+* The relays for players who can't connect directly are iroh's free public ones (run by
+  n0, the makers of iroh). Their limits are theirs and could change; a match through a
+  relay also has a little more delay than a direct one. You can run your own relay (the
+  free iroh-relay program) and list it in P2PRelays= in DeckSplashRevival.ini.
+* P2P needs dsr_net.dll (Windows 10 or later). Without it, online play works on your
+  network and with invite codes that hold an address.
+* The match runs over TCP. On a bad connection with lost packets this can cause short
+  stutters that UDP would hide.
+* Bots are run by whoever hosts.
 * The pre-match and results screens only have a few name slots per team, so in big
   matches they list the first players on each team (humans are listed first).
   Everyone still plays and scores normally.
 * The shop used the old servers and does nothing. Steam party invites are not used
-  (friends join with Play Online). Your profile picture is only shown to you.
+  (friends join with Play > Play Online). Your profile picture is only shown to you.
 * Power-up pickups were unfinished in this build of the game and are left as they were.
-* The loading picture for a new map is the one of the arena it is built in.
+* The new decks are made from a picture of 25 deck designs (about 130 x 435 pixels per
+  deck), upscaled and with the trucks and wheels drawn on the picture painted out, so
+  they are a little soft close up, and where the trucks were the art is filled in
+  smoothly (on some decks a faint shadow of the drawn truck still shows at the ends).
+  Higher-resolution art would make sharper decks.
+* The deck designs are parodies of real brands and games: parody names and looks, with
+  no real company logos on them (since 1.9.1).
 * Bots skate, jump, spin, grind and fire shockwaves, but they are simple: they can
   get stuck on scenery (they respawn themselves after a while).
+
+
+MUSIC CREDITS
+-------------
+The songs in the Music folder are by Melodic In Fusion - https://melodinfusion.bandcamp.com
+  From "2013 Home Recordings": "Time Goes By", "See You Smile", "This Silence",
+    "Faked Reality", "Let Go", "Isolation", "Lost & Found", "Sleep My Thoughts Away",
+    "Point Of No Return"
+  From "start somewhere": "EmptyV", "Don't Count On Me", "Down Again",
+    "The Future Is The Past"
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+  https://creativecommons.org/licenses/by/4.0/
+The recordings are unchanged (only the file names were set to "Artist - Song.mp3").
 
 
 The "source" folder has the full source code of the mod and the patcher.

@@ -9,16 +9,149 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
                 <every .cs file under mod/, including mod/thirdparty/NLayer>
           The extra maps are MapDesigns.cs (layouts) and MapGeo.cs (geometry kernel,
           plain C# with no Unity types); CustomMaps.cs builds them inside the game.
+          Online play (1.7): mod/Net/ is plain .NET 3.5 with no Unity types - the match
+          server each host runs (HostServer.cs speaks the Photon protocol the game's PUN
+          client expects, P16.cs is its serializer), vote to kick (VoteKick.cs), network
+          search and invite codes (Lan.cs) and router port forwarding (Upnp.cs).
+          Host migration (1.8): mod/Net/HostMigration.cs (match copies, the takeover
+          order, restoring a match into a player's standby server) and mod/Migration.cs
+          (the game side: keeping PUN's room alive and reconnecting it to the new host).
+          Online.cs, VoteUi.cs and Menu.cs connect them to the game. TestDriver.cs is the
+          two-window self-test ("Test Online Play.bat"; off unless started with -dsrtest).
+          New board items (1.9): Boards.cs adds 25 decks, trucks and wheels to the game's
+          item list and builds their pieces at run time (a copy of a stock piece with the
+          mod's texture), plus their thumbnails. The two new maps are at the end of
+          MapDesigns.cs (Painter's Bedroom, Lunar Bowls); MapGeo.cs gained cylinders,
+          beams, spheres, pictures and free extrusions, CustomMaps.cs per-map lighting,
+          tints, shadow-less slots and self-lit sky materials.
+          LoadingArt.cs (1.9.1) gives every custom map its own loading picture and the
+          matching picture on the "game found" screen.
+          1.9.2: mod/Net/World.cs is the game's side of the P2P network (P/Invoke into
+          dsr_net.dll, below): the world match list, invite-code lookups, P2P tunnels and
+          which match-server connections came through one. WorldLink.cs (settings, announcing
+          the hosted match), PublicMatches.cs (one search over this network + the world
+          list), Online.cs (joining straight or through P2P), Migration.cs (standby servers
+          reached through P2P), Results.cs (best score in the middle of the victory screen),
+          MenuCamera.cs (Still Menu Camera), Menu.cs (menu order, Play Offline maps, quit
+          question), VoteUi.cs (header placement, leave question), Startup.cs (no pad picture).
+          1.9.5: Robust.cs - the game's leave-the-match code, its minimap update and its state
+          machine clean-up, made safe for online play (players leaving, more than 6 players).
+          1.9.13: OptionsTabs.cs (Options tab order, the wider window, the Help tab), and
+          PostFx in Extras.cs (every post-processing effect the game uses, applied to every
+          camera's profile).
+          1.9.14: Msaa in Extras.cs (MSAA: forward rendering, no HDR, more per-pixel lights
+          while it is on), the anti-aliasing rows in Options.cs, TestGraphics.cs (self-test 8).
+          1.9.15: StartupLogo in Startup.cs (Skip Title Screen switches the start-up file's
+          splash byte, PlayerSettings m_ShowUnitySplashScreen at offset 4096+108).
+          1.9.16: Updater.cs (UPDATE NOW: GitHub's latest release, the button under the GitHub
+          link, download + unzip through dsr_net, the finishing script, self-test 9 in
+          TestDriver.cs) and Credits.cs (the music credits added to Options > Credits).
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
             dotnet patcher.dll <folder with original dlls + DeckSplashRevival.dll> <DeckSplashRevival.dll> <output Assembly-CSharp.dll>
           Every change it makes is listed in Program.cs (method Apply).
+          Mono.Cecil comes from NuGet; to use a Mono.Cecil.dll you have instead, build with
+          -p:CecilDll=<path> (Rocks.cs then stands in for Mono.Cecil.Rocks).
           patcher/patch_globalgamemanagers.py makes files/Decksplash_Data/globalgamemanagers
-          from the original (no start-up logo; fullscreen = exclusive fullscreen):
+          from the original (fullscreen = exclusive fullscreen; since 1.9.2 the start-up
+          logo is kept; since 1.9.4 more than one copy of the game can run):
             python3 patch_globalgamemanagers.py <original globalgamemanagers> <output>
 art/      Python 3 scripts (numpy + Pillow) that draw res/: make_glyphs.py (button prompts
-          for keyboard, PlayStation and Switch, drawn with the game's own fonts) and
-          make_textures.py (the custom maps' textures and normal maps).
+          for keyboard, PlayStation and Switch, drawn with the game's own fonts),
+          make_textures.py (the custom maps' textures and normal maps) and make_textures2.py
+          (1.9: the Painter's Bedroom and Moon textures, paintings, star sky and Earth; also
+          needs opencv-python). art/boards/ is how the 1.9 deck, truck and wheel textures were
+          made (see the README.txt there); logo_edit.py / logo_masks.py there replace the real
+          company logos on eight decks with original emblems (1.9.1). art/loading/ makes the
+          loading pictures of the custom maps.
 res/      The images embedded in DeckSplashRevival.dll.
+tests/online  Tests for mod/Net with the game's real Photon client library (Photon3Unity3D.dll)
+          talking to the match server over TCP: rooms, invite codes, events and caching,
+          vote to kick, network search, a pretend router for UPnP, the exact messages
+          PUN sends, and host migration (copies, a host crashing / leaving, players coming
+          back with the same numbers, the match clock, a second move). Needs only the
+          .NET 8 SDK:
+            dotnet run -p:GameManaged="<game folder>\Decksplash_Data\Managed"
+tests/maps    Geometry checks for every custom map (spawns on the ground, landing zone on a surface,
+          nothing rideable out of bounds, paint area inside the game's paint grid):  dotnet run
+tests/boards  Checks the 1.9 board items against the INSTALLED mod (the item list, ids, names,
+          rarities, piece and thumbnail paths, every embedded picture, and that the embedded
+          pictures are the files in res/). Coverage.cs reads the patched Assembly-CSharp.dll and
+          checks that every place the game shows a board piece, a board thumbnail or a map
+          loading picture goes through the mod, and that the game has no other such place:
+            dotnet run -p:GameManaged="<game folder>\Decksplash_Data\Managed"
+tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and actions, the Network
+          setting, match list labels, the victory screen order, the still menu camera's aim
+          point, locking the new boards, and (1.9.5) the safe match exit and state machine
+          clean-up as far as they run without Unity, and that the installed game calls them.
+          1.9.13: the Options tab order (LB / RB both ways), the Help pages' text clean-up, what
+          each post-processing switch gives a profile, old settings lines ignored, the game's
+          NextTab / PreviousTab / SetTab going through the mod.
+          1.9.14: TAA switch / FXAA list / sharpness / MSAA values, settings versions, the
+          45-120 field of view, VideoSettings.MakeDefault going through the mod, test 8's
+          edge measure.
+          1.9.15: the start-up file's logo byte both ways and the closing-time command
+          (set DSR_GGM to files\Decksplash_Data\globalgamemanagers to include the file check).
+          1.9.16: UPDATE NOW - GitHub's release answer (only this project's zips), version
+          comparison, the button's wording, finding the installer in the unpacked zip, the
+          finishing script; the music credits (set DSR_GH_RELEASE to a saved answer from
+          api.github.com/repos/KowabungaOfficial/Decksplash-Revived/releases/latest to
+          include GitHub's real answer).
+          1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
+          settings, a window that opened right is left alone, the start-up window values
+          Unity keeps, written when the game closes):
+            dotnet run -p:GameManaged="<...>\Managed" -p:CecilDll=<Mono.Cecil.dll>
+tools/fx-inventory  1.9.13: how the game's screen effects were found (Python 3 with UnityPy and
+          TypeTreeGeneratorAPI; run with  python3 -I <script> "<game>\Decksplash_Data" ...):
+            cameras.py     every camera in every scene / prefab file and the scripts on it
+            scripts.py     <data> <Class,Class,...>  every instance of those scripts with its
+                           settings, e.g. UnityEngine.PostProcessing.PostProcessingProfile
+                           (which effects each profile has on)
+            references.py  <data> <scene file> <GameObject names>  what refers to those objects
+                           (the depth of field cameras' anchors: nothing)
+            uitree.py      <data> <script class> [depth] [files]  the UI under a screen, e.g.
+                           UI.Screens.OptionsScreenData (sizes used for the wider Options window)
+tests/world   P2P with the real match server and Photon client: stand-ins for the public services
+          (p2p/dsrnet/examples/testserver: a Nostr relay and an iroh relay on 127.0.0.1), a
+          host process and a joining process on this PC. Covers the world list, invite-code
+          lookups, joining an Internet host straight at its port, joining when neither player
+          has any direct path (everything through the relay, as behind CGNAT), play through
+          the tunnel, reaching a player's standby server through P2P, and bans / invite-code
+          limits by P2P node. Build with the native library for the machine you test on
+          (libdsr_net.so on Linux, dsr_net.dll on 32-bit Windows .NET):
+            dotnet build -c Release -o out -p:GameManaged="<...>\Managed" -p:NativeLib=<library>
+            dotnet out/world-tests.dll unit
+            dotnet out/world-tests.dll run <testserver binary>
+p2p/dsrnet    Rust source of dsr_net.dll, version 2 (1.9.11): iroh 1.7 for connections (QUIC;
+          hole punching, UPnP / NAT-PMP / PCP, relays over HTTPS when there's no direct path)
+          and public Nostr relays for the world list and invite codes (src/nostr.rs: NIP-01
+          events, kind 30078, BIP-340 signatures with k256, WebSockets with rustls and the
+          Mozilla root certificates). C interface in src/lib.rs (unchanged since version 1:
+          JSON commands in, JSON events out), the node in src/node.rs. Version 1 (rust-libp2p
+          on the IPFS DHT) was replaced. Tests:
+            cargo test --release --lib          (signatures: NIP-01 and BIP-340 vectors)
+            cargo run --release --example localnet
+          localnet: a Nostr relay (examples/support/minirelay.rs), an iroh relay and several
+          nodes on one machine: the match list, invite codes, tunnels with no direct path at
+          all, a direct path, standby servers, an unreachable list relay.
+          The game's DLL is 32-bit Windows:
+            cargo build --release --lib --target i686-pc-windows-gnu
+          (built here on Linux with the mingw-w64 i686 linker named in .cargo/config.toml;
+          rustup's prebuilt std for that target wasn't reachable, so std was built from
+          source: RUSTC_BOOTSTRAP=1 cargo build --release --lib -Zbuild-std=std,panic_abort
+          --target i686-pc-windows-gnu). Its exports: dsr_net_version, dsr_net_start,
+          dsr_net_command, dsr_net_poll, dsr_net_stop (cdecl). The installer puts it in
+          Decksplash_Data\Plugins.
+          1.9.16 adds downloads for UPDATE NOW (src/fetch.rs; the game's .NET 3.5 can't do
+          GitHub's HTTPS): dsr_fetch_start(json) -> job id, dsr_fetch_status(id, buf, cap) ->
+          JSON (state, received, total, status, body, files, error), dsr_fetch_forget(id).
+          reqwest with rustls (ring) and the Mozilla roots, https only ever redirected to
+          https, the file written as .part and renamed when complete, and its own zip reader
+          (stored + deflate with miniz_oxide, CRC-checked, no paths outside the folder).
+            cargo test --release --test fetch     (a local HTTP + HTTPS server with a test
+                                                   certificate: redirects, sizes, failures,
+                                                   certificates, zips good, damaged and unsafe)
+            cargo run --release --example unzip -- <zip> <folder>     (compare with unzip)
+            cargo run --release --example getfile -- <url> [--file F --unzip D]
 mod/thirdparty/NLayer   MP3 decoder (MIT licence, see LICENSE.txt there).

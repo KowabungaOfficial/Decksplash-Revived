@@ -1,0 +1,205 @@
+//! Fetch jobs (1.9.16): downloads over HTTP and HTTPS from a local server, redirects, cut-off and missing files, the
+//! certificate check, and unzipping (good, unsafe and damaged zips).
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use dsr_net::fetch::{self, Request};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+fn big() -> Vec<u8> { (0..2_500_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect() }
+
+fn data(name: &str) -> PathBuf { PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name) }
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("dsr-fetch-test-{}-{}", std::process::id(), name));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+async fn respond<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut s: S, other_port: u16) {
+    let mut req = Vec::new();
+    let mut b = [0u8; 1024];
+    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+        match s.read(&mut b).await { Ok(0) | Err(_) => return, Ok(n) => req.extend_from_slice(&b[..n]) }
+    }
+    let line = String::from_utf8_lossy(&req).lines().next().unwrap_or("").to_string();
+    let path = line.split(' ').nth(1).unwrap_or("/").to_string();
+    let ua_ok = String::from_utf8_lossy(&req).to_lowercase().contains("user-agent: decksplashrevived");
+    let send = |status: &str, body: &[u8], extra: &str| {
+        let mut r = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n", body.len()).into_bytes();
+        r.extend_from_slice(body);
+        r
+    };
+    let out = match path.as_str() {
+        "/json" => send("200 OK", format!("{{\"tag_name\":\"v1.9.17\",\"ua\":{ua_ok}}}").as_bytes(), "Content-Type: application/json\r\n"),
+        "/big" => send("200 OK", &big(), ""),
+        "/redir" => send("302 Found", b"", "Location: /big\r\n"),
+        "/tohttp" => send("302 Found", b"", &format!("Location: http://127.0.0.1:{other_port}/big\r\n")),
+        "/zip" => send("200 OK", &std::fs::read(data("ok.zip")).unwrap(), ""),
+        "/short" => {
+            let mut r = b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n".to_vec();
+            r.extend_from_slice(&[7u8; 500]);
+            r
+        }
+        _ => send("404 Not Found", b"no such file", ""),
+    };
+    let _ = s.write_all(&out).await;
+    let _ = s.shutdown().await;
+}
+
+/// A plain HTTP server and an HTTPS one (self-signed for 127.0.0.1); returns their ports and the certificate.
+fn servers() -> (u16, u16, String) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        rt.block_on(async move {
+            let http = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let https = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (hp, sp) = (http.local_addr().unwrap().port(), https.local_addr().unwrap().port());
+            let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into(), "localhost".into()]).unwrap();
+            let pem = ck.cert.pem();
+            let cert = ck.cert.der().clone();
+            let key = rustls::pki_types::PrivateKeyDer::Pkcs8(ck.signing_key.serialize_der().into());
+            let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions().unwrap()
+                .with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+            let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
+            tx.send((hp, sp, pem)).unwrap();
+            tokio::spawn(async move {
+                loop { if let Ok((s, _)) = http.accept().await { tokio::spawn(respond(s, hp)); } }
+            });
+            loop {
+                if let Ok((s, _)) = https.accept().await {
+                    let a = acceptor.clone();
+                    tokio::spawn(async move { if let Ok(t) = a.accept(s).await { respond(t, hp).await; } });
+                }
+            }
+        });
+    });
+    rx.recv().unwrap()
+}
+
+fn wait(job: &fetch::Job) -> serde_json::Value {
+    let t0 = Instant::now();
+    loop {
+        let v = job.to_json();
+        if v["state"] != "running" { return v; }
+        assert!(t0.elapsed() < Duration::from_secs(60), "job took too long");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn get(url: String, f: impl FnOnce(&mut Request)) -> serde_json::Value {
+    let mut r = Request { url, max_bytes: 1 << 20, ..Default::default() };
+    f(&mut r);
+    let (_, job) = fetch::start(r);
+    wait(&job)
+}
+
+#[test]
+fn fetch_jobs() {
+    let (hp, sp, pem) = servers();
+    let http = |p: &str| format!("http://127.0.0.1:{hp}{p}");
+    let https = |p: &str| format!("https://127.0.0.1:{sp}{p}");
+
+    // a small JSON answer, with the library's own User-Agent (GitHub's API wants one)
+    let v = get(http("/json"), |_| {});
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(v["status"], 200);
+    assert!(v["body"].as_str().unwrap().contains("\"tag_name\":\"v1.9.17\""), "{v}");
+    assert!(v["body"].as_str().unwrap().contains("\"ua\":true"), "{v}");
+    println!("PASS small answer kept as text, with a User-Agent");
+
+    // to a file, through a redirect, the whole of it
+    let dir = tmp("file");
+    let file = dir.join("dl/big.bin");
+    let v = get(http("/redir"), |r| r.file = Some(file.clone()));
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(std::fs::read(&file).unwrap(), big());
+    assert_eq!(v["received"], 2_500_000);
+    assert_eq!(v["total"], 2_500_000);
+    assert!(!file.with_extension("part").exists());
+    println!("PASS 2.5 MB download through a redirect into a file (folders made, byte for byte)");
+
+    // too big for memory, cut short, missing
+    let v = get(http("/big"), |r| r.max_bytes = 1000);
+    assert_eq!(v["state"], "failed"); assert!(v["error"].as_str().unwrap().contains("more than 1000"), "{v}");
+    let short = dir.join("short.bin");
+    let v = get(http("/short"), |r| r.file = Some(short.clone()));
+    assert_eq!(v["state"], "failed", "{v}");
+    assert!(!short.exists() && !short.with_extension("part").exists(), "a cut-off download leaves nothing behind");
+    let v = get(http("/nothing"), |_| {});
+    assert_eq!(v["state"], "failed"); assert_eq!(v["status"], 404);
+    assert!(v["error"].as_str().unwrap().starts_with("HTTP 404"), "{v}");
+    println!("PASS too big for memory, cut off (nothing left behind) and 404 all fail");
+
+    // HTTPS: refused without trusting the test certificate (the check is on), fine with it
+    let v = get(https("/json"), |_| {});
+    assert_eq!(v["state"], "failed", "{v}");
+    println!("   (untrusted certificate: {})", v["error"]);
+    let v = get(https("/json"), |r| r.extra_root_pem = Some(pem.clone()));
+    assert_eq!(v["state"], "done", "{v}");
+    println!("PASS https: an unknown certificate is refused, a trusted one works");
+
+    // https may not be redirected to plain http
+    let v = get(https("/tohttp"), |r| r.extra_root_pem = Some(pem.clone()));
+    assert_eq!(v["state"], "failed", "{v}");
+    assert!(v["error"].as_str().unwrap().contains("away from https"), "{v}");
+    println!("PASS an https download can't be redirected to http");
+
+    // download and unzip in one job
+    let out = tmp("unzip");
+    let v = get(https("/zip"), |r| { r.extra_root_pem = Some(pem.clone()); r.file = Some(out.join("update.zip")); r.unzip = Some(out.join("x")); });
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!(v["files"], 3);
+    let bat = std::fs::read(out.join("x/Decksplash Revived/Install Decksplash Revived.bat")).unwrap();
+    assert_eq!(bat, b"@echo off\r\necho hi\r\n".repeat(50));
+    assert_eq!(std::fs::read_to_string(out.join("x/Decksplash Revived/files/Music/Melodic In Fusion - Lost & Found.txt")).unwrap(), "stored entry \u{e9}");
+    assert_eq!(std::fs::read(out.join("x/Decksplash Revived/files/big.bin")).unwrap(), (0..300000u32).map(|i| ((i * 7 + 3) % 251) as u8).collect::<Vec<_>>());
+    println!("PASS download + unzip: deflated, stored, folders and a non-ASCII name, byte for byte");
+
+    // the C interface: start, status as JSON, forget
+    let req = std::ffi::CString::new(format!("{{\"url\":\"{}\"}}", http("/json"))).unwrap();
+    let id = unsafe { dsr_net::dsr_fetch_start(req.as_ptr()) };
+    assert!(id > 0);
+    let t0 = Instant::now();
+    let text = loop {
+        let mut buf = vec![0u8; 16];
+        let n = unsafe { dsr_net::dsr_fetch_status(id, buf.as_mut_ptr(), buf.len() as i32) };
+        assert!(n < 0, "a 16-byte buffer is too small: it says how much it needs");
+        let mut buf = vec![0u8; (-n) as usize];
+        let n = unsafe { dsr_net::dsr_fetch_status(id, buf.as_mut_ptr(), buf.len() as i32) };
+        let s = String::from_utf8(buf[..n as usize].to_vec()).unwrap();
+        if !s.contains("\"running\"") { break s; }
+        assert!(t0.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(text.contains("\"done\"") && text.contains("v1.9.17"), "{text}");
+    dsr_net::dsr_fetch_forget(id);
+    assert_eq!(unsafe { dsr_net::dsr_fetch_status(id, std::ptr::null_mut(), 0) }, 0);
+    let bad = std::ffi::CString::new("{\"url\":\"ftp://x\"}").unwrap();
+    assert_eq!(unsafe { dsr_net::dsr_fetch_start(bad.as_ptr()) }, -1);
+    println!("PASS C interface: start, status (asks for a bigger buffer), forget; only http(s) addresses");
+}
+
+#[test]
+fn zip_checks() {
+    let no = AtomicBool::new(false);
+    assert_eq!(fetch::crc32(b"123456789"), 0xCBF4_3926);
+    for bad in ["../x", "/abs/x", "C:/x", "a/../../b", "..", "\\\\server\\x"] { assert!(fetch::safe_path(bad).is_none(), "{bad}"); }
+    assert_eq!(fetch::safe_path("a/b/c.txt").unwrap(), PathBuf::from("a/b/c.txt"));
+    assert_eq!(fetch::safe_path("a\\b.txt").unwrap(), PathBuf::from("a/b.txt"));
+    let d = tmp("evil");
+    let e = fetch::unzip(&data("evil.zip"), &d.join("x"), &no).unwrap_err();
+    assert!(e.contains("unsafe path"), "{e}");
+    assert!(!d.join("evil.txt").exists());
+    let e = fetch::unzip(&data("badcrc.zip"), &d.join("y"), &no).unwrap_err();
+    assert!(e.contains("damaged"), "{e}");
+    let e = fetch::unzip(&data("../fetch.rs"), &d.join("z"), &no).unwrap_err();
+    assert!(e.contains("not a zip"), "{e}");
+    println!("PASS zip: CRC-32, unsafe paths refused (nothing written outside), damaged data and non-zips refused");
+}

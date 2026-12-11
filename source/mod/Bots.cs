@@ -1,4 +1,4 @@
-// DeckSplash Revival - bots: roster, spawning, input injection, camera stand-in and AI
+// Decksplash Revived - bots: roster, spawning, input injection, camera stand-in and AI
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -242,6 +242,67 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("AfterSetup", e); }
         }
 
+        /// <summary>Host migration made this PC the host: drive the bots that the old host drove (their skaters stay where
+        /// they are; this game had them as remote skaters until now).</summary>
+        public static int TakeOver()
+        {
+            if (!PhotonNetwork.isMasterClient) return 0;
+            int n = 0, wired = 0, grinds = 0;
+            SpawnLocator locator = UnityEngine.Object.FindObjectOfType<SpawnLocator>();
+            foreach (PlayerDefinition pd in UnityEngine.Object.FindObjectsOfType<PlayerDefinition>())
+            {
+                try
+                {
+                    BotInfo b = BotRegistry.ByUserId(pd.Owner);
+                    Player player = b != null ? pd.GetComponent<Player>() : null;
+                    if (player == null || Active.Any(x => x.Player == player)) continue;
+                    if (player.CameraController == null) player.CameraController = BotCams.Create(player);
+                    BotInputState input = new BotInputState();
+                    player.Input.Controls = BotControls.Create(input);
+                    if (locator != null)
+                    {
+                        List<Transform> spawns = b.Team == 1 ? locator.Team1SpawnPoints : locator.Team2SpawnPoints;
+                        player.MovementController.PlayerSpawner = PlayerRespawner.Create(spawns, b.Slot);
+                    }
+                    player.MovementController.PlayerCameraController = player.CameraController;
+                    wired += BotCams.Wire(player);
+                    if (EndShownGrind(player.GrindController)) grinds++;
+                    BotBrain brain = new BotBrain(b, player, input);
+                    Active.Add(brain);
+                    brain.Activate();
+                    n++;
+                }
+                catch (Exception e) { Log.Exception("take over bot", e); }
+            }
+            if (wired > 0) Log.Info("Gave " + wired + " skater part(s) of the taken-over bots their stand-in camera");
+            if (grinds > 0) Log.Info("Ended " + grinds + " grind(s) the taken-over bots were in on the old host (this copy had no rail for them)");
+            return n;
+        }
+
+        static readonly FieldInfo _fCurrentSpline = typeof(GrindController).GetField("_currentSpline", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        /// <summary>
+        /// A bot taken over in the middle of a grind: on this copy it was someone else's skater, shown grinding but with no
+        /// rail (the old host had it), so its physics and trick names failed every frame (NullReferenceException in
+        /// GrindController.TraverseSpline, ArgumentNullException in TrickNamer). True if the grind has to be ended.
+        /// </summary>
+        public static bool ShownGrindOnly(GrindController g)
+        {
+            if (g == null || !(g.IsGrinding || g.IsSnapping)) return false;
+            return _fCurrentSpline == null || (_fCurrentSpline.GetValue(g) as UnityEngine.Object) == null;
+        }
+
+        static bool EndShownGrind(GrindController g)
+        {
+            try
+            {
+                if (!ShownGrindOnly(g)) return false;
+                g.OnTeleport();   // drops the grind where the bot is (no move; the teleport flag only skips the exit speed)
+                return true;
+            }
+            catch (Exception e) { Log.Exception("end a taken-over bot's grind", e); return false; }
+        }
+
         public static void OnPlayingStarted()
         {
             if (!PhotonNetwork.isMasterClient) return;
@@ -442,6 +503,42 @@ namespace DeckSplashRevival
             UnityEngine.Object u = o as UnityEngine.Object;
             if (ReferenceEquals(u, null) || _cams.Count == 0) return false;
             return _cams.ContainsKey(u.GetInstanceID());
+        }
+
+        /// <summary>
+        /// The guards' test: a bot's stand-in camera, or no camera at all (a skater with no camera can't shake or
+        /// cushion one: doing nothing beats a NullReferenceException in the middle of the skater's physics).
+        /// </summary>
+        public static bool Skip(object o)
+        {
+            return ReferenceEquals(o, null) || IsDummy(o);
+        }
+
+        /// <summary>
+        /// A bot taken over after a host change was set up as someone else's skater, with no camera: its parts
+        /// (score tracker, grind controller, ...) kept that empty camera. Give them the stand-in one.
+        /// </summary>
+        public static int Wire(Player player)
+        {
+            PlayerCameraController cam = player.CameraController;
+            if (cam == null) return 0;
+            HashSet<MonoBehaviour> parts = new HashSet<MonoBehaviour>(player.GetComponentsInChildren<MonoBehaviour>(true));
+            foreach (MonoBehaviour mb in new MonoBehaviour[] { player.ScoreTracker, player.GrindController, player.MovementController })
+                if (mb != null) parts.Add(mb);
+            int n = 0;
+            foreach (MonoBehaviour mb in parts)
+            {
+                if (mb == null) continue;
+                for (Type t = mb.GetType(); t != null && t != typeof(MonoBehaviour); t = t.BaseType)
+                    foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                    {
+                        if (f.FieldType != typeof(PlayerCameraController)) continue;
+                        if ((f.GetValue(mb) as UnityEngine.Object) != null) continue;
+                        f.SetValue(mb, cam);
+                        n++;
+                    }
+            }
+            return n;
         }
 
         public static object GameCameraFor(object o)

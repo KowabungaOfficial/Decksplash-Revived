@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks the 1.9 board items (item list, ids, names, rarities, paths, embedded pictures) against the INSTALLED mod:
+       dotnet run -p:GameManaged="<DeckSplash>\Decksplash_Data\Managed"   (after running the installer, from this folder)
+       Also checks that the embedded pictures are the files in source/res, and (Coverage.cs) reads the patched
+       Assembly-CSharp.dll to check that every place the game shows a board piece, a board thumbnail or a map
+       loading picture goes through the mod, and that there is no other such place. -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><NoWarn>CS0618;MSB3277;CS1701;CS1702</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)/Assembly-CSharp.dll</HintPath></Reference>
+    <Reference Include="DeckSplashRevival"><HintPath>$(GameManaged)/DeckSplashRevival.dll</HintPath></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)/UnityEngine.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
