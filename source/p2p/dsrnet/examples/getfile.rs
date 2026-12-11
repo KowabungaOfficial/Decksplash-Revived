@@ -1,4 +1,4 @@
-//! getfile <url> [--accept A] [--file F] [--unzip D] [--skip "Artist - Song.mp3"]... [--max N] [--root extra-roots.pem]
+//! getfile <url> [--accept A] [--file F] [--unzip D] [--max N] [--root extra-roots.pem]
 //! One download through the library, as the game's updater does it; prints the job's final JSON (without a long body).
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -11,7 +11,6 @@ fn main() {
             "--file" => req.file = Some(v.into()),
             "--unzip" => req.unzip = Some(v.into()),
             "--max" => req.max_bytes = v.parse().unwrap(),
-            "--skip" => req.skip_music.push(v),
             "--root" => req.extra_root_pem = Some(std::fs::read_to_string(v).unwrap()),
             "--body" => {}
             _ => panic!("unknown {}", a[i]),

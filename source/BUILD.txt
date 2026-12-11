@@ -154,14 +154,9 @@ p2p/dsrnet    Rust source of dsr_net.dll, version 2 (1.9.11): iroh 1.7 for conne
           reqwest with rustls (ring) and the Mozilla roots, https only ever redirected to
           https, the file written as .part and renamed when complete, and its own zip reader
           (stored + deflate with miniz_oxide, CRC-checked, no paths outside the folder).
-          "skip_music": songs the player has. The zip's size comes from a 1-byte range (GitHub's
-          file servers refuse "last n bytes" ranges), then its directory from the end, then
-          only the other entries' bytes (HTTP ranges, touching entries in one request) into a
-          file of the zip's full size; unpacking leaves the songs out. A server without
-          ranges gets an ordinary download.
             cargo test --release --test fetch     (a local HTTP + HTTPS server with a test
                                                    certificate: redirects, sizes, failures,
                                                    certificates, zips good, damaged and unsafe)
             cargo run --release --example unzip -- <zip> <folder>     (compare with unzip)
-            cargo run --release --example getfile -- <url> [--file F --unzip D --skip "A - B.mp3"]
+            cargo run --release --example getfile -- <url> [--file F --unzip D]
 mod/thirdparty/NLayer   MP3 decoder (MIT licence, see LICENSE.txt there).

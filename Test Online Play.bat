@@ -54,8 +54,7 @@ echo       (1 window, about 3 minutes)
 echo   9 = Update Now (needs internet): asks GitHub for the latest release, checks the button
 echo       shows only when there is an update, then pretends a newer version is out, downloads
 echo       and unpacks the real latest release, and installs it into a stand-in game folder in
-echo       the test folder (your game is not changed); then once more, checking the songs the
-echo       stand-in game has aren't downloaded again. (1 window, 2-8 minutes)
+echo       the test folder (your game is not changed). (1 window, 1-5 minutes)
 echo.
 choice /c 123456789 /n /m "Which test? Press 1 to 9: "
 set "N=%errorlevel%"
