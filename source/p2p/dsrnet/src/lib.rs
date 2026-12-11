@@ -118,6 +118,17 @@ pub extern "C" fn dsr_net_stop() {
     }
 }
 
+/// 1.9.16: the player (node id) behind a tunnel connection to our match / standby server that comes from 127.0.0.1:port,
+/// asked at the moment it's needed: its length; 0 = not a tunnel; -n = the buffer needs n bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dsr_net_tunnel_peer(port: i32, buf: *mut u8, cap: i32) -> i32 {
+    if !(1..=65535).contains(&port) { return 0; }
+    let p = match node::tunnel_peer(port as u16) { Some(p) => p, None => return 0 };
+    if buf.is_null() || (cap as usize) < p.len() { return -(p.len() as i32); }
+    std::ptr::copy_nonoverlapping(p.as_ptr(), buf, p.len());
+    p.len() as i32
+}
+
 // ---------------- fetch jobs (1.9.16) ----------------
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dsr_fetch_start(req: *const c_char) -> i32 {

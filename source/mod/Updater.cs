@@ -3,7 +3,9 @@
 // newer than the installed version does an UPDATE NOW button appear on the main menu (under the GitHub link). Updating is
 // never required: the button simply stays there at every start until the game is up to date.
 // Pressing it downloads the release's zip into "Decksplash Revived Update" in the game folder and unpacks it (the native
-// library does the HTTPS download and the unzipping: the game's own .NET is too old for GitHub's HTTPS). Then the button
+// library does the HTTPS download and the unzipping: the game's own .NET is too old for GitHub's HTTPS). Songs the player
+// already has in the game's Music folder (or deleted on purpose) aren't downloaded again: the library reads the zip's
+// list of files from its end and fetches only the rest. Then the button
 // reads INSTALL AND RESTART: pressing that closes the game, runs the new version's installer (the same one you run by hand,
 // in a mode that doesn't wait for keys) and starts the game again.
 // The check is on by default; CheckForUpdates=false in DeckSplashRevival.ini turns it off.
@@ -266,11 +268,16 @@ namespace DeckSplashRevival
                 string pkg = PackageIn(UnpackedFolder);
                 if (pkg == null) { Fail("the download isn't a Decksplash Revived package"); return; }
                 _state = State.Ready;
-                Log.Info("Updates: " + _latest.Version + " downloaded and unpacked (" + st["files"] + " files) - INSTALL AND RESTART");
+                LastSkipped = st["skipped"] != null ? (int)st["skipped"] : 0;
+                LastDownloaded = _received = (long)st["received"];
+                Log.Info("Updates: " + _latest.Version + " downloaded and unpacked (" + st["files"] + " files, " + (LastDownloaded / 1048576) + " MB"
+                         + (LastSkipped > 0 ? "; " + LastSkipped + " song(s) you have weren't downloaded" : "") + ") - INSTALL AND RESTART");
             }
         }
 
         static long _received, _total = -1;
+        public static int LastSkipped;
+        public static long LastDownloaded;
 
         static void Fail(string why)
         {
@@ -305,10 +312,38 @@ namespace DeckSplashRevival
         {
             try { if (Directory.Exists(UnpackedFolder)) Directory.Delete(UnpackedFolder, true); } catch (Exception e) { Log.Warn("Updates: old download not removed: " + e.Message); }
             _received = 0; _total = _latest.ZipSize;
-            _job = Fetch(new JObject { { "url", _latest.Zip }, { "file", Path.Combine(Folder, _latest.Version + ".zip") }, { "unzip", UnpackedFolder } });
+            List<string> have = SongsToSkip(MusicFolder);
+            _job = Fetch(new JObject { { "url", _latest.Zip }, { "file", Path.Combine(Folder, _latest.Version + ".zip") }, { "unzip", UnpackedFolder },
+                                       { "skip_music", new JArray(have.ToArray()) } });
             if (_job == 0) { Fail("the network library can't download"); return; }
             _state = State.Downloading;
-            Log.Info("Updates: downloading " + _latest.Zip);
+            Log.Info("Updates: downloading " + _latest.Zip + (have.Count > 0 ? " (without the " + have.Count + " song(s) already in the Music folder or deleted on purpose)" : ""));
+        }
+
+        public const string AddedSongsList = "Songs added by Decksplash Revived.txt";
+
+        /// <summary>The game's Music folder, where the installer puts the songs (the self-test's stand-in game has its own).</summary>
+        public static string MusicFolder { get { return Path.Combine(Path.GetDirectoryName(Folder.TrimEnd('\\', '/')), "Music"); } }
+
+        /// <summary>Songs a release's zip needn't bring: the MP3s already in the Music folder, and those the installer added
+        /// before and the player has since deleted (the installer never adds those again).</summary>
+        public static List<string> SongsToSkip(string music)
+        {
+            List<string> names = new List<string>();
+            try
+            {
+                if (!Directory.Exists(music)) return names;
+                foreach (string f in Directory.GetFiles(music, "*.mp3")) names.Add(Path.GetFileName(f));
+                string added = Path.Combine(music, AddedSongsList);
+                if (File.Exists(added))
+                    foreach (string line in File.ReadAllLines(added))
+                    {
+                        string n = line.Trim();
+                        if (n.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && !names.Contains(n, StringComparer.OrdinalIgnoreCase)) names.Add(n);
+                    }
+            }
+            catch (Exception e) { Log.Warn("Updates: couldn't look in the Music folder (" + e.Message + "); the songs are downloaded too"); names.Clear(); }
+            return names;
         }
 
         /// <summary>Writes the finishing script, starts it and closes the game (the self-test stops before the last two).</summary>

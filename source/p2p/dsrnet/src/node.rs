@@ -476,6 +476,16 @@ async fn accept_loop(ep: Endpoint, served: Arc<Mutex<Served>>, ev: Events) {
     }
 }
 
+/// Tunnel connections to our match / standby server, by their local port: which player (node id) is behind each one.
+/// Recorded before any of the player's data is passed on, so the server can always tell who it is when the first message
+/// arrives (dsr_net_tunnel_peer). 1.9.16: the game used to learn this only from the "tunnel_in" event, which it collects
+/// on its own schedule - sometimes after the player's first message, so the connection looked like a local one.
+static TUNNEL_IN: Mutex<Option<HashMap<u16, String>>> = Mutex::new(None);
+
+pub fn tunnel_peer(local_port: u16) -> Option<String> {
+    TUNNEL_IN.lock().unwrap().as_ref().and_then(|m| m.get(&local_port).cloned())
+}
+
 async fn serve_stream(mut send: iroh::endpoint::SendStream, mut recv: iroh::endpoint::RecvStream, peer: String, served: Arc<Mutex<Served>>, ev: Events) {
     let mut target = [0u8; 1];
     if tokio::time::timeout(Duration::from_secs(15), recv.read_exact(&mut target)).await.ok().and_then(|r| r.ok()).is_none() { return; }
@@ -487,6 +497,13 @@ async fn serve_stream(mut send: iroh::endpoint::SendStream, mut recv: iroh::endp
     };
     let _ = tcp.set_nodelay(true);
     let local_port = tcp.local_addr().map(|a| a.port()).unwrap_or(0);
+    TUNNEL_IN.lock().unwrap().get_or_insert_with(HashMap::new).insert(local_port, peer.clone());
+    // forgotten when the tunnel ends, also if the node stops in the middle of it (the task is dropped)
+    struct Forget(u16, String);
+    impl Drop for Forget {
+        fn drop(&mut self) { if let Some(m) = TUNNEL_IN.lock().unwrap().as_mut() { if m.get(&self.0) == Some(&self.1) { m.remove(&self.0); } } }
+    }
+    let _forget = Forget(local_port, peer.clone());
     ev.push(json!({"ev":"tunnel_in","peer":peer,"target":target[0],"local_port":local_port}));
     pipe(&mut tcp, &mut send, &mut recv).await;
     ev.push(json!({"ev":"tunnel_in_closed","peer":peer,"local_port":local_port}));

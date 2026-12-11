@@ -1,7 +1,7 @@
 //! Fetch jobs (1.9.16): downloads over HTTP and HTTPS from a local server, redirects, cut-off and missing files, the
 //! certificate check, and unzipping (good, unsafe and damaged zips).
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,20 @@ fn tmp(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+/// Bytes of song-zip bodies the test server has sent (to check what a partial download saved).
+static SENT: AtomicU64 = AtomicU64::new(0);
+
+/// "Range: bytes=a-b" / "bytes=-n" from a request, as (first, last) for a body of `len` bytes.
+fn range_of(req: &str, len: u64) -> Option<(u64, u64)> {
+    let line = req.lines().find(|l| l.to_lowercase().starts_with("range:"))?;
+    let v = line.splitn(2, ':').nth(1)?.trim().strip_prefix("bytes=")?;
+    let (a, b) = v.split_once('-')?;
+    if a.is_empty() { return None; }   // like GitHub's file servers: no "last n bytes" ranges
+    let a: u64 = a.parse().ok()?;
+    let b: u64 = if b.is_empty() { len - 1 } else { b.parse::<u64>().ok()?.min(len - 1) };
+    if a > b { None } else { Some((a, b)) }
 }
 
 async fn respond<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut s: S, other_port: u16) {
@@ -40,6 +54,23 @@ async fn respond<S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin>(mut s:
         "/redir" => send("302 Found", b"", "Location: /big\r\n"),
         "/tohttp" => send("302 Found", b"", &format!("Location: http://127.0.0.1:{other_port}/big\r\n")),
         "/zip" => send("200 OK", &std::fs::read(data("ok.zip")).unwrap(), ""),
+        "/songs-redir" => send("302 Found", b"", "Location: /songs\r\n"),
+        "/songs" | "/songs-norange" => {
+            let z = std::fs::read(data("songs.zip")).unwrap();
+            let text = String::from_utf8_lossy(&req).to_string();
+            if path == "/songs" && text.to_lowercase().contains("range: bytes=-") {
+                let _ = s.write_all(&send("501 Unsupported client range", b"", "")).await;
+                let _ = s.shutdown().await;
+                return;
+            }
+            match range_of(&text, z.len() as u64).filter(|_| path == "/songs") {
+                Some((a, b)) => {
+                    SENT.fetch_add(b - a + 1, Ordering::SeqCst);
+                    send("206 Partial Content", &z[a as usize..=b as usize], &format!("Content-Range: bytes {a}-{b}/{}\r\nAccept-Ranges: bytes\r\n", z.len()))
+                }
+                None => { SENT.fetch_add(z.len() as u64, Ordering::SeqCst); send("200 OK", &z, "") }
+            }
+        }
         "/short" => {
             let mut r = b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\n".to_vec();
             r.extend_from_slice(&[7u8; 500]);
@@ -162,6 +193,57 @@ fn fetch_jobs() {
     assert_eq!(std::fs::read(out.join("x/Decksplash Revived/files/big.bin")).unwrap(), (0..300000u32).map(|i| ((i * 7 + 3) % 251) as u8).collect::<Vec<_>>());
     println!("PASS download + unzip: deflated, stored, folders and a non-ASCII name, byte for byte");
 
+    // songs the player already has: only the rest of the zip is downloaded (HTTP ranges, through a redirect as on GitHub)
+    let reference = tmp("songs-ref");
+    assert_eq!(fetch::unzip(&data("songs.zip"), &reference, &AtomicBool::new(false)).unwrap(), 1507);
+    let zip_len = std::fs::metadata(data("songs.zip")).unwrap().len();
+    let songs_ab = 300_000 + 200_000u64;
+    let out = tmp("songs");
+    SENT.store(0, Ordering::SeqCst);
+    let v = get(https("/songs-redir"), |r| {
+        r.extra_root_pem = Some(pem.clone()); r.file = Some(out.join("u.zip")); r.unzip = Some(out.join("x"));
+        r.skip_music = vec!["A - One.mp3".into(), "b - two.MP3".into(), "Not In The Zip.mp3".into()];
+    });
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!((v["files"].as_i64(), v["skipped"].as_i64()), (Some(1505), Some(2)), "{v}");
+    let sent = SENT.load(Ordering::SeqCst);
+    // (the first byte is asked for first, for the zip's size)
+    assert!(sent < zip_len - songs_ab + 1000 && v["total"].as_u64().unwrap() + 1 == sent && v["received"].as_u64().unwrap() + 1 == sent, "sent {sent} of {zip_len}: {v}");
+    let m = |root: &PathBuf, f: &str| root.join("Decksplash Revived/files/Music").join(f);
+    assert!(!m(&out.join("x"), "A - One.mp3").exists() && !m(&out.join("x"), "B - Two.mp3").exists());
+    for f in ["C - Three.mp3", "D - Four.mp3", "Music credits.txt"] { assert_eq!(std::fs::read(m(&out.join("x"), f)).unwrap(), std::fs::read(m(&reference, f)).unwrap(), "{f}"); }
+    let mut checked = 0;
+    for e in walk(&reference) {
+        let rel = e.strip_prefix(&reference).unwrap();
+        let name = rel.to_string_lossy();
+        if name.ends_with("A - One.mp3") || name.ends_with("B - Two.mp3") { continue; }
+        assert_eq!(std::fs::read(out.join("x").join(rel)).unwrap(), std::fs::read(&e).unwrap(), "{name}");
+        checked += 1;
+    }
+    assert_eq!(checked, 1505);
+    assert!(!out.join("u.part").exists());
+    println!("PASS songs the player has aren't downloaded: {sent} of {zip_len} bytes fetched (through a redirect, the zip directory \
+              bigger than the first piece), the other 1505 files byte for byte, names matched ignoring case");
+
+    // a server that ignores ranges: the whole zip comes, and the songs still aren't unpacked
+    let out = tmp("songs-full");
+    SENT.store(0, Ordering::SeqCst);
+    let v = get(https("/songs-norange"), |r| {
+        r.extra_root_pem = Some(pem.clone()); r.file = Some(out.join("u.zip")); r.unzip = Some(out.join("x"));
+        r.skip_music = vec!["A - One.mp3".into(), "D - Four.mp3".into()];
+    });
+    assert_eq!(v["state"], "done", "{v}");
+    assert_eq!((v["files"].as_i64(), v["skipped"].as_i64()), (Some(1505), Some(2)), "{v}");
+    assert!(SENT.load(Ordering::SeqCst) >= zip_len, "the full zip after the ranged request was answered in full");
+    assert!(!m(&out.join("x"), "D - Four.mp3").exists() && m(&out.join("x"), "B - Two.mp3").exists());
+    println!("PASS a server without ranges: an ordinary full download, the player's songs still left out");
+
+    // no songs to skip: the ordinary download
+    let out = tmp("songs-none");
+    let v = get(https("/songs"), |r| { r.extra_root_pem = Some(pem.clone()); r.file = Some(out.join("u.zip")); r.unzip = Some(out.join("x")); });
+    assert_eq!((v["state"].as_str(), v["files"].as_i64(), v["skipped"].as_i64()), (Some("done"), Some(1507), Some(0)), "{v}");
+    println!("PASS with no songs to skip, everything is downloaded and unpacked");
+
     // the C interface: start, status as JSON, forget
     let req = std::ffi::CString::new(format!("{{\"url\":\"{}\"}}", http("/json"))).unwrap();
     let id = unsafe { dsr_net::dsr_fetch_start(req.as_ptr()) };
@@ -186,8 +268,28 @@ fn fetch_jobs() {
     println!("PASS C interface: start, status (asks for a bigger buffer), forget; only http(s) addresses");
 }
 
+fn walk(d: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(d).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() { out.extend(walk(&p)); } else { out.push(p); }
+    }
+    out
+}
+
 #[test]
 fn zip_checks() {
+    assert_eq!(fetch::content_range("bytes 1000-1999/109297328"), Some((1000, 1999, 109297328)));
+    assert_eq!(fetch::content_range("bytes 5-4/10"), None);
+    assert_eq!(fetch::content_range("bytes 0-10/10"), None);
+    assert_eq!(fetch::content_range("bytes */10"), None);
+    let skip = fetch::music_skipper(&["Melodic In Fusion - Lost & Found.mp3".to_string()]);
+    assert!(skip("Decksplash Revived/files/Music/Melodic In Fusion - Lost & Found.mp3"));
+    assert!(skip("Music/melodic in fusion - lost & found.MP3") && skip("x\\music\\Melodic In Fusion - Lost & Found.mp3"));
+    assert!(!skip("Decksplash Revived/files/Musics/Melodic In Fusion - Lost & Found.mp3"));
+    assert!(!skip("Melodic In Fusion - Lost & Found.mp3") && !skip("Decksplash Revived/files/Music/Other.mp3"));
+    assert!(!fetch::music_skipper(&[])("Music/x.mp3"));
+    println!("PASS Content-Range answers read; songs matched only by name in a Music folder");
     let no = AtomicBool::new(false);
     assert_eq!(fetch::crc32(b"123456789"), 0xCBF4_3926);
     for bad in ["../x", "/abs/x", "C:/x", "a/../../b", "..", "\\\\server\\x"] { assert!(fetch::safe_path(bad).is_none(), "{bad}"); }

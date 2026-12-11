@@ -49,6 +49,8 @@ Updates
 When a new version is released here, an UPDATE NOW button appears on the main menu
 (under the GitHub link). Press it to download the update; it then says INSTALL AND
 RESTART, which closes the game, runs the new installer and starts the game again.
+Songs you already have in the Music folder aren't downloaded again (only the rest of
+the release zip is fetched), so an update is much smaller than the full zip.
 Updating is never required: the button just stays there until you update. To turn the
 check off, set CheckForUpdates=false in DeckSplashRevival.ini.
 

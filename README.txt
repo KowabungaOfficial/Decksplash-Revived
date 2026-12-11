@@ -36,7 +36,11 @@ NEW IN 1.9.16
   Updating is never required: ignore the button and play as usual; it simply stays there at
   every start until you update. Pressing it:
     1. downloads the release's zip into "Decksplash Revived Update" in the game folder and
-       unpacks it (the button shows the progress: "Downloading 1.9.x - 42%");
+       unpacks it (the button shows the progress: "Downloading 1.9.x - 42%"). Songs you
+       already have in the Music folder are NOT downloaded again: the zip's list of files
+       is read first and only the rest of it is fetched, so with the 13 songs in place an
+       update is about 50 MB instead of about 146 MB. (Songs you deleted on purpose are
+       skipped too, and any new songs in a release are downloaded.)
     2. the button then says INSTALL 1.9.x AND RESTART. Pressing that closes the game, runs
        the new version's own installer in a small window (the same installer you run by
        hand, without the "press a key" stops) and starts the game again. Your settings file,
@@ -60,8 +64,20 @@ NEW IN 1.9.16
   version is out, presses UPDATE NOW, downloads and unpacks the real latest release, and
   runs INSTALL AND RESTART's script on a stand-in game folder inside the test folder
   (your game is not changed) - checking that it waits for the game to close, installs
-  everything (the mod, the network library, the songs) and then starts the game.
+  everything (the mod, the network library, the songs) and then starts the game. Then it
+  does it all again with another pretend version: now that the stand-in game has the
+  songs, the download must leave them out, and the install must keep them.
   Test 7 also checks the music credits on the Credits tab.
+* FIXED (P2P): the host's match server could fail to recognise a player who came in
+  through a P2P connection, and treat them like a second copy of the game on the host's
+  own PC. Then a player who had been voted out could get back in over P2P, and the log
+  didn't say "over P2P". The network library told the game who was behind each P2P
+  connection through a message the game picks up a moment later, sometimes after the
+  player's first message had already arrived. Now the match server asks the library at
+  that moment, and the library records the player before passing on any of their data.
+  Found by the P2P test on the build machine: it failed in 7 of 10 runs with this
+  version's library before the fix (0 of 10 with 1.9.15's, where the timing happened to
+  be kinder), and passed 45 of 45 runs after it.
 * The installer can be run as  "Install Decksplash Revived.bat" /quiet "<game folder>"
   (what UPDATE NOW uses); run by hand it works exactly as before.
 * Online: 1.9.16 plays with 1.9.16.
@@ -437,7 +453,11 @@ NOT TESTED IN THE GAME - please read
   and downloaded the real 109 MB release zip through GitHub's redirect, and its unpacking
   came out identical to a standard unzip tool; HTTPS certificate checks (a fake certificate
   is refused, https can't be sent on to http), downloads that are cut short, too big or
-  missing leave nothing behind, unsafe and damaged zips are refused; GitHub's answer read
+  missing leave nothing behind, unsafe and damaged zips are refused; leaving out songs the
+  player has: against a local server (only the other files fetched and unpacked byte for
+  byte, a zip directory too big for the first piece, a server without ranges gets a normal
+  download) and on GitHub itself (its real release zip with two of its songs left out:
+  93 MB of 109 MB fetched, every other file identical to a standard unzip); GitHub's answer read
   into a version, zip and page (only this project's zips), the version comparison, the
   button's wording at each step, finding the installer in the unpacked zip, and the
   finishing script's text. The new Windows network library exports the download functions

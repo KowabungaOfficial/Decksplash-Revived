@@ -585,6 +585,50 @@ namespace DeckSplashRevival
                         string added = Path.Combine(music, "Songs added by Decksplash Revived.txt");
                         if (shipped > 0) Check(File.Exists(added) && File.ReadAllLines(added).Count(l => l.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)) == shipped,
                                                "...and listed as added, so a song deleted later isn't added again by the next update");
+                        if (shipped <= 0) { Say("note: the release has no songs, so the second round (an update that skips the songs you have) wasn't tried"); Finish(); return; }
+                        // round 2: the stand-in game has the songs now, so the next update shouldn't download them again
+                        _shippedSongs = shipped;
+                        _songBytes = Directory.GetFiles(music, "*.mp3").Sum(f => new FileInfo(f).Length);
+                        Updater.Release r = Updater.Latest;
+                        Updater.TestPretend(new Updater.Release { Tag = "v99.0.1", Version = "99.0.1", Page = r.Page, Zip = r.Zip, ZipName = r.ZipName, ZipSize = r.ZipSize });
+                        Updater.Pressed();
+                        Next("pretending 99.0.1 is out and pressing UPDATE NOW again (the stand-in game has the " + shipped + " songs now)");
+                    }
+                    break;
+                case 5:
+                    if (Updater.Current == Updater.State.Ready || Updater.Current == Updater.State.Failed)
+                    {
+                        Check(Updater.Current == Updater.State.Ready, "downloaded and unpacked in " + InStep.ToString("0") + " s" + (Updater.Current == Updater.State.Failed ? " - failed: " + Updater.Error : ""));
+                        if (Updater.Current != Updater.State.Ready) { Finish(); return; }
+                        long zip = Updater.Latest.ZipSize;
+                        Check(Updater.LastSkipped == _shippedSongs && Updater.LastDownloaded > 0 && Updater.LastDownloaded <= zip - _songBytes + 2 * 1048576,
+                              "the songs the game already has weren't downloaded again: " + Updater.LastSkipped + " left out, " + (Updater.LastDownloaded / 1048576) + " MB downloaded of the "
+                              + (zip / 1048576) + " MB zip (the songs are " + (_songBytes / 1048576) + " MB)");
+                        string pkg2 = Updater.PackageIn(Path.Combine(Updater.TestFolder, "99.0.1"));
+                        string music2 = pkg2 != null ? Path.Combine(Path.Combine(pkg2, "files"), "Music") : "";
+                        Check(pkg2 != null && (!Directory.Exists(music2) || Directory.GetFiles(music2, "*.mp3").Length == 0), "the unpacked update is complete apart from those songs");
+                        System.Diagnostics.ProcessStartInfo pi = new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 2 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true };
+                        _waitFor = System.Diagnostics.Process.Start(pi);
+                        File.Delete(Path.Combine(_fakeGame, "started.txt"));
+                        _script = Updater.InstallAndRestart(_waitFor.Id);
+                        System.Diagnostics.ProcessStartInfo ci = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c \"\"" + _script + "\" > \"" + Path.Combine(_dir, "finish update 2 log.txt") + "\" 2>&1 < nul\"")
+                        { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Updater.TestFolder };
+                        _finish = System.Diagnostics.Process.Start(ci);
+                        Next("installing that update on the stand-in game");
+                    }
+                    else if (InStep > 900f) { Fail("the download didn't finish in 15 minutes"); Finish(); }
+                    break;
+                case 6:
+                    if (_finish.HasExited || InStep > 300f)
+                    {
+                        Check(_finish.HasExited && _finish.ExitCode == 0, _finish.HasExited ? "the finishing script ended with code " + _finish.ExitCode : "the finishing script didn't end in 5 minutes");
+                        string log2 = Path.Combine(_dir, "finish update 2 log.txt");
+                        if (File.Exists(log2) && (!_finish.HasExited || _finish.ExitCode != 0)) foreach (string line in File.ReadAllLines(log2)) if (line.Trim().Length > 0) Say("  | " + line);
+                        string music = Path.Combine(_fakeGame, "Music");
+                        int songs = Directory.Exists(music) ? Directory.GetFiles(music, "*.mp3").Length : 0;
+                        long bytes = Directory.Exists(music) ? Directory.GetFiles(music, "*.mp3").Sum(f => new FileInfo(f).Length) : 0;
+                        Check(songs == _shippedSongs && bytes == _songBytes && File.Exists(Path.Combine(_fakeGame, "started.txt")),
+                              "installed without the songs in the update: the game's " + songs + " songs are still there, unchanged, and the game 'started'");
                         Finish();
                     }
                     break;
@@ -594,6 +638,8 @@ namespace DeckSplashRevival
         static string _fakeGame, _script;
         static System.Diagnostics.Process _waitFor, _finish;
         static DateTime _waitFrom;
+        static int _shippedSongs;
+        static long _songBytes;
 
         // ---------------- host migration scenarios (three copies) ----------------
         /// <summary>The match clock must never jump while the match moves to a new host.</summary>

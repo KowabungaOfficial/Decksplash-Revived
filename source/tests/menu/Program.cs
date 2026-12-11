@@ -424,6 +424,19 @@ static class P
         System.IO.Directory.CreateDirectory(tmp);
         Check(Updater.PackageIn(tmp) == null && Updater.PackageIn(tmp + "-missing") == null, "updates: an empty or missing download isn't a package");
         System.IO.Directory.Delete(tmp, true);
+        string mus = tmp + "-music";
+        if (System.IO.Directory.Exists(mus)) System.IO.Directory.Delete(mus, true);
+        Check(Updater.SongsToSkip(mus).Count == 0, "updates: no Music folder - every song in the update is downloaded");
+        System.IO.Directory.CreateDirectory(mus);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(mus, "Melodic In Fusion - Let Go.mp3"), "x");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(mus, "My Band - My Song.mp3"), "x");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(mus, "notes.txt"), "x");
+        System.IO.File.WriteAllText(System.IO.Path.Combine(mus, Updater.AddedSongsList),
+            "Songs the Decksplash Revived installer has added to this folder. A song you delete is not added again.\r\nMelodic In Fusion - Let Go.mp3\r\nMelodic In Fusion - Lost & Found.mp3\r\n");
+        var skipList = Updater.SongsToSkip(mus);
+        Check(skipList.Count == 3 && skipList.Contains("Melodic In Fusion - Let Go.mp3") && skipList.Contains("My Band - My Song.mp3") && skipList.Contains("Melodic In Fusion - Lost & Found.mp3"),
+              "updates: songs not downloaded again = the MP3s in the Music folder + songs the installer added that were deleted on purpose (" + string.Join(", ", skipList) + ")");
+        System.IO.Directory.Delete(mus, true);
         string realGh = Environment.GetEnvironmentVariable("DSR_GH_RELEASE");
         if (!string.IsNullOrEmpty(realGh))
         {
