@@ -105,6 +105,9 @@ namespace DeckSplashRevival
         public static int BotSkill = 1;
         public static int LobbyWaitSeconds = 60;
         public static string Maps = "";
+        /// <summary>1.9.17: split-screen players' names and teams (1 = yellow, 2 = blue), per player number, kept until changed.</summary>
+        public static string[] SplitNames = { "", "", "", "" };
+        public static int[] SplitTeams = { 1, 2, 1, 2 };
         public static string GameVersion = "DSR-1";
         public static int HostPort = 46700;          // TCP for the match, and the next port (UDP) for finding matches
         // Play Online > Network: Internet (default: you host, your router's port is opened with UPnP and public matches
@@ -204,6 +207,10 @@ namespace DeckSplashRevival
                 case "botskill": BotSkill = ParseSkill(val, BotSkill); break;
                 case "lobbywaitseconds": LobbyWaitSeconds = ParseInt(val, LobbyWaitSeconds); break;
                 case "maps": Maps = val; break;
+                case "splitscreenname1": case "splitscreenname2": case "splitscreenname3": case "splitscreenname4":
+                    SplitNames[key[key.Length - 1] - '1'] = SplitScreen.CleanName(val); break;
+                case "splitscreenteam1": case "splitscreenteam2": case "splitscreenteam3": case "splitscreenteam4":
+                    { int t = ParseInt(val, 1); SplitTeams[key[key.Length - 1] - '1'] = t == 2 ? 2 : 1; break; }
                 case "gameversion": GameVersion = val; break;
                 case "hostport": HostPort = ParseInt(val, HostPort); break;
                 case "networkmode": Network = NormalNetwork(val); break;
@@ -438,6 +445,12 @@ namespace DeckSplashRevival
                 sb.AppendLine("; (Match Settings > Maps sets this too.)");
                 sb.AppendLine("Maps=" + Maps);
                 sb.AppendLine();
+                sb.AppendLine("[SplitScreen]");
+                sb.AppendLine("; Play > Play Offline > Split-Screen: each player's name (blank = Player 1 uses your name, the others \"Player 2\" ...) and");
+                sb.AppendLine("; team (1 = yellow, 2 = blue). Set there too, and kept until changed.");
+                for (int i = 0; i < 4; i++) sb.AppendLine("SplitScreenName" + (i + 1) + "=" + SplitNames[i]);
+                for (int i = 0; i < 4; i++) sb.AppendLine("SplitScreenTeam" + (i + 1) + "=" + SplitTeams[i]);
+                sb.AppendLine();
                 sb.AppendLine("[Online]");
                 sb.AppendLine("; Online matches are hosted by a player's own game (no game servers).");
                 sb.AppendLine("; Internet = you host: your game is the server, your router's HostPort is opened (UPnP) and public matches go on");
@@ -621,7 +634,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.16";
+        public const string Version = "1.9.17";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }
@@ -653,6 +666,7 @@ namespace DeckSplashRevival
             try { Msaa.Tick(); } catch (Exception e) { Log.Exception("Msaa.Tick", e); }
             try { StartupLogo.Tick(); } catch (Exception e) { Log.Exception("StartupLogo.Tick", e); }
             try { Updater.Tick(); } catch (Exception e) { Log.Exception("Updater.Tick", e); }
+            try { SplitScreen.Tick(); } catch (Exception e) { Log.Exception("SplitScreen.Tick", e); }
             try { OptionsExtras.Tick(); } catch (Exception e) { Log.Exception("Options.Tick", e); }
             try { Display.Tick(); } catch (Exception e) { Log.Exception("Display.Tick", e); }
             try { Smooth.Tick(); } catch (Exception e) { Log.Exception("Smooth.Tick", e); }

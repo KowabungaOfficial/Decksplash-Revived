@@ -72,8 +72,10 @@ echo    Borderless Window or Windowed.
 echo  - Options ^> Video has a switch for each screen effect the game uses; Help
 echo    ^(Tricks ^& Tips^) is now the last tab in Options.
 echo  - 7 new maps are in the rotation (Match Settings ^> Maps to choose).
-echo  - The Music folder has 13 songs by Melodic In Fusion (CC BY 4.0, see Music credits.txt).
+echo  - Music: Options ^> Audio ^> Included Music downloads the 13 songs by Melodic In Fusion
+echo    (CC BY 4.0) into the Music folder - or unzip addedmusic.zip from the release page there.
 echo    Add your own MP3s named "Artist - Song.mp3" to skate to your own music.
+echo  - Split-screen: Play ^> Play Offline ^> Split-Screen, 2-4 players with a controller each.
 echo  - When a new version is out, UPDATE NOW shows on the main menu.
 echo  - Online: Play ^> Quick Match or Play Online. One player hosts and the others
 echo    connect to them: find public matches anywhere with Join Public Match, or use an

@@ -135,7 +135,7 @@ namespace DeckSplashRevival
 
         // ---------- menus ----------
         public static void OnMainMenuContainerEnter(object self) { Session.CurrentContainer = self; }
-        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); NetLink.OnMainMenuEnter(); }
+        public static void OnMainMenuEnter(object self) { Session.CurrentMainMenu = self; MusicDirector.StopGameplay("main menu"); NetLink.OnMainMenuEnter(); SplitScreen.OnMainMenu(); }
         public static void OnMainMenuExit(object self) { Menu.OnMainMenuExit(); Session.CurrentMainMenu = null; }
         public static object SetMainButtons(object data, string[] texts) { return Menu.SetMainButtons(data, texts); }
 
@@ -199,12 +199,13 @@ namespace DeckSplashRevival
             {
                 if (Util.Blank(name)) name = "dsr-offline-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 Identity.ApplyToPhotonPlayer();
+                SplitScreen.ApplyPlayerOneName();   // 1.9.17: in split-screen, Player 1's name from the join screen
             }
             else if (Util.Blank(name)) name = "dsr-" + Guid.NewGuid().ToString("N").Substring(0, 10);
             return PhotonNetwork.CreateRoom(name, ro, lobby as TypedLobby);
         }
 
-        public static int MatchSize(object playlist) { Config.EnsureLoaded(); return Config.MatchSize; }
+        public static int MatchSize(object playlist) { Config.EnsureLoaded(); return SplitScreen.MatchSize(Config.MatchSize); }
 
         public static void OnRaiseEvent(object peer, byte code, object content, bool reliable, object options)
         {
@@ -253,6 +254,8 @@ namespace DeckSplashRevival
             {
                 BotInfo bot = BotRegistry.ByUserId(np.UniqueId);
                 if (bot != null) return bot.Team;
+                // 1.9.17: in split-screen, Player 1 is on the team chosen on the join screen
+                if (SplitScreen.Active && PhotonNetwork.offlineMode && np.UniqueId == PhotonNetwork.player.userId) return SplitScreen.PlayerOneTeam;
             }
             var props = PhotonNetwork.room.customProperties;
             if (!props.ContainsKey("teamDistribution")) throw new Exception("No team distribution.");
@@ -284,6 +287,7 @@ namespace DeckSplashRevival
         public static void OnPlayingEnter(object self)
         {
             Bots.OnPlayingStarted();
+            try { SplitScreen.OnPlayingStarted(self); } catch (Exception e) { Log.Exception("split-screen playing", e); }
             if (TestDriver.Active) TestDriver.OnPlayingEnter();
         }
         // 1.9.5: the game's own code made safe for online play (mod/Robust.cs)
@@ -295,6 +299,19 @@ namespace DeckSplashRevival
         public static string MatchId() { return Robust.MatchId(); }
         public static object GetUserInfo() { return Robust.UserInfo(); }   // (object: a game type here would make the game reference itself)
         public static void MenuStartFailed(object container, Exception e) { Robust.MenuStartFailed(container, e); }
+
+        // ---------- 1.9.17: split-screen ----------
+        public static bool HudIsMine(object definition)
+        {
+            Game.Multiplayer.Player.PlayerDefinition pd = definition as Game.Multiplayer.Player.PlayerDefinition;
+            if (ReferenceEquals(pd, null)) return false;
+            return pd.Owner == (SplitScreen.HudOwner ?? PhotonNetwork.player.userId);
+        }
+        public static void SplitAfterPrepare(object self) { SplitScreen.AfterPrepare(self); }
+        public static void SplitInGameEnter(object self) { SplitScreen.OnInGameEnter(); }
+        public static void SplitCountdown(object self) { SplitScreen.OnCountdown(); }
+        public static void SplitPaused(object self) { SplitScreen.OnPaused(); }
+        public static void SplitResumed(object self) { SplitScreen.OnResumed(self); }
 
         public static void OnInGameExit(object self) { NetLink.OnInGameExit(self); Bots.OnMatchEnded(); MusicDirector.StopGameplay("left the match"); }
 

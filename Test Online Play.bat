@@ -54,9 +54,14 @@ echo       (1 window, about 3 minutes)
 echo   9 = Update Now (needs internet): asks GitHub for the latest release, checks the button
 echo       shows only when there is an update, then pretends a newer version is out, downloads
 echo       and unpacks the real latest release, and installs it into a stand-in game folder in
-echo       the test folder (your game is not changed). (1 window, 1-5 minutes)
+echo       the test folder (your game is not changed); the songs come separately (addedmusic.zip);
+echo       also the Options ^> Audio ^> Included Music button. (1 window, 2-8 minutes)
+echo   0 = Split-screen (no network): plays 2-, 3- and 4-player split-screen matches with
+echo       virtual controllers: joining, teams, names, each player's part of the screen,
+echo       camera and HUD, each controller driving only its own skater, the pause menu.
+echo       (1 window, about 5-8 minutes)
 echo.
-choice /c 123456789 /n /m "Which test? Press 1 to 9: "
+choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "
 set "N=%errorlevel%"
 set "SCEN=basic"
 if "%N%"=="2" set "SCEN=crash"
@@ -67,6 +72,7 @@ if "%N%"=="6" set "SCEN=p2prelay"
 if "%N%"=="7" set "SCEN=options"
 if "%N%"=="8" set "SCEN=graphics"
 if "%N%"=="9" set "SCEN=updater"
+if "%N%"=="10" set "SCEN=splitscreen"
 set "T=%GAME%Online Self-Test"
 if exist "%T%" rmdir /s /q "%T%"
 mkdir "%T%"
@@ -83,6 +89,7 @@ start "" "%GAME%Decksplash.exe" -dsrtest host "%T%" %SCEN% -logFile "%T%\host lo
 if "%SCEN%"=="options" goto started
 if "%SCEN%"=="graphics" goto started
 if "%SCEN%"=="updater" goto started
+if "%SCEN%"=="splitscreen" goto started
 timeout /t 10 /nobreak >nul
 start "" "%GAME%Decksplash.exe" -dsrtest join "%T%" %SCEN% -logFile "%T%\join log.txt" %WIN%
 set "THREE=1"
@@ -107,6 +114,7 @@ echo.
 if "%SCEN%"=="options" goto options_results
 if "%SCEN%"=="graphics" goto options_results
 if "%SCEN%"=="updater" goto options_results
+if "%SCEN%"=="splitscreen" goto options_results
 echo ===== HOSTING COPY =====
 if exist "%T%\host.txt" (type "%T%\host.txt") else (echo  No results: the hosting copy didn't start the test.)
 echo.

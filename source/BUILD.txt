@@ -46,6 +46,12 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           1.9.16: Updater.cs (UPDATE NOW: GitHub's latest release, the button under the GitHub
           link, download + unzip through dsr_net, the finishing script, self-test 9 in
           TestDriver.cs) and Credits.cs (the music credits added to Options > Credits).
+          1.9.17: SplitScreen.cs (split-screen: the join screen's logic, each extra player's
+          camera rig and HUD made the way the game makes Player 1's, controls tied to one
+          controller, the screen layout, pause; Menu.cs has the join screen, Bots.cs puts the
+          extra players in the roster), MusicPack.cs (addedmusic.zip: the Included Music
+          button and UPDATE NOW's song step), TestSplit.cs (self-test 10, with virtual
+          controllers).
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -98,6 +104,12 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           finishing script; the music credits (set DSR_GH_RELEASE to a saved answer from
           api.github.com/repos/KowabungaOfficial/Decksplash-Revived/releases/latest to
           include GitHub's real answer).
+          1.9.17: split-screen - screen layouts and gaps, the field of view kept sideways, the
+          room size for the chosen teams, names cleaned for the roster, the join screen's rows,
+          the roster entry for an extra player, the HUD picking its player, and that the
+          installed game calls the split-screen hooks; music - a release's addedmusic.zip,
+          which songs count as there, adding songs without replacing any, songs deleted on
+          purpose, the Included Music button's wording.
           1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
           settings, a window that opened right is left alone, the start-up window values
           Unity keeps, written when the game closes):
@@ -112,6 +124,10 @@ tools/fx-inventory  1.9.13: how the game's screen effects were found (Python 3 w
                            (the depth of field cameras' anchors: nothing)
             uitree.py      <data> <script class> [depth] [files]  the UI under a screen, e.g.
                            UI.Screens.OptionsScreenData (sizes used for the wider Options window)
+tools/split/canvas.py  1.9.17: the Canvas and CanvasScaler settings of the objects carrying a script
+          (python3 -I canvas.py "<game>\Decksplash_Data" UI.Player.HUD): the HUD is drawn by its
+          own camera ("screen space - camera", scaled from 1920x1080), which is what lets each
+          split-screen player's HUD sit in their part of the screen.
 tests/world   P2P with the real match server and Photon client: stand-ins for the public services
           (p2p/dsrnet/examples/testserver: a Nostr relay and an iroh relay on 127.0.0.1), a
           host process and a joining process on this PC. Covers the world list, invite-code

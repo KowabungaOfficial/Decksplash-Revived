@@ -29,12 +29,15 @@ namespace DeckSplashRevival
         public const string PackageFolder = "Decksplash Revived";
         public const string Installer = "Install Decksplash Revived.bat";
 
-        public enum State { Off, Checking, UpToDate, Available, Downloading, Ready, Failed }
+        public enum State { Off, Checking, UpToDate, Available, Downloading, DownloadingMusic, Ready, Failed }
 
         public class Release
         {
             public string Tag, Version, Page, Zip, ZipName;
             public long ZipSize;
+            /// <summary>1.9.17: the release's addedmusic.zip (the included songs), if it has one.</summary>
+            public string MusicZip;
+            public long MusicZipSize = -1;
         }
 
         static State _state = State.Off;
@@ -105,10 +108,15 @@ namespace DeckSplashRevival
                 {
                     string name = Str(a, "name"), url = Str(a, "browser_download_url");
                     if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith(DownloadPrefix, StringComparison.Ordinal)) continue;
-                    r.Zip = url; r.ZipName = name;
                     JToken size = a["size"];
-                    r.ZipSize = size != null && size.Type == JTokenType.Integer ? (long)size : -1;
-                    break;
+                    long bytes = size != null && size.Type == JTokenType.Integer ? (long)size : -1;
+                    if (string.Equals(name, MusicPack.ZipName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (r.MusicZip == null) { r.MusicZip = url; r.MusicZipSize = bytes; }
+                        continue;
+                    }
+                    if (r.Zip != null) continue;
+                    r.Zip = url; r.ZipName = name; r.ZipSize = bytes;
                 }
             }
             if (!r.Page.StartsWith("https://github.com/" + Repo + "/", StringComparison.Ordinal)) r.Page = "https://github.com/" + Repo + "/releases/latest";
@@ -201,6 +209,9 @@ namespace DeckSplashRevival
                 case State.Downloading:
                     return total > 0 ? "Downloading " + v + " - " + Mathf.Clamp(Mathf.FloorToInt(received * 100f / total), 0, 100) + "%"
                                      : "Downloading " + v + " - " + (received / (1024 * 1024)) + " MB";
+                case State.DownloadingMusic:
+                    return total > 0 ? "Downloading music - " + Mathf.Clamp(Mathf.FloorToInt(received * 100f / total), 0, 100) + "%"
+                                     : "Downloading music - " + (received / (1024 * 1024)) + " MB";
                 case State.Ready: return "INSTALL " + v + " AND RESTART";
                 case State.Failed: return "UPDATE FAILED - PRESS TO TRY AGAIN";
                 default: return "";
@@ -219,6 +230,7 @@ namespace DeckSplashRevival
                     else if (Time.realtimeSinceStartup >= _checkAt) { _checked = true; Config.EnsureLoaded(); if (Config.CheckForUpdates) Check(); else Log.Info("Updates: not checked (CheckForUpdates=false)"); }
                 }
                 if (_job > 0 && Time.realtimeSinceStartup >= _nextPoll) { _nextPoll = Time.realtimeSinceStartup + 0.25f; Poll(); }
+                MusicPack.Tick();
                 Refresh();
             }
             catch (Exception e) { Log.Exception("updater", e); }
@@ -240,7 +252,7 @@ namespace DeckSplashRevival
             string state = (string)st["state"];
             if (state == "running")
             {
-                if (_state == State.Downloading) { _received = (long)st["received"]; _total = (long)st["total"]; }
+                if (_state == State.Downloading || _state == State.DownloadingMusic) { _received = (long)st["received"]; _total = (long)st["total"]; }
                 return;
             }
             int job = _job;
@@ -265,12 +277,58 @@ namespace DeckSplashRevival
                 if (state != "done") { Fail((string)st["error"] ?? "download failed"); return; }
                 string pkg = PackageIn(UnpackedFolder);
                 if (pkg == null) { Fail("the download isn't a Decksplash Revived package"); return; }
+                Log.Info("Updates: " + _latest.Version + " downloaded and unpacked (" + st["files"] + " files)");
+                StartMusic(pkg);
+            }
+            else if (_state == State.DownloadingMusic)
+            {
+                if (state == "done")
+                {
+                    try
+                    {
+                        MusicAdded = MusicPack.AddSongs(MusicUnpacked, MusicPack.Folder, true);
+                        MusicStep = "added " + MusicAdded + " song(s)";
+                        Log.Info("Updates: " + MusicAdded + " song(s) from " + MusicPack.ZipName + " added to " + MusicPack.Folder);
+                        MusicLibrary.Scan(true);
+                    }
+                    catch (Exception e) { MusicStep = "songs not added: " + e.Message; Log.Warn("Updates: couldn't add the songs (" + e.Message + "); Options > Audio > Included Music can get them later"); }
+                }
+                else
+                {
+                    MusicStep = "music download failed: " + ((string)st["error"] ?? "");
+                    Log.Warn("Updates: " + MusicStep + " - the update goes on without it (Options > Audio > Included Music can get the songs later)");
+                }
+                try { if (Directory.Exists(MusicUnpacked)) Directory.Delete(MusicUnpacked, true); } catch { }
                 _state = State.Ready;
-                Log.Info("Updates: " + _latest.Version + " downloaded and unpacked (" + st["files"] + " files) - INSTALL AND RESTART");
+                Log.Info("Updates: " + _latest.Version + " ready - INSTALL AND RESTART");
             }
         }
 
         static long _received, _total = -1;
+
+        /// <summary>What the update did about the included songs: "not needed", "added n song(s)", "no music zip", or why not.</summary>
+        public static string MusicStep = "";
+        public static int MusicAdded;
+        public static List<string> MusicMissing = new List<string>();
+        static string MusicUnpacked { get { return Path.Combine(Folder, (_latest != null ? _latest.Version : "new") + " music"); } }
+
+        /// <summary>After the mod's zip: the new version's songs (its files\Music\Included songs.txt) - if the player has them
+        /// all (or deleted some on purpose), nothing more is downloaded; otherwise the release's addedmusic.zip.</summary>
+        static void StartMusic(string pkg)
+        {
+            MusicAdded = 0;
+            List<string> songs = MusicPack.ReadList(Path.Combine(Path.Combine(Path.Combine(pkg, "files"), "Music"), MusicPack.ListName));
+            if (songs == null) songs = _latest.MusicZip != null ? MusicPack.SongFiles : new List<string>();
+            MusicMissing = MusicPack.Missing(MusicPack.Folder, songs, true);
+            if (MusicMissing.Count == 0) { MusicStep = "not needed"; Log.Info("Updates: the " + songs.Count + " included song(s) are all in the Music folder - " + MusicPack.ZipName + " not downloaded"); _state = State.Ready; return; }
+            if (_latest.MusicZip == null) { MusicStep = "no music zip"; Log.Info("Updates: " + MusicMissing.Count + " included song(s) missing, but the release has no " + MusicPack.ZipName); _state = State.Ready; return; }
+            try { if (Directory.Exists(MusicUnpacked)) Directory.Delete(MusicUnpacked, true); } catch { }
+            _received = 0; _total = _latest.MusicZipSize;
+            _job = Fetch(new JObject { { "url", _latest.MusicZip }, { "file", Path.Combine(Folder, MusicPack.ZipName) }, { "unzip", MusicUnpacked } });
+            if (_job == 0) { MusicStep = "music not downloaded (network library)"; _state = State.Ready; return; }
+            _state = State.DownloadingMusic;
+            Log.Info("Updates: " + MusicMissing.Count + " included song(s) missing - downloading " + _latest.MusicZip);
+        }
 
         static void Fail(string why)
         {
@@ -338,7 +396,7 @@ namespace DeckSplashRevival
             if (_cleanAt < 0f) { _cleanAt = Time.realtimeSinceStartup + 10f; return; }
             if (Time.realtimeSinceStartup < _cleanAt) return;
             _cleaned = true;
-            if (TestDriver.Active || _state == State.Downloading || _state == State.Ready) return;
+            if (TestDriver.Active || _state == State.Downloading || _state == State.DownloadingMusic || _state == State.Ready) return;
             try
             {
                 string dir = Path.Combine(GameFolder, FolderName);
@@ -387,12 +445,12 @@ namespace DeckSplashRevival
         static void Refresh()
         {
             if (_button == null || !_button) return;
-            bool show = _state == State.Available || _state == State.Downloading || _state == State.Ready || _state == State.Failed;
+            bool show = _state == State.Available || _state == State.Downloading || _state == State.DownloadingMusic || _state == State.Ready || _state == State.Failed;
             if (_button.gameObject.activeSelf != show) _button.gameObject.SetActive(show);
             if (!show) return;
             string label = Label(_state, _latest, _received, _total, _error);
             if (_text != null && label != _shown) { _text.text = label; _shown = label; }
-            bool interactable = _state != State.Downloading && GitHubEnabled;
+            bool interactable = _state != State.Downloading && _state != State.DownloadingMusic && GitHubEnabled;
             if (_button.interactable != interactable) _button.interactable = interactable;
         }
 
@@ -401,7 +459,7 @@ namespace DeckSplashRevival
 
         // ---------------- self-test ----------------
         /// <summary>Self-test: pretend a newer version is out (the real release's zip is downloaded, nothing is installed).</summary>
-        public static void TestPretend(Release r) { _latest = r; _state = State.Available; _shown = null; Refresh(); }
+        public static void TestPretend(Release r) { _latest = r; _state = State.Available; _shown = null; MusicStep = ""; MusicAdded = 0; Refresh(); }
         public static void TestCheck() { _checked = true; Check(); }
         public static bool Busy { get { return _job > 0; } }
     }

@@ -571,8 +571,76 @@ namespace DeckSplashRevival
             added.Add(names);
             Toggle shuffle = CloneToggle(data.ShowPersonalOutlineToggle, "Shuffle Songs", 2, "shuffle", () => Config.ShuffleMusic, v => Config.ShuffleMusic = v, names);
             added.Add(shuffle);
+            try { Button music = AddIncludedMusicRow(data, shuffle); if (music != null) added.Add(music); }
+            catch (Exception e) { Log.Exception("Included Music row", e); }
             Splice(data.SfxSlider, added);
             Log.Info("Options > Audio: My Music Volume " + Mathf.RoundToInt(Config.MyMusicVolume * 100) + "%, " + songs + " song(s) in " + MusicLibrary.Folder);
+        }
+
+        // 1.9.17: Included Music - downloads the latest release's addedmusic.zip into the Music folder. Greyed out as
+        // "Installed" when every included song is there (also right after the download).
+        static Button _musicButton;
+        static Text _musicButtonText;
+        static string _musicShown;
+        internal static Button MusicButton { get { return _musicButton; } }
+        internal static Text MusicButtonText { get { return _musicButtonText; } }
+
+        static Button AddIncludedMusicRow(OptionsScreenData data, Selectable after)
+        {
+            if (data.ApplyResolutionButton == null || data.ResolutionDropdown == null) return null;
+            Transform template = RowOf(data.ApplyResolutionButton.transform);      // the game's (hidden) Apply Resolution row
+            Transform afterRow = RowOf(after.transform);
+            GameObject row = UnityEngine.Object.Instantiate(template.gameObject, afterRow.parent, false);
+            row.name = "DSR_IncludedMusic";
+            row.transform.SetSiblingIndex(afterRow.GetSiblingIndex() + 1);
+            row.SetActive(true);
+            Transform label = RowOf(data.ResolutionDropdown.transform).Find("ResolutionLabel");
+            if (label != null)
+            {
+                GameObject l = UnityEngine.Object.Instantiate(label.gameObject, row.transform, false);
+                l.name = "Text";
+                Text lt = l.GetComponent<Text>();
+                if (lt != null) lt.text = "Included Music (" + MusicPack.SongFiles.Count + " songs)";
+            }
+            Button b = row.GetComponentInChildren<Button>(true);
+            if (b == null) return null;
+            b.gameObject.SetActive(true);
+            MuteInspectorEvents(b.onClick);
+            b.onClick.RemoveAllListeners();
+            b.onClick.AddListener(() => { if (MusicPack.CanPress(MusicPack.Current, MusicPack.Installed)) MusicPack.Download(); });
+            _musicButton = b;
+            _musicButtonText = b.GetComponentInChildren<Text>(true);
+            _musicShown = null;
+            _installedChecked = -100f;
+            TickMusicRow();
+            return b;
+        }
+
+        static bool _installed;
+        static float _installedChecked = -100f;
+
+        /// <summary>Keeps the Included Music button's text and state up to date while Options is open.</summary>
+        static void TickMusicRow()
+        {
+            if (ReferenceEquals(_musicButton, null)) return;
+            if (!_musicButton) { _musicButton = null; _musicButtonText = null; return; }
+            if (!_musicButton.gameObject.activeInHierarchy) return;
+            // the folder is looked at every 3 seconds (and at once when a download ends)
+            MusicPack.State st = MusicPack.Current;
+            if (Time.unscaledTime - _installedChecked > 3f || (st == MusicPack.State.Done && _musicShown != null && _musicShown.StartsWith("Adding")))
+            {
+                _installedChecked = Time.unscaledTime;
+                _installed = MusicPack.Installed;
+            }
+            string label = MusicPack.Label(st, _installed, MusicPack.Received, MusicPack.Total);
+            bool can = MusicPack.CanPress(st, _installed);
+            if (_musicButton.interactable != can) _musicButton.interactable = can;
+            if (_musicButtonText != null && label != _musicShown)
+            {
+                _musicButtonText.text = label;
+                Color c = _musicButtonText.color; c.a = can ? 1f : 0.5f; _musicButtonText.color = c;   // greyed out when it can't be pressed
+                _musicShown = label;
+            }
         }
 
         /// <summary>Copied controls keep the listeners set up in the game's editor; switch those off so a copy only does its own job.</summary>
@@ -777,6 +845,7 @@ namespace DeckSplashRevival
             try { DropdownLists.Tick(); } catch (Exception e) { Log.Exception("dropdown scrolling", e); }
             try { OptionsTabs.Tick(); } catch (Exception e) { Log.Exception("help tab", e); }
             try { Pending.Tick(); } catch (Exception e) { Log.Exception("options apply", e); }
+            try { TickMusicRow(); } catch (Exception e) { Log.Exception("Included Music row", e); }
             if (ReferenceEquals(_fpsDropdown, null)) return;
             if (!_fpsDropdown) { _fpsDropdown = null; _rateDropdown = null; _modeDropdown = null; _typing = false; return; }
             if (!_typing) return;
