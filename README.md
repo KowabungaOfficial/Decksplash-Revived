@@ -1,5 +1,7 @@
 # <img style="width: 52px; height: 52px;" src="images/logo.png"> Decksplash Revived
 
+<a href="https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.18/Decksplash-Revived-1.9.18.zip"><img src="https://img.shields.io/badge/Download-1f6feb?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a> <a href="https://github.com/KowabungaOfficial/Decksplash-Revived/releases/latest"><img src="https://img.shields.io/github/v/release/KowabungaOfficial/Decksplash-Revived?style=for-the-badge&label=Version&color=1f6feb" alt="Current version"></a>
+
 Decksplash is back. Now with modern features including FOV slider, Better Controller Support, More Setting Options, New In-Game Music Player, Loot Box Overhall, More Maps, Bots for Offline and Online, and much more. The game from 2017 is now back!
 
 
