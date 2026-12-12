@@ -130,7 +130,8 @@ Match Settings:
 
 Available from the main menu, directly below Play:
 
-  Name            Enter a player name; Enter saves, Esc cancels.
+  Name            Enter a player name; Enter saves, Esc cancels. Until you do, you
+                  get a made-up skater name.
   Profile Picture Select a PNG or JPG. Everyone in your match sees it next to
                   your name.
   Players         2, 4, 6, 8, 10 or 12 total players in two teams.

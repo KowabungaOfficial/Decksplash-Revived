@@ -563,6 +563,18 @@ static class P
 
 
 
+
+        // ---- 1.9.19: a made-up name until you type one (it was the Windows account name)
+        Check(Identity.NeedsMadeUpName("", false, "JoeTech") && Identity.NeedsMadeUpName(null, true, "JoeTech") && Identity.NeedsMadeUpName("JoeTech", false, "JoeTech")
+              && Identity.NeedsMadeUpName("joetech ", false, "JoeTech") && !Identity.NeedsMadeUpName("JoeTech", true, "JoeTech")
+              && !Identity.NeedsMadeUpName("Kowabunga", false, "JoeTech") && !Identity.NeedsMadeUpName("Kowabunga", false, null),
+              "name: no name, or the Windows account name you never typed in yourself, gets a made-up one; a name you typed (even that one) or any other name stays");
+        var rng = new System.Random(7);
+        var made = Enumerable.Range(0, 500).Select(i => Identity.RandomName(rng)).ToList();
+        bool shapeOk = made.All(n => !n.EndsWith("69") && n.Length <= 16 && System.Text.RegularExpressions.Regex.IsMatch(n, "^[A-Z][a-z]+[A-Z][a-z]+[1-9][0-9]$") && SplitScreen.CleanName(n) == n);
+        Check(shapeOk && made.Distinct().Count() > 300 && Identity.RandomName(new System.Random(3)) == Identity.RandomName(new System.Random(3)),
+              "name: made-up names look like " + string.Join(", ", made.Take(4).ToArray()) + " (two words and a number, at most 16 letters and digits; " + made.Distinct().Count() + " different in 500)");
+
         // ---- 1.9.19: pause from any controller (the game only knew the Xbox 360's Start)
         // every controller profile in the game: the button it calls Start / Menu / Options must be one the menu's Start
         // answers, and its Back / View / Share / Select one the menu's Back answers

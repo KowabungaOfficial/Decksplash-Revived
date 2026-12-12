@@ -100,6 +100,8 @@ namespace DeckSplashRevival
     public static class Config
     {
         public static string PlayerName = "";
+        /// <summary>1.9.19: the player typed their name (Match Settings > Name). Until then the name is a made-up one.</summary>
+        public static bool NameChosen;
         public static int MatchSize = 8;
         public static bool FillWithBots = true;
         public static int BotSkill = 1;
@@ -202,6 +204,7 @@ namespace DeckSplashRevival
             switch (key)
             {
                 case "playername": PlayerName = val; break;
+                case "namechosen": NameChosen = ParseBool(val, NameChosen); break;
                 case "matchsize": MatchSize = ParseInt(val, MatchSize); break;
                 case "fillwithbots": FillWithBots = ParseBool(val, FillWithBots); break;
                 case "botskill": BotSkill = ParseSkill(val, BotSkill); break;
@@ -380,8 +383,10 @@ namespace DeckSplashRevival
                 sb.AppendLine("SettingsVersion=" + Runtime.Version);
                 sb.AppendLine();
                 sb.AppendLine("[Player]");
-                sb.AppendLine("; Your name in matches. Leave blank to use your Windows user name.");
+                sb.AppendLine("; Your name in matches. Leave blank to get a made-up one (kept until you change it).");
                 sb.AppendLine("PlayerName=" + PlayerName);
+                sb.AppendLine("; Set when you type your name in-game (Match Settings > Name).");
+                sb.AppendLine("NameChosen=" + B(NameChosen));
                 sb.AppendLine();
                 sb.AppendLine("; Go straight to the main menu: no Bossa Studios logo (from the next start), no controller-recommended screen and no 'press any button' title screen.");
                 sb.AppendLine("SkipTitleScreen=" + B(SkipTitleScreen));
@@ -517,13 +522,45 @@ namespace DeckSplashRevival
             {
                 Config.EnsureLoaded();
                 if (TestDriver.Active) return "Test " + TestDriver.Role;
+                // 1.9.19: with no name typed in, a made-up one (it was the Windows account name, which showed everyone the
+                // name you log in to Windows with). It is saved, so it stays the same until you change it.
+                if (NeedsMadeUpName(Config.PlayerName, Config.NameChosen, WindowsName()))
+                {
+                    string old = Config.PlayerName;
+                    Config.PlayerName = RandomName(new System.Random());
+                    Config.Save();
+                    Log.Info("Player name: made up '" + Config.PlayerName + "'" + (Util.Blank(old) ? "" : " (was the Windows account name)") + " - Match Settings > Name changes it");
+                }
                 string n = Config.PlayerName;
-                if (Util.Blank(n)) { try { n = Environment.UserName; } catch { n = null; } }
                 if (Util.Blank(n)) n = "Skater";
                 n = n.Trim();
                 if (n.Length > 24) n = n.Substring(0, 24);
                 return n;
             }
+        }
+
+        static string WindowsName() { try { return Environment.UserName; } catch { return null; } }
+
+        /// <summary>No name, or (from older versions, which used it when none was typed in) the Windows account name
+        /// the player never chose themselves.</summary>
+        public static bool NeedsMadeUpName(string name, bool chosen, string windowsName)
+        {
+            if (Util.Blank(name)) return true;
+            return !chosen && !Util.Blank(windowsName) && string.Equals(name.Trim(), windowsName.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static readonly string[] NameStarts = { "Rad", "Gnarly", "Swift", "Lucky", "Sly", "Wild", "Chill", "Neon", "Turbo", "Fuzzy", "Sunny", "Rusty", "Cosmic", "Mighty", "Sneaky", "Funky", "Crispy", "Jolly", "Zippy", "Salty" };
+        static readonly string[] NameEnds = { "Kickflip", "Grind", "Ollie", "Wheelie", "Deck", "Ramp", "Splash", "Truck", "Nollie", "Shuvit", "Carver", "Rider", "Bail", "Manual", "Slide", "Halfpipe", "Bomber", "Drop", "Wave", "Comet" };
+
+        /// <summary>A made-up skater name: two words and a number, like "GnarlyKickflip42" (letters and digits only, at most 16).</summary>
+        public static string RandomName(System.Random rng)
+        {
+            string n;
+            int number;
+            do number = rng.Next(10, 100); while (number == 69);
+            do n = NameStarts[rng.Next(NameStarts.Length)] + NameEnds[rng.Next(NameEnds.Length)] + number;
+            while (n.Length > 16);
+            return n;
         }
 
         public static void ApplyToPhotonPlayer()
@@ -540,6 +577,7 @@ namespace DeckSplashRevival
             if (n.Length > 24) n = n.Substring(0, 24);
             if (n.Length == 0) return;
             Config.PlayerName = n;
+            Config.NameChosen = true;   // 1.9.19: kept as it is from now on, whatever it is
             Config.Save();
             ApplyToPhotonPlayer();
             try { Data.UserInfoLoader.Save(new Bossa.Skateyboard.Data.UserInfo { Name = n, ID = Id }); } catch (Exception e) { Log.Exception("save user info", e); }
