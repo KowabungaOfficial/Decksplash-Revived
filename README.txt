@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.21
+DECKSPLASH REVIVED 1.9.22
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -31,7 +31,7 @@ The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
 
 
-NEW IN 1.9.21
+NEW IN 1.9.22
 -------------
 * THE DEVELOPERS' UNFINISHED MAPS, FINISHED. The game has three maps it never finished:
   their loading pictures say "UNDER CONSTRUCTION". The Strip was in the game's map list as
@@ -65,14 +65,20 @@ NEW IN 1.9.21
   overview of each (drawn outside the game) and all ten new maps' loading pictures.
   Match Settings > Maps: Classic Maps Only is now the game's four finished arenas (the
   grey Strip used to count as one); a saved choice that names The Strip still works.
+* Free Skate's map grid is five across now, so all 13 maps fit on one page (LB / RB turn
+  the page if there are ever more than 15).
+* Online: 1.9.22 plays with 1.9.22.
+
+
+NEW IN 1.9.21
+-------------
 * FREE SKATE: PICK A MAP BY ITS PICTURE. Play > Free Skate now shows "SELECT A MAP": a tile
   for every map with its picture and name (the game's maps with their arena pictures, the
   new maps with theirs), a Random tile on the left, and the picked map's name and
   description at the bottom. Made from the game's own parts: the Customise Deck screen's
   blue panel and rounded boxes, its orange for the picked tile, the menu's brush font.
   D-pad / stick / arrow keys move around it, A / Enter / a click starts Free Skate there,
-  B / Esc goes back; all 13 maps fit on one page (5 across); LB / RB turn the page if
-  there are ever more than 15.
+  B / Esc goes back; LB / RB turn the page if there are ever more maps than fit (12).
 * TURN THE BOARD IN CUSTOMISE DECK, on the main menu and in the pause menu (online,
   offline, split-screen, Free Skate): drag it with the mouse (left button anywhere outside
   the list, or the right button anywhere), or push a controller's right stick. Switching
@@ -641,7 +647,7 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
-* 1.9.21's finished maps (The Strip, Prism, Trinity) could not be played here (no Windows,
+* 1.9.22's finished maps (The Strip, Prism, Trinity) could not be played here (no Windows,
   no game window). Checked outside the game: each map is built by the same code the game
   runs and checked - 8 spawns a team on solid ground, boosts on the ground, every grind,
   the landing zone and everything paintable inside the play area, the paint area inside
