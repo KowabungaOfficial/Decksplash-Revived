@@ -1,9 +1,12 @@
-// Decksplash Revived 1.9.14 - self-test 8: anti-aliasing in the game (one copy, no network).
-// In the main menu: draws a white triangle on black with a test camera set up like the game's camera, at MSAA off / 2x /
-// 4x / 8x, and counts the grey steps along its edges (MSAA with n samples gives up to n-1 steps; none without it), also in
-// the game's own deferred rendering and through the post-processing. Then in an offline match on Plaza, with the game
-// paused (ambient occlusion on throughout; 1.9.20: with MSAA it used to whiten everything): the same picture with no anti-aliasing, FXAA, TAA at three sharpness settings, forward rendering alone, and MSAA
-// 2x / 4x / 8x - how much fine edge detail each leaves (jagged edges are fine detail), the frame rate, and a picture of each.
+// Decksplash Revived 1.9.24 - self-test 8: anti-aliasing and render scale in the game (one copy, no network).
+// 1.9.24: MSAA is gone (it needed forward rendering, which changed the game's look); SMAA (a native plugin, after the
+// game's post-processing) and render scale (the world drawn bigger and shrunk to the screen) took its place. Both must
+// leave the game's picture as it is - same brightness, same colours, same place for everything - and only smooth edges.
+// In the main menu (held still): the game's own picture, SMAA Low / Medium / High / Ultra, render scale 150% and 200%,
+// 200% with SMAA, TAA with and without render scale, and render scale on a camera that draws only the left half of the
+// screen (as in split screen). Then in an offline match (the game paused): no anti-aliasing, FXAA, TAA, SMAA, render
+// scale - how bright each is, how much it differs from the game's own picture, how much fine edge detail it leaves (jagged
+// edges are fine detail), the frame rate, and a picture of each (Online Self-Test folder).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -15,7 +18,7 @@ namespace DeckSplashRevival
 {
     public static partial class TestDriver
     {
-        static bool _gfxRunning, _gfxDone;
+        static bool _gfxDone;
 
         static void GraphicsTest()
         {
@@ -25,25 +28,25 @@ namespace DeckSplashRevival
                     if (MainMenuReady && Time.unscaledTime - _start > 4f)
                     {
                         _gfxDone = false;
-                        TestRunner.Run(MsaaProbe());
-                        Next("MSAA sample test in the main menu");
+                        TestRunner.Run(MenuLook());
+                        Next("SMAA and render scale in the main menu");
                     }
                     break;
                 case 1:
                     if (_gfxDone)
                     {
-                        Config.Maps = "Plaza";
+                        Config.Maps = "Observatory";             // 1.9.24: the game's lights (33) and its thick fog (the match may pick another map)
                         CallMenu("OnOfflineChoice", 0);
-                        Next("started an offline match on Plaza");
+                        Next("started an offline match");
                     }
-                    else if (InStep > 120f) { Fail("the MSAA test didn't finish"); Finish(); }
+                    else if (InStep > 240f) { Fail("the main menu pictures didn't finish"); Finish(); }
                     break;
                 case 2:
                     if (_playing && InStep > 10f && Camera.allCameras.Any(c => c.GetComponent<Game.Multiplayer.Camera.GameCamera>() != null))
                     {
                         _gfxDone = false;
                         TestRunner.Run(MapTests());
-                        Next("anti-aliasing in the match (the game is paused meanwhile)");
+                        Next("anti-aliasing and render scale in the match (the game is paused meanwhile)");
                     }
                     else if (InStep > 150f) { Fail("the match didn't start in 150 s"); Finish(); }
                     break;
@@ -54,254 +57,272 @@ namespace DeckSplashRevival
             }
         }
 
-        // ---------------- MSAA in the main menu ----------------
-        const int ProbeLayer = 31;
-
-        static IEnumerator MsaaProbe()
+        public static string Describe(Camera cam)
         {
-            int savedMsaa = Config.Msaa;
+            if (cam == null) return "none";
+            return cam.name + ": " + cam.actualRenderingPath + (cam.hdr ? ", HDR" : "") + (cam.targetTexture != null ? ", into " + cam.targetTexture.name : "");
+        }
+
+        /// <summary>Average brightness (0-255, Rec. 709 weights) of the whole picture and of its middle third.</summary>
+        public static void Brightness(Color32[] px, int w, int h, out double all, out double middle)
+        {
+            double sa = 0, sm = 0; int nm = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Color32 c = px[y * w + x];
+                    double l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+                    sa += l;
+                    if (x >= w / 3 && x < 2 * w / 3 && y >= h / 3 && y < 2 * h / 3) { sm += l; nm++; }
+                }
+            all = sa / Math.Max(1, w * h);
+            middle = sm / Math.Max(1, nm);
+        }
+
+        /// <summary>Waits until SMAA's shaders for level are made (they compile on a worker thread the first time).</summary>
+        static IEnumerator SmaaReady(int level)
+        {
+            Smaa.TestLevel = level;
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 20f && Smaa.QualityState(level) != 4 && Smaa.QualityState(level) != 3) yield return null;
+            Say("SMAA " + Smaa.Names[level] + ": " + (Smaa.QualityState(level) == 4 ? "ready" : "not ready") + " after " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " s - " + Smaa.Status);
+        }
+
+        // ---------------- the main menu, held still ----------------
+        static IEnumerator MenuLook()
+        {
             Camera game = Camera.allCameras.FirstOrDefault(c => c.GetComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>() != null) ?? Camera.main;
-            if (game == null) { Fail("no menu camera to copy"); _gfxDone = true; yield break; }
-            Say("menu camera as the game made it: " + Msaa.Describe(game));
-            GameObject tri = ProbeTriangle();
-            GameObject camGo = new GameObject("DSR_ProbeCamera");
-            Camera probe = camGo.AddComponent<Camera>();
-            Dictionary<int, int> levels = new Dictionary<int, int>();
-            foreach (int n in new[] { 0, 2, 4, 8 })
+            if (game == null) { Fail("menu: no menu camera"); _gfxDone = true; yield break; }
+            Say("menu: " + Describe(game) + "; cameras drawing to the screen: " + string.Join(", ", Camera.allCameras.Where(c => c.targetTexture == null).Select(c => Describe(c) + " depth " + c.depth).ToArray())
+                + "; screen " + Screen.width + "x" + Screen.height + "; " + SystemInfo.graphicsDeviceName + ", " + SystemInfo.graphicsDeviceVersion);
+            Check(Smaa.Available, "SMAA can run here: " + (Smaa.Available ? "dsr_smaa.dll loaded" : Smaa.Unavailable));
+            RenderingPath path0 = game.actualRenderingPath; bool hdr0 = game.hdr; Rect rect0 = game.rect;
+            PostFx.TestAntiAliasing = 0;                 // TAA's jitter would make the pictures differ by themselves
+            float savedScale = Time.timeScale;
+            Time.timeScale = 0f;                         // the menu camera circles: hold everything still
+            var plan = new[]
             {
-                Config.Msaa = n;
-                Msaa.Apply();
-                for (int i = 0; i < 4; i++) yield return null;
-                SetUpProbe(probe, game);
+                new { Name = "the game's own picture", Smaa = 0, Scale = 100, Aa = 0, Fxaa = 0, Half = false },     // 0
+                new { Name = "SMAA Low", Smaa = 1, Scale = 100, Aa = 0, Fxaa = 0, Half = false },                    // 1
+                new { Name = "SMAA Medium", Smaa = 2, Scale = 100, Aa = 0, Fxaa = 0, Half = false },                 // 2
+                new { Name = "SMAA High", Smaa = 3, Scale = 100, Aa = 0, Fxaa = 0, Half = false },                   // 3
+                new { Name = "SMAA Ultra", Smaa = 4, Scale = 100, Aa = 0, Fxaa = 0, Half = false },                  // 4
+                new { Name = "render scale 150%", Smaa = 0, Scale = 150, Aa = 0, Fxaa = 0, Half = false },           // 5
+                new { Name = "render scale 200%", Smaa = 0, Scale = 200, Aa = 0, Fxaa = 0, Half = false },           // 6
+                new { Name = "render scale 200% + SMAA High", Smaa = 3, Scale = 200, Aa = 0, Fxaa = 0, Half = false },// 7
+                new { Name = "the game's own picture again", Smaa = 0, Scale = 100, Aa = 0, Fxaa = 0, Half = false },// 8
+                new { Name = "TAA (the game's)", Smaa = 0, Scale = 100, Aa = 6, Fxaa = 0, Half = false },            // 9
+                new { Name = "TAA + render scale 150%", Smaa = 0, Scale = 150, Aa = 6, Fxaa = 0, Half = false },     // 10
+                new { Name = "left half of the screen", Smaa = 0, Scale = 100, Aa = 0, Fxaa = 0, Half = true },      // 11
+                new { Name = "left half of the screen, render scale 200% + SMAA High", Smaa = 3, Scale = 200, Aa = 0, Fxaa = 0, Half = true }, // 12
+                new { Name = "FXAA High (the game's)", Smaa = 0, Scale = 100, Aa = 4, Fxaa = 0, Half = false },         // 13
+                new { Name = "TAA + FXAA High", Smaa = 0, Scale = 100, Aa = 6, Fxaa = 4, Half = false },                // 14
+                new { Name = "TAA + SMAA High", Smaa = 3, Scale = 100, Aa = 6, Fxaa = 0, Half = false },                // 15
+                new { Name = "FXAA High + SMAA High", Smaa = 3, Scale = 100, Aa = 4, Fxaa = 0, Half = false },          // 16
+                new { Name = "TAA + FXAA High + SMAA High", Smaa = 3, Scale = 100, Aa = 6, Fxaa = 4, Half = false },    // 17
+            };
+            Look[] looks = new Look[plan.Length];
+            bool sizeOk = true, pathOk = true;
+            string sizeNote = "", pathNote = "";
+            int runs0 = Smaa.Runs;
+            for (int k = 0; k < plan.Length; k++)
+            {
+                var p = plan[k];
+                if (p.Smaa > 0) yield return SmaaReady(p.Smaa);
+                Smaa.TestLevel = p.Smaa;
+                RenderScale.TestPercent = p.Scale;
+                PostFx.TestAntiAliasing = p.Aa; PostFx.TestFxaa = p.Fxaa;
+                game.rect = p.Half ? new Rect(0f, 0f, 0.5f, 1f) : rect0;
+                PostFx.ApplyAll();
+                for (int i = 0; i < 30; i++) yield return null;
+                int presented0 = RenderScale.Presented, smaa0 = Smaa.Runs, fx0 = FxaaOnTaa.Runs;
+                for (int i = 0; i < 30; i++) yield return null;
+                // between frames (where the game's code runs) the camera draws to the screen at the screen's size
+                if (p.Scale != 100 && (game.targetTexture != null || game.pixelWidth != Mathf.RoundToInt(Screen.width * game.rect.width)))
+                { sizeOk = false; sizeNote += p.Name + ": " + game.pixelWidth + " wide, " + Describe(game) + "; "; }
+                if (game.actualRenderingPath != path0 || game.hdr != hdr0) { pathOk = false; pathNote += p.Name + ": " + Describe(game) + "; "; }
+                int presented = RenderScale.Presented - presented0, smaaRuns = Smaa.Runs - smaa0;
                 Texture2D tex = null;
-                yield return Grab(ProbeRect(), t => tex = t);
-                levels[n] = GreySteps(tex);
-                SavePng(tex, "graphics msaa " + (n == 0 ? "off" : n + "x"));
-                Say("MSAA " + (n == 0 ? "off" : n + "x") + ": " + levels[n] + " grey steps on the edges; " + Msaa.Describe(game) + "; test camera " + probe.actualRenderingPath);
+                yield return Grab(new Rect(0, 0, Screen.width, Screen.height), t => tex = t);
+                Look l = Measure(tex);
+                l.Name = p.Name; l.Presented = presented; l.SmaaRuns = smaaRuns; l.FxaaRuns = FxaaOnTaa.Runs - fx0;
+                looks[k] = l;
+                SavePng(tex, "menu " + (k + 1) + " " + p.Name.Replace("%", "").Replace("+", "and").Replace("'", ""));
+                Say("menu " + (k + 1) + ", " + p.Name + ": brightness " + l.Mean.ToString("0.00") + ", fine detail " + l.Detail.ToString("0.0")
+                    + (p.Scale != 100 ? ", drawn at " + RenderScale.LastSize + " and put on the screen in " + presented + " of 30 frames" : "")
+                    + (p.Smaa > 0 ? ", SMAA in " + smaaRuns + " of 30 frames" : "")
+                    + (p.Fxaa > 0 ? ", FXAA on top of TAA in " + l.FxaaRuns + " of 30 frames" : "")
+                    + (CameraFinish.LastProblem != null ? "; problem: " + CameraFinish.LastProblem : ""));
+                CameraFinish.LastProblem = null;
+                UnityEngine.Object.Destroy(tex);
             }
-            Check(levels[0] == 0, "MSAA off: the edges are hard (no grey steps: " + levels[0] + ")");
-            Check(levels[2] >= 1, "MSAA 2x smooths the edges (" + levels[2] + " grey step" + (levels[2] == 1 ? "" : "s") + ", 1 expected)");
-            Check(levels[4] >= 2 && levels[4] > levels[2], "MSAA 4x smooths them more (" + levels[4] + " grey steps, 3 expected)");
-            Check(levels[8] >= 4 && levels[8] > levels[4], "MSAA 8x smooths them most (" + levels[8] + " grey steps, 7 expected)"
-                  + (levels[8] <= levels[4] ? " - this graphics card may not do 8x" : ""));
-            Check(game.actualRenderingPath == RenderingPath.Forward && !game.hdr, "with MSAA on, the menu camera draws in forward rendering without HDR (" + Msaa.Describe(game) + ")");
+            game.rect = rect0;
+            PostFx.TestFxaa = -1;
+            Smaa.TestLevel = -1; RenderScale.TestPercent = 0;
+            Time.timeScale = savedScale;
+            PostFx.TestAntiAliasing = -1;
+            PostFx.ApplyAll();
+            for (int i = 0; i < 5; i++) yield return null;
 
-            // the game's own deferred rendering, MSAA 8x on: nothing (why forward rendering is needed)
-            SetUpProbe(probe, game);
-            probe.renderingPath = RenderingPath.DeferredShading;
-            Texture2D def = null;
-            yield return Grab(ProbeRect(), t => def = t);
-            int deferredSteps = GreySteps(def);
-            Say("MSAA 8x with the game's deferred rendering: " + deferredSteps + " grey steps (Unity can't multisample deferred rendering)");
-
-            // through the post-processing (as every game camera draws), with its own effects off
-            SetUpProbe(probe, game);
-            var beh = game.GetComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>();
-            UnityEngine.PostProcessing.PostProcessingProfile plainProfile = null;
-            Texture2D plainMsaa = null;
-            if (beh != null && beh.Profile != null && beh.Profile.UnityProfile() != null)
+            Look own = looks[0];
+            Func<int, string> vs = k => Pct(looks[k].Mean, own.Mean) + " brighter, differs by " + BlockDifference(looks[k], own).ToString("0.00") + " of 255, alike "
+                                        + Alike(looks[k], own).ToString("0.000");
+            Check(Math.Abs(looks[8].Mean / Math.Max(0.001, own.Mean) - 1.0) < 0.005 && BlockDifference(looks[8], own) < 0.5,
+                  "menu: the menu held still for the pictures (the game's picture again: " + vs(8) + ")");
+            Check(looks.Skip(1).Take(4).All(l => l.SmaaRuns >= 25), "SMAA ran in the menu pictures (" + string.Join(", ", looks.Skip(1).Take(4).Select(l => l.SmaaRuns.ToString()).ToArray()) + " of 30 frames)"
+                  + "; plugin: " + Smaa.Status);
+            for (int k = 1; k <= 4; k++)
+                Check(Math.Abs(looks[k].Mean / Math.Max(0.001, own.Mean) - 1.0) < 0.005 && BlockDifference(looks[k], own) < 1.0 && Alike(looks[k], own) > 0.99,
+                      plan[k].Name + " keeps the game's picture: " + vs(k));
+            Check(looks[3].Detail < own.Detail * 0.995,
+                  "SMAA smooths edges: fine detail " + string.Join(" -> ", looks.Take(5).Select(l => l.Detail.ToString("0.0")).ToArray()) + " (the game's own, Low, Medium, High, Ultra)");
+            for (int k = 5; k <= 7; k++)
+                Check(Math.Abs(looks[k].Mean / Math.Max(0.001, own.Mean) - 1.0) < 0.01 && BlockDifference(looks[k], own) < 2.0 && Alike(looks[k], own) > 0.97,
+                      plan[k].Name + " keeps the game's picture: " + vs(k));
+            Check(looks[5].Presented >= 25 && looks[6].Presented >= 25 && looks[7].Presented >= 25,
+                  "render scale: the bigger picture is put on the screen every frame (" + looks[5].Presented + ", " + looks[6].Presented + ", " + looks[7].Presented + " of 30)");
+            Check(sizeOk, "render scale: between frames the menu camera draws to the screen at the screen's size, so the game's mouse and screen positions are unchanged" + (sizeOk ? "" : " - " + sizeNote));
+            Check(pathOk, "SMAA and render scale leave the menu camera drawing as the game made it (" + Describe(game) + ")" + (pathOk ? "" : " - " + pathNote));
+            Check(Math.Abs(looks[10].Mean / Math.Max(0.001, looks[9].Mean) - 1.0) < 0.01 && BlockDifference(looks[10], looks[9]) < 2.0 && Alike(looks[10], looks[9]) > 0.97,
+                  "TAA + render scale 150% keeps TAA's picture: " + Pct(looks[10].Mean, looks[9].Mean) + ", differs by " + BlockDifference(looks[10], looks[9]).ToString("0.00")
+                  + ", alike " + Alike(looks[10], looks[9]).ToString("0.000"));
+            double halfDiff = BlockDifference(looks[12], looks[11], looks[11].W / 2 - 8);
+            double halfAlike = Alike(looks[12], looks[11], looks[11].W / 2 - 8);
+            Check(halfDiff < 2.0 && halfAlike > 0.97 && looks[12].Presented >= 25,
+                  "render scale on a camera drawing half the screen (as in split screen) puts its picture in that half, the right way up: differs by " + halfDiff.ToString("0.00")
+                  + ", alike " + halfAlike.ToString("0.000") + (RenderScale.Fallbacks > 0 ? " (" + RenderScale.Fallbacks + " frames drawn the simple way)" : ""));
+            // 1.9.24: TAA, FXAA and SMAA together - each keeps the picture of the anti-aliasing under it, and smooths more
+            Func<int, int, string> on = (k, b) => Pct(looks[k].Mean, looks[b].Mean) + ", differs by " + BlockDifference(looks[k], looks[b]).ToString("0.00") + ", alike " + Alike(looks[k], looks[b]).ToString("0.000")
+                                                  + ", fine detail " + looks[b].Detail.ToString("0.0") + " -> " + looks[k].Detail.ToString("0.0");
+            foreach (var pair in new[] { new[] { 14, 9 }, new[] { 15, 9 }, new[] { 16, 13 }, new[] { 17, 9 } })
             {
-                plainProfile = UnityEngine.Object.Instantiate(beh.Profile.UnityProfile());
-                plainProfile.antialiasing.enabled = false; plainProfile.ambientOcclusion.enabled = false; plainProfile.bloom.enabled = false;
-                plainProfile.colorGrading.enabled = false; plainProfile.vignette.enabled = false; plainProfile.userLut.enabled = false;
-                var pb = camGo.AddComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>();
-                pb.Profile = new Game.Multiplayer.Camera.PostProcessProfileDefinition(plainProfile);
-                for (int i = 0; i < 3; i++) yield return null;
-                Texture2D post = null;
-                yield return Grab(ProbeRect(), t => post = t);
-                plainMsaa = post;
-                int postSteps = GreySteps(post);
-                Check(postSteps >= 4, "MSAA 8x still smooths the edges after the game's post-processing (" + postSteps + " grey steps)");
+                int k = pair[0], b = pair[1];
+                Check(Math.Abs(looks[k].Mean / Math.Max(0.001, looks[b].Mean) - 1.0) < 0.005 && BlockDifference(looks[k], looks[b]) < 1.0 && Alike(looks[k], looks[b]) > 0.99
+                      && looks[k].Detail < looks[b].Detail,
+                      plan[k].Name + " keeps " + plan[b].Name + "'s picture and smooths it more: " + on(k, b));
             }
-            else Say("note: the menu camera has no post-processing profile; the post-processing pass was not tried");
-
-            // 1.9.20: ambient occlusion on with MSAA 8x used to turn the whole picture white (its copy of the multisampled
-            // picture came back white). The probe's background is black: it must stay black.
-            if (plainProfile != null)
-            {
-                PostFx.TestPlain = true; PostFx.TestAo = 1;
-                plainProfile.ambientOcclusion.enabled = true;
-                SetUpProbe(probe, game);
-                int before = MsaaAo.Composited;
-                for (int i = 0; i < 4; i++) yield return null;
-                Texture2D aoPic = null;
-                yield return Grab(ProbeRect(), t => aoPic = t);
-                SavePng(aoPic, "graphics msaa 8x ambient occlusion");
-                Color32[] px = aoPic.GetPixels32();
-                int w = aoPic.width, h = aoPic.height, bright = 0, n = 0;
-                for (int y = 0; y < h; y += 4)
-                    for (int x = 0; x < w; x += 4)
-                    {
-                        if (x > w / 5 && x < w * 4 / 5 && y > h / 6 && y < h * 5 / 6) continue;   // around the triangle only
-                        n++;
-                        if (px[y * w + x].r > 40) bright++;
-                    }
-                Check(n > 0 && bright * 20 < n, "ambient occlusion with MSAA 8x keeps the picture: the black background stays black ("
-                      + bright + " of " + n + " background points bright; it used to come out white)");
-                // 1.9.22: ...and the white triangle stays white (1.9.20's way came out black)
-                int lit = 0, litPlain = 0, m = 0;
-                Color32[] plainPx = plainMsaa != null ? plainMsaa.GetPixels32() : null;
-                for (int y = h / 6; y < h * 5 / 6; y += 3)
-                    for (int x = w / 5; x < w * 4 / 5; x += 3)
-                    {
-                        m++;
-                        if (px[y * w + x].r > 200) lit++;
-                        if (plainPx != null && plainPx.Length == px.Length && plainPx[y * w + x].r > 200) litPlain++;
-                    }
-                Check(lit > 0 && (plainPx == null || lit * 10 >= litPlain * 8), "...and the white triangle stays white (" + lit + " white points with the shading on, "
-                      + (plainPx != null ? litPlain + " without" : "no picture without") + "; 1.9.20's way came out black)");
-                Check(MsaaAo.Composited > before, "...the shading is multiplied into the finished picture (" + (MsaaAo.Composited - before) + " frames"
-                      + (MsaaAo.LastProblem != null ? "; problem: " + MsaaAo.LastProblem : "") + ")");
-                PostFx.TestPlain = false; PostFx.TestAo = -1;
-            }
-
-            UnityEngine.Object.Destroy(camGo);
-            UnityEngine.Object.Destroy(tri);
-            if (plainProfile != null) UnityEngine.Object.Destroy(plainProfile);
-            Config.Msaa = savedMsaa;
-            Msaa.Apply();
-            yield return null;
-            Check(game.actualRenderingPath == (savedMsaa > 0 ? RenderingPath.Forward : RenderingPath.DeferredShading),
-                  "MSAA back to " + (savedMsaa > 0 ? savedMsaa + "x" : "off") + ": the menu camera is back as it was (" + Msaa.Describe(game) + ")");
+            Check(looks[14].FxaaRuns >= 25 && looks[17].FxaaRuns >= 25 && looks[15].FxaaRuns == 0 && looks[16].FxaaRuns == 0,
+                  "FXAA on top of TAA ran when both were on (" + looks[14].FxaaRuns + ", " + looks[17].FxaaRuns + " of 30 frames) and only then");
+            Check(game.rect == rect0 && game.targetTexture == null, "menu camera back as it was (" + Describe(game) + ", rect " + game.rect + ")");
             _gfxDone = true;
         }
 
-        static Rect ProbeRect()
-        {
-            return new Rect(0, 0, Mathf.Floor(Screen.width * 0.4f), Mathf.Floor(Screen.height * 0.4f));
-        }
+        static string Pct(double a, double b) { return ((a / Math.Max(0.001, b) - 1.0) * 100.0).ToString("+0.0;-0.0") + "%"; }
 
-        static void SetUpProbe(Camera probe, Camera like)
-        {
-            probe.CopyFrom(like);                       // rendering path, HDR and the rest, as the mod set the game's camera
-            probe.enabled = true;
-            probe.targetTexture = null;
-            probe.cullingMask = 1 << ProbeLayer;
-            probe.clearFlags = CameraClearFlags.SolidColor;
-            probe.backgroundColor = Color.black;
-            probe.depth = 100f;
-            probe.rect = new Rect(0f, 0f, 0.4f, 0.4f);
-            probe.orthographic = false;                 // (an orthographic camera can't draw deferred; the game's can)
-            probe.fieldOfView = 40f;
-            probe.nearClipPlane = 0.1f; probe.farClipPlane = 50f;
-            probe.transform.position = new Vector3(0f, -5000f, 0f);
-            probe.transform.rotation = Quaternion.identity;
-        }
-
-        /// <summary>A white triangle with one long, nearly flat edge and two steep ones, in front of the probe camera.</summary>
-        static GameObject ProbeTriangle()
-        {
-            GameObject go = new GameObject("DSR_ProbeTriangle");
-            go.layer = ProbeLayer;
-            go.transform.position = new Vector3(0f, -5000f, 5f);
-            Mesh m = new Mesh();
-            m.vertices = new[] { new Vector3(-1.6f, -0.8f, 0f), new Vector3(0.1f, 0.85f, 0f), new Vector3(1.6f, -0.55f, 0f) };
-            m.triangles = new[] { 0, 1, 2, 0, 2, 1 };
-            m.colors = new[] { Color.white, Color.white, Color.white };
-            m.RecalculateBounds();
-            go.AddComponent<MeshFilter>().sharedMesh = m;
-            Shader sh = Shader.Find("UI/Default") ?? Shader.Find("Sprites/Default");
-            Material mat = new Material(sh);
-            mat.color = Color.white;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            return go;
-        }
-
-        /// <summary>How many different greys there are between black and white (each needs a few pixels).</summary>
-        public static int GreySteps(Texture2D tex)
-        {
-            if (tex == null) return -1;
-            Color32[] px = tex.GetPixels32();
-            int[] hist = new int[256];
-            foreach (Color32 c in px) hist[c.r]++;
-            return GreySteps(hist);
-        }
-
-        public static int GreySteps(int[] hist)
-        {
-            int steps = 0, run = 0;
-            for (int v = 12; v <= 243; v++)
-            {
-                if (hist[v] > 0) run += hist[v];
-                else { if (run >= 3) steps++; run = 0; }
-            }
-            if (run >= 3) steps++;
-            return steps;
-        }
+        class Look { public string Name; public double Detail, Mean; public float Fps; public byte[] Grey; public int W, H; public int Presented, SmaaRuns, FxaaRuns; }
 
         // ---------------- in a match ----------------
-        class Look { public string Name; public double Detail; public float Fps; public byte[] Grey; public int W, H; }
-
         static IEnumerator MapTests()
         {
             Camera game = Camera.allCameras.FirstOrDefault(c => c.GetComponent<Game.Multiplayer.Camera.GameCamera>() != null);
             string map = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            Say("map: " + map + "; game camera as made: " + Msaa.Describe(game));
-            int savedMsaa = Config.Msaa, savedVsync = QualitySettings.vSyncCount, savedFps = Application.targetFrameRate;
+            Say("map: " + map + "; game camera as made: " + Describe(game) + "; its scripts in order: "
+                + string.Join(", ", game.GetComponents<MonoBehaviour>().Select(m => m.GetType().Name + (m.enabled ? "" : " (off)")).ToArray()));
+            int savedVsync = QualitySettings.vSyncCount, savedFps = Application.targetFrameRate;
             float savedScale = Time.timeScale;
             Time.timeScale = 0f;                         // everything holds still, so the pictures can be compared
             QualitySettings.vSyncCount = 0;
-            PostFx.TestAo = 1;                           // 1.9.20: ambient occlusion on in every picture (with MSAA it used to whiten everything)
-            int composited0 = MsaaAo.Composited;
             List<Look> looks = new List<Look>();
             var plan = new[]
             {
-                new { Name = "no anti-aliasing", Aa = 0, Sharp = 0.3f, Msaa = 0, Forward = false },
-                new { Name = "FXAA High", Aa = 4, Sharp = 0.3f, Msaa = 0, Forward = false },
-                new { Name = "TAA, sharpness 0", Aa = 6, Sharp = 0f, Msaa = 0, Forward = false },
-                new { Name = "TAA, sharpness 0.3", Aa = 6, Sharp = 0.3f, Msaa = 0, Forward = false },
-                new { Name = "TAA, sharpness 3", Aa = 6, Sharp = 3f, Msaa = 0, Forward = false },
-                new { Name = "forward rendering, no anti-aliasing", Aa = 0, Sharp = 0.3f, Msaa = 0, Forward = true },
-                new { Name = "MSAA 2x", Aa = 0, Sharp = 0.3f, Msaa = 2, Forward = true },
-                new { Name = "MSAA 4x", Aa = 0, Sharp = 0.3f, Msaa = 4, Forward = true },
-                new { Name = "MSAA 8x", Aa = 0, Sharp = 0.3f, Msaa = 8, Forward = true },
-                new { Name = "MSAA 8x + TAA", Aa = 6, Sharp = 0.3f, Msaa = 8, Forward = true },
+                new { Name = "no anti-aliasing", Aa = 0, Sharp = 0.3f, Smaa = 0, Scale = 100, Fxaa = 0 },        // 0
+                new { Name = "FXAA High", Aa = 4, Sharp = 0.3f, Smaa = 0, Scale = 100, Fxaa = 0 },               // 1
+                new { Name = "TAA, sharpness 0", Aa = 6, Sharp = 0f, Smaa = 0, Scale = 100, Fxaa = 0 },          // 2
+                new { Name = "TAA, sharpness 0.3", Aa = 6, Sharp = 0.3f, Smaa = 0, Scale = 100, Fxaa = 0 },      // 3
+                new { Name = "TAA, sharpness 3", Aa = 6, Sharp = 3f, Smaa = 0, Scale = 100, Fxaa = 0 },          // 4
+                new { Name = "SMAA Low", Aa = 0, Sharp = 0.3f, Smaa = 1, Scale = 100, Fxaa = 0 },                // 5
+                new { Name = "SMAA High", Aa = 0, Sharp = 0.3f, Smaa = 3, Scale = 100, Fxaa = 0 },               // 6
+                new { Name = "SMAA Ultra", Aa = 0, Sharp = 0.3f, Smaa = 4, Scale = 100, Fxaa = 0 },              // 7
+                new { Name = "render scale 150%", Aa = 0, Sharp = 0.3f, Smaa = 0, Scale = 150, Fxaa = 0 },       // 8
+                new { Name = "render scale 200%", Aa = 0, Sharp = 0.3f, Smaa = 0, Scale = 200, Fxaa = 0 },       // 9
+                new { Name = "render scale 200% + SMAA High", Aa = 0, Sharp = 0.3f, Smaa = 3, Scale = 200, Fxaa = 0 }, // 10
+                new { Name = "TAA + render scale 150%", Aa = 6, Sharp = 0.3f, Smaa = 0, Scale = 150, Fxaa = 0 }, // 11
+                new { Name = "no anti-aliasing again", Aa = 0, Sharp = 0.3f, Smaa = 0, Scale = 100, Fxaa = 0 },  // 12
+                new { Name = "TAA + FXAA High", Aa = 6, Sharp = 0.3f, Smaa = 0, Scale = 100, Fxaa = 4 },           // 13
+                new { Name = "TAA + SMAA High", Aa = 6, Sharp = 0.3f, Smaa = 3, Scale = 100, Fxaa = 0 },           // 14
+                new { Name = "FXAA High + SMAA High", Aa = 4, Sharp = 0.3f, Smaa = 3, Scale = 100, Fxaa = 0 },     // 15
+                new { Name = "TAA + FXAA High + SMAA High", Aa = 6, Sharp = 0.3f, Smaa = 3, Scale = 100, Fxaa = 4 }, // 16
             };
+            // the match's opening fade can still be running when it starts playing: wait until two pictures a second apart agree
+            PostFx.TestAntiAliasing = 0; PostFx.TestSharpen = 0.3f; PostFx.TestFxaa = 0; Smaa.TestLevel = 0; RenderScale.TestPercent = 100;
+            PostFx.ApplyAll();
+            {
+                Look before = null; float waited0 = Time.realtimeSinceStartup; bool settled = false;
+                while (Time.realtimeSinceStartup - waited0 < 20f)
+                {
+                    float w0 = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup - w0 < 1f) yield return null;
+                    Texture2D t = null;
+                    yield return Grab(new Rect(0, 0, Screen.width, Screen.height), x => t = x);
+                    Look now = Measure(t);
+                    UnityEngine.Object.Destroy(t);
+                    if (before != null && Math.Abs(now.Mean / Math.Max(0.001, before.Mean) - 1.0) < 0.002 && BlockDifference(now, before) < 0.5) { settled = true; break; }
+                    before = now;
+                }
+                Say("the match picture " + (settled ? "settled after " : "was still changing after ") + (Time.realtimeSinceStartup - waited0).ToString("0.0") + " s");
+            }
             for (int k = 0; k < plan.Length; k++)
             {
                 var p = plan[k];
-                PostFx.TestAntiAliasing = p.Aa; PostFx.TestSharpen = p.Sharp;
-                Config.Msaa = p.Msaa; Msaa.TestForwardOnly = p.Forward;
+                if (p.Smaa > 0) yield return SmaaReady(p.Smaa);
+                PostFx.TestAntiAliasing = p.Aa; PostFx.TestSharpen = p.Sharp; PostFx.TestFxaa = p.Fxaa;
+                Smaa.TestLevel = p.Smaa; RenderScale.TestPercent = p.Scale;
                 Application.targetFrameRate = -1;
-                PostFx.ApplyAll(); Msaa.Apply();
-                for (int i = 0; i < 40; i++) yield return null;          // TAA settles; a new MSAA screen is ready
+                PostFx.ApplyAll();
+                for (int i = 0; i < 40; i++) yield return null;          // TAA settles
+                int presented0 = RenderScale.Presented, smaa0 = Smaa.Runs;
                 float t0 = Time.realtimeSinceStartup; int frames = 0;
                 while (Time.realtimeSinceStartup - t0 < 1.5f) { frames++; yield return null; }
                 float fps = frames / (Time.realtimeSinceStartup - t0);
+                int presented = RenderScale.Presented - presented0, smaaRuns = Smaa.Runs - smaa0;
                 Texture2D tex = null;
                 yield return Grab(new Rect(0, 0, Screen.width, Screen.height), t => tex = t);
                 Look l = Measure(tex);
                 l.Name = p.Name; l.Fps = fps;
+                l.Presented = frames > 0 ? presented * 100 / frames : 0; l.SmaaRuns = frames > 0 ? smaaRuns * 100 / frames : 0;   // % of frames
                 looks.Add(l);
-                SavePng(tex, "graphics " + (k + 1) + " " + p.Name.Replace(",", "").Replace("+", "and"));
-                Say(p.Name + ": fine detail " + l.Detail.ToString("0.0") + ", " + fps.ToString("0") + " FPS (" + Msaa.Describe(game) + ")");
+                SavePng(tex, "graphics " + (k + 1) + " " + p.Name.Replace(",", "").Replace("+", "and").Replace("%", ""));
+                Say(p.Name + ": fine detail " + l.Detail.ToString("0.0") + ", brightness " + l.Mean.ToString("0.00") + ", " + fps.ToString("0") + " FPS (" + Describe(game) + ")"
+                    + (p.Scale != 100 ? "; drawn at " + RenderScale.LastSize + ", on the screen in " + l.Presented + "% of frames" : "")
+                    + (p.Smaa > 0 ? "; SMAA in " + l.SmaaRuns + "% of frames" : "")
+                    + (CameraFinish.LastProblem != null ? "; problem: " + CameraFinish.LastProblem : ""));
+                CameraFinish.LastProblem = null;
                 UnityEngine.Object.Destroy(tex);
             }
-            // put everything back
-            int composited = MsaaAo.Composited - composited0;
-            PostFx.TestAntiAliasing = -1; PostFx.TestSharpen = -1f; PostFx.TestAo = -1;
-            Config.Msaa = savedMsaa; Msaa.TestForwardOnly = false;
-            PostFx.ApplyAll(); Msaa.Apply();
-            QualitySettings.vSyncCount = savedVsync; Application.targetFrameRate = savedFps;
             Time.timeScale = savedScale;
+            QualitySettings.vSyncCount = savedVsync;
+            Application.targetFrameRate = savedFps;
+            PostFx.TestAntiAliasing = -1; PostFx.TestSharpen = -1f; PostFx.TestFxaa = -1;
+            Smaa.TestLevel = -1; RenderScale.TestPercent = 0;
+            PostFx.ApplyAll();
 
-            Func<string, Look> L = n => looks.First(x => x.Name == n);
-            Look none = L("no anti-aliasing"), fxaa = L("FXAA High"), taa0 = L("TAA, sharpness 0"), taa = L("TAA, sharpness 0.3"), taa3 = L("TAA, sharpness 3"),
-                 fwd = L("forward rendering, no anti-aliasing"), m2 = L("MSAA 2x"), m4 = L("MSAA 4x"), m8 = L("MSAA 8x");
-            Func<Look, Look, string> pct = (a, b) => ((a.Detail / Math.Max(0.001, b.Detail) - 1.0) * 100.0).ToString("+0;-0") + "%";
+            Look none = looks[0], fxaa = looks[1], taa0 = looks[2], taa = looks[3], taa3 = looks[4];
+            Func<Look, Look, string> pct = (a, b) => ((a.Detail / b.Detail - 1.0) * 100.0).ToString("+0;-0") + "%";
+            Func<int, Look, string> vs = (k, b) => Pct(looks[k].Mean, b.Mean) + " brighter, differs by " + BlockDifference(looks[k], b).ToString("0.00") + " of 255, alike " + Alike(looks[k], b).ToString("0.000");
+            Check(Math.Abs(looks[12].Mean / Math.Max(0.001, none.Mean) - 1.0) < 0.005 && BlockDifference(looks[12], none) < 1.0, "the match held still for the pictures (no anti-aliasing again: " + vs(12, none) + ")");
             Check(fxaa.Detail < none.Detail * 0.97, "FXAA smooths the picture (fine detail " + pct(fxaa, none) + " against no anti-aliasing)");
             Check(taa.Detail < none.Detail * 0.97, "TAA smooths the picture (" + pct(taa, none) + ")");
             Check(taa3.Detail > taa.Detail * 1.02 && taa.Detail > taa0.Detail * 1.005, "TAA Sharpness works: 0 -> 0.3 -> 3 gives " + taa0.Detail.ToString("0.0") + " -> " + taa.Detail.ToString("0.0") + " -> " + taa3.Detail.ToString("0.0"));
-            Check(m2.Detail < fwd.Detail * 0.99 && m4.Detail < m2.Detail && m8.Detail < m4.Detail,
-                  "MSAA smooths the match picture, more with more samples: 2x " + pct(m2, fwd) + ", 4x " + pct(m4, fwd) + ", 8x " + pct(m8, fwd) + " against forward rendering without it");
-            double diff = BlockDifference(none, fwd);
-            Check(diff < 6.0, "forward rendering (needed for MSAA) lights the map like the game's deferred rendering: average difference " + diff.ToString("0.0") + " of 255 (pictures 1 and 6)");
-            double msaaDiff = BlockDifference(fwd, m8);
-            Check(msaaDiff < 6.0 && composited > 0, "with ambient occlusion on, MSAA 8x shows the map like forward rendering without it: average difference "
-                  + msaaDiff.ToString("0.0") + " of 255 (pictures 6 and 9; it used to come out white); shading multiplied into the finished picture in " + composited + " frames");
+            // the paused match still moves a little (the "again" picture): each must be about as close as that
+            double stillDiff = BlockDifference(looks[12], none), stillAlike = Alike(looks[12], none);
+            Say("the match by itself: the picture again differs by " + stillDiff.ToString("0.00") + ", alike " + stillAlike.ToString("0.000"));
+            for (int k = 5; k <= 7; k++)
+                Check(looks[k].SmaaRuns >= 90 && Math.Abs(looks[k].Mean / Math.Max(0.001, none.Mean) - 1.0) < 0.005 && BlockDifference(looks[k], none) < stillDiff + 0.5 && Alike(looks[k], none) > stillAlike - 0.01,
+                      plan[k].Name + " keeps the game's picture in the match: " + vs(k, none) + " (SMAA in " + looks[k].SmaaRuns + "% of frames)");
+            Check(looks[6].Detail < none.Detail * 0.99, "SMAA smooths the match picture: fine detail Low " + pct(looks[5], none) + ", High " + pct(looks[6], none) + ", Ultra " + pct(looks[7], none) + " against no anti-aliasing");
+            for (int k = 8; k <= 10; k++)
+                Check(looks[k].Presented >= 90 && Math.Abs(looks[k].Mean / Math.Max(0.001, none.Mean) - 1.0) < 0.01 && BlockDifference(looks[k], none) < stillDiff + 2.0 && Alike(looks[k], none) > stillAlike - 0.03,
+                      plan[k].Name + " keeps the game's picture in the match: " + vs(k, none) + " (on the screen in " + looks[k].Presented + "% of frames)");
+            Check(Math.Abs(looks[11].Mean / Math.Max(0.001, taa.Mean) - 1.0) < 0.01 && BlockDifference(looks[11], taa) < stillDiff + 2.0 && Alike(looks[11], taa) > stillAlike - 0.03,
+                  "TAA + render scale 150% keeps TAA's picture in the match: " + vs(11, taa));
+            foreach (var pair in new[] { new[] { 13, 3 }, new[] { 14, 3 }, new[] { 15, 1 }, new[] { 16, 3 } })
+            {
+                int k = pair[0], b = pair[1];
+                Check(Math.Abs(looks[k].Mean / Math.Max(0.001, looks[b].Mean) - 1.0) < 0.005 && BlockDifference(looks[k], looks[b]) < stillDiff + 0.5 && Alike(looks[k], looks[b]) > stillAlike - 0.01
+                      && looks[k].Detail < looks[b].Detail,
+                      plan[k].Name + " keeps " + plan[b].Name + "'s picture in the match and smooths it more: " + vs(k, looks[b]) + ", fine detail " + pct(looks[k], looks[b]));
+            }
+            Check(game.targetTexture == null && game.actualRenderingPath == RenderingPath.DeferredShading, "the game camera draws as the game made it again (" + Describe(game) + ")");
             Say("frame rate: " + string.Join(", ", looks.Select(x => x.Name + " " + x.Fps.ToString("0")).ToArray()) + " (in this small test window)");
             _gfxDone = true;
         }
@@ -321,16 +342,18 @@ namespace DeckSplashRevival
                     sum += dx * dx + dy * dy;
                 }
             l.Detail = sum / ((l.W - 1) * (l.H - 1));
+            double middle;
+            Brightness(px, l.W, l.H, out l.Mean, out middle);
             return l;
         }
 
-        /// <summary>Average difference of 8x8 blocks (edges aside, how differently two pictures are lit).</summary>
-        static double BlockDifference(Look a, Look b)
+        /// <summary>Average difference of 8x8 blocks (edges aside, how differently two pictures are lit), left of maxX.</summary>
+        static double BlockDifference(Look a, Look b, int maxX = int.MaxValue)
         {
             if (a.W != b.W || a.H != b.H) return 255;
             double total = 0; int blocks = 0;
             for (int by = 0; by + 8 <= a.H; by += 8)
-                for (int bx = 0; bx + 8 <= a.W; bx += 8)
+                for (int bx = 0; bx + 8 <= Math.Min(a.W, maxX); bx += 8)
                 {
                     int sa = 0, sb = 0;
                     for (int y = by; y < by + 8; y++)
@@ -338,6 +361,25 @@ namespace DeckSplashRevival
                     total += Math.Abs(sa - sb) / 64.0; blocks++;
                 }
             return blocks == 0 ? 255 : total / blocks;
+        }
+
+        /// <summary>How alike two pictures are, 4x4 block by block (correlation: 1 the same; a picture upside down, moved or
+        /// in the wrong place scores far lower), left of maxX.</summary>
+        static double Alike(Look a, Look b, int maxX = int.MaxValue)
+        {
+            if (a.W != b.W || a.H != b.H) return 0;
+            double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; int n = 0;
+            for (int by = 0; by + 4 <= a.H; by += 4)
+                for (int bx = 0; bx + 4 <= Math.Min(a.W, maxX); bx += 4)
+                {
+                    double va = 0, vb = 0;
+                    for (int y = by; y < by + 4; y++)
+                        for (int x = bx; x < bx + 4; x++) { va += a.Grey[y * a.W + x]; vb += b.Grey[y * a.W + x]; }
+                    sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb; n++;
+                }
+            if (n < 2) return 0;
+            double ca = saa - sa * sa / n, cb = sbb - sb * sb / n;
+            return ca <= 0 || cb <= 0 ? 0 : (sab - sa * sb / n) / Math.Sqrt(ca * cb);
         }
 
         static IEnumerator Grab(Rect r, Action<Texture2D> done)

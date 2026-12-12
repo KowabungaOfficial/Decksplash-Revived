@@ -594,8 +594,8 @@ static class Patcher
         RedirectCalls(MethWhere("UI.Screens.PauseScreen", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 6), mr => mr.Name == "SetButtonTexts", H("PauseButtons"));
         // 1.9.20: the pause menu going away closes Customise Deck if it is open over it
         Prefix(Meth("UI.Screens.PauseScreen", "Hide", 1), H("PauseHide"));
-        // 1.9.20 / 1.9.22: ambient occlusion with MSAA - the multisampled picture can't be copied, so with MSAA the shading
-        // is multiplied in by blending (see MsaaAo)
+        // 1.9.24: MSAA is gone, and with it its ambient occlusion patches (1.9.20 - 1.9.23): the game's ambient occlusion and
+        // post-processing run as made again
         // 1.9.21: the board in Customise Deck can be turned (main menu and pause menu)
         Postfix(MethWhere("UI.Screens.CustomiseDeckScreen", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 7), H("DeckScreenMade"));
         // 1.9.21: Free Skate's maps as a grid of pictures
@@ -604,9 +604,6 @@ static class Patcher
         Postfix(Meth(fsSelect, "<OnEnterState>m__3", 0), H("FreeSkateGridShown"));
         Postfix(Meth(fsSelect, "OnMatchmakingComplete", 0), H("FreeSkateGridLock"));
         Prefix(Meth(fsSelect, "OnExitState", 0), H("FreeSkateGridClear"));
-        var aoPopulate = Meth("UnityEngine.PostProcessing.AmbientOcclusionComponent", "PopulateCommandBuffer", 1);
-        RedirectCalls(aoPopulate, mr => mr.Name == "Blit" && mr.DeclaringType.FullName == "UnityEngine.Rendering.CommandBuffer" && mr.Parameters.Count == 4
-            && mr.Parameters[0].ParameterType.Name == "RenderTargetIdentifier" && mr.Parameters[1].ParameterType.Name == "RenderTargetIdentifier", H("AoBlit"));
         Postfix(Meth("GameStateMachine.InGameState", "OnEnterState", 0), H("OnInGameEnter"));
 
         Console.WriteLine("== 1.8: host migration");

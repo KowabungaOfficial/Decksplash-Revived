@@ -249,9 +249,6 @@ namespace DeckSplashRevival
         public static void FreeSkateGridShown(object state) { FreeSkateGrid.Shown(state); }
         public static void FreeSkateGridLock(object state) { try { FreeSkateGrid.Lock(); } catch (Exception e) { Log.Exception("Free Skate map grid lock", e); } }
         public static void FreeSkateGridClear(object state) { try { FreeSkateGrid.Clear(); } catch (Exception e) { Log.Exception("Free Skate map grid clear", e); } }
-        // 1.9.20: ambient occlusion with MSAA (see MsaaAo)
-        public static void AoBlit(object cb, UnityEngine.Rendering.RenderTargetIdentifier src, UnityEngine.Rendering.RenderTargetIdentifier dst, object mat, int pass)
-        { MsaaAo.Blit((UnityEngine.Rendering.CommandBuffer)cb, src, dst, mat as Material, pass); }
         public static void OnInGameEnter(object self) { NetLink.OnInGameEnter(self); }
 
         // ---------- bots: identity / teams ----------
