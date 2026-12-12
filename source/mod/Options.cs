@@ -563,10 +563,12 @@ namespace DeckSplashRevival
 
             MusicLibrary.Scan(true);
             int songs = MusicLibrary.Count;
-            string playLabel = "Play My Music " + (songs == 0 ? "(no MP3s yet)" : "(" + songs + (songs == 1 ? " song)" : " songs)"));
+            string playLabel = PlayLabel(songs);
             List<Selectable> added = new List<Selectable> { sl };
             Toggle play = CloneToggle(data.ShowPersonalOutlineToggle, playLabel, 2, "playmymusic", () => Config.PlayMyMusic, v => Config.PlayMyMusic = v, sl);
             added.Add(play);
+            _playText = LabelOf(RowOf(play.transform));   // 1.9.19: the song count follows the Music folder while Options is open
+            _playCount = songs;
             Toggle names = CloneToggle(data.ShowPersonalOutlineToggle, "Show Song Names", 2, "songnames", () => Config.ShowSongNames, v => Config.ShowSongNames = v, play);
             added.Add(names);
             Toggle shuffle = CloneToggle(data.ShowPersonalOutlineToggle, "Shuffle Songs", 2, "shuffle", () => Config.ShuffleMusic, v => Config.ShuffleMusic = v, names);
@@ -576,6 +578,30 @@ namespace DeckSplashRevival
             Splice(data.SfxSlider, added);
             Log.Info("Options > Audio: My Music Volume " + Mathf.RoundToInt(Config.MyMusicVolume * 100) + "%, " + songs + " song(s) in " + MusicLibrary.Folder);
         }
+
+        // 1.9.19: "Play My Music (N songs)" - N is updated while Options is open: at once when Included Music has added its
+        // songs, and within about 10 seconds when MP3s are put in (or taken out of) the Music folder by hand.
+        static Text _playText;
+        static int _playCount = -1;
+
+        public static string PlayLabel(int songs)
+        {
+            return "Play My Music " + (songs == 0 ? "(no MP3s yet)" : "(" + songs + (songs == 1 ? " song)" : " songs)"));
+        }
+
+        static void TickPlayLabel()
+        {
+            if (ReferenceEquals(_playText, null)) return;
+            if (!_playText) { _playText = null; return; }
+            if (!_playText.gameObject.activeInHierarchy) return;
+            int n = MusicLibrary.Count;   // looks at the folder again every 10 seconds (and right after Included Music)
+            if (n == _playCount) return;
+            _playCount = n;
+            _playText.text = PlayLabel(n);
+            Log.Info("Options > Audio: Play My Music now shows " + n + " song(s)");
+        }
+
+        internal static Text PlayMusicLabel { get { return _playText; } }
 
         // 1.9.17: Included Music - downloads the latest release's addedmusic.zip into the Music folder. Greyed out as
         // "Installed" when every included song is there (also right after the download).
@@ -651,11 +677,17 @@ namespace DeckSplashRevival
 
         static void SetLabel(Transform row, string label)
         {
+            Text text = LabelOf(row);
+            if (text != null) text.text = label;
+        }
+
+        static Text LabelOf(Transform row)
+        {
             Transform direct = row.Find("Text");
             Text text = direct != null ? direct.GetComponent<Text>() : null;
             if (text == null)
                 text = row.GetComponentsInChildren<Text>(true).FirstOrDefault(x => x.GetComponentInParent<Dropdown>() == null && x.GetComponentInParent<Slider>() == null);
-            if (text != null) text.text = label;
+            return text;
         }
 
         /// <summary>A new dropdown row (a copy of the Shadow Quality row) placed under 'afterRow'.</summary>
@@ -846,6 +878,7 @@ namespace DeckSplashRevival
             try { OptionsTabs.Tick(); } catch (Exception e) { Log.Exception("help tab", e); }
             try { Pending.Tick(); } catch (Exception e) { Log.Exception("options apply", e); }
             try { TickMusicRow(); } catch (Exception e) { Log.Exception("Included Music row", e); }
+            try { TickPlayLabel(); } catch (Exception e) { Log.Exception("Play My Music count", e); }
             if (ReferenceEquals(_fpsDropdown, null)) return;
             if (!_fpsDropdown) { _fpsDropdown = null; _rateDropdown = null; _modeDropdown = null; _typing = false; return; }
             if (!_typing) return;

@@ -162,10 +162,12 @@ namespace DeckSplashRevival
             string dir = DownloadFolder;
             try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception e) { Log.Warn("Music: old download not removed: " + e.Message); }
             _received = 0; _total = -1; _error = "";
-            _job = Updater.Fetch(new JObject { { "url", Url }, { "file", Path.Combine(dir, ZipName) }, { "unzip", Path.Combine(dir, "songs") } });
+            // 1.9.19: the newest release that has addedmusic.zip (found by the update check), else the one marked Latest
+            string url = Url == LatestUrl && !Util.Blank(Updater.NewestMusicZip) ? Updater.NewestMusicZip : Url;
+            _job = Updater.Fetch(new JObject { { "url", url }, { "file", Path.Combine(dir, ZipName) }, { "unzip", Path.Combine(dir, "songs") } });
             if (_job == 0) { _state = State.Failed; _error = "the network library can't download"; return; }
             _state = State.Downloading;
-            Log.Info("Music: downloading " + Url);
+            Log.Info("Music: downloading " + url);
         }
 
         public static void Tick()

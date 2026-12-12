@@ -52,8 +52,9 @@ echo   8 = Anti-aliasing (no network): measures MSAA off / 2x / 4x / 8x in the m
 echo       offline match on Plaza (paused) compares no anti-aliasing, FXAA, TAA at three
 echo       sharpness settings and MSAA, with the frame rate; saves a picture of each.
 echo       (1 window, about 3 minutes)
-echo   9 = Update Now (needs internet): asks GitHub for the latest release, checks the button
-echo       shows only when there is an update, then pretends a newer version is out, downloads
+echo   9 = Update Now (needs internet): asks GitHub for the newest release (with and without
+echo       GitHub's API), checks the button shows only when there is an update, then
+echo       pretends a newer version is out, downloads
 echo       and unpacks the real latest release, and installs it into a stand-in game folder in
 echo       the test folder (your game is not changed); the songs come separately (addedmusic.zip);
 echo       also the Options ^> Audio ^> Included Music button. (1 window, 2-8 minutes)

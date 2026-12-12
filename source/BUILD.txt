@@ -56,6 +56,9 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           "dsrPic", checked, shown on the pre-match, stats, victory and defeat screens and
           beside the name tags over skaters; name tags hidden only on their own player's HUD),
           TestPictures.cs (the self-test checks for names, boards and pictures, tests 1 and 10).
+          1.9.19: Updater.cs reads GitHub's release list (newest version with a
+          Decksplash-Revived zip), falls back to the release pages, and retries; Options.cs
+          keeps the Play My Music count current; Menu.cs holds the GitHub box still (HoldPosition).
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -120,6 +123,12 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           opened (PNG/JPG, at most 256x256 and 32 KB), the team colours of the frames, and
           that the installed game calls the picture and name tag hooks (and no longer hides
           every tag "owned" by this PC).
+          1.9.19: the update check's choice from a list of releases (drafts, pre-releases and
+          releases without the mod zip skipped; songs from the newest release that has them),
+          the way without the API (the tag from where .../releases/latest leads, the files
+          from the release's file list page), and the Play My Music label. With
+          DSR_GH_LIST=<GitHub's release list JSON> and DSR_GH_ASSETS=<a release's
+          expanded_assets page> it also checks that the two give the same answer.
           1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
           settings, a window that opened right is left alone, the start-up window values
           Unity keeps, written when the game closes):
@@ -185,4 +194,11 @@ p2p/dsrnet    Rust source of dsr_net.dll, version 2 (1.9.11): iroh 1.7 for conne
                                                    certificates, zips good, damaged and unsafe)
             cargo run --release --example unzip -- <zip> <folder>     (compare with unzip)
             cargo run --release --example getfile -- <url> [--file F --unzip D]
+          1.9.19: the certificates trusted are Mozilla's plus the computer's own
+          (rustls-native-certs; on Windows the system certificate store), for downloads and the
+          world list alike: antivirus HTTPS scanning and company proxies add their certificate
+          there, and with Mozilla's alone every connection through them failed with "invalid
+          peer certificate: UnknownIssuer". The status JSON also has "url" (where the answer
+          came from after redirects; the update check reads the latest release's tag from it
+          when GitHub's API can't be used).
 mod/thirdparty/NLayer   MP3 decoder (MIT licence, see LICENSE.txt there).
