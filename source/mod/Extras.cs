@@ -378,34 +378,27 @@ namespace DeckSplashRevival
         }
     }
 
-    /// <summary>1.9.20: ambient occlusion with MSAA. In forward rendering the post-processing's ambient occlusion copies
-    /// the camera's picture and multiplies the shading into it, before see-through things (paint, particles) are drawn.
-    /// With MSAA that picture is multisampled, which Unity 5.5 can't read back: the copy came out white, so everything solid
-    /// and the sky showed as white with only the shading on it. With MSAA on, the copy and the multiply are skipped there;
-    /// the shading is kept and multiplied into the finished (resolved) picture as the post-processing starts.</summary>
+    /// <summary>Ambient occlusion with MSAA (1.9.20, redone in 1.9.22). The game's ambient occlusion works out the shading from
+    /// the depth texture, then copies the camera's picture and multiplies the shading into it (AO shader pass 6). With MSAA
+    /// that picture is multisampled, which Unity 5.5 can't read back: the copy came out white (1.9.19). 1.9.20 moved the
+    /// multiply into the post-processing's picture instead, which left the command buffer drawing into the shading's own
+    /// texture afterwards, and the screen came out black. Now, with MSAA on, nothing reads the camera's picture: the copy
+    /// is skipped and the shading is multiplied in with blending, by the shader's own multiply pass (pass 7, made for
+    /// deferred "ambient only": Blend Zero OneMinusSrcColor into its second target), drawn into the camera's picture
+    /// (bound as that second target, next to a scratch target with the same sample count), and the camera's picture is
+    /// bound again before the command buffer ends. Without MSAA the game's own way runs unchanged.</summary>
     public static class MsaaAo
     {
-        sealed class State { public RenderTexture Occlusion; public Material Ao; public int Frame = -1; public RenderTexture Temp; }
-        static readonly Dictionary<int, State> _cams = new Dictionary<int, State>();
         public const string BlitShader = "Hidden/Post FX/Blit", AoShader = "Hidden/Post FX/Ambient Occlusion";
-        public const int CompositeForwardPass = 6;
-        static int _occId = -1;
-        public static int Deferred, Composited;   // self-test counters
+        public const int CompositeForwardPass = 6, CompositeMultiplyPass = 7;
+        static int _scratchId = -1;
+        public static int Composited;          // self-test: frames whose shading went in the multisample-safe way
         public static string LastProblem;
-
-        static int OcclusionId { get { if (_occId < 0) _occId = Shader.PropertyToID("_OcclusionTexture"); return _occId; } }
 
         /// <summary>Is this camera drawing with MSAA right now (forward rendering, no HDR, to the screen)?</summary>
         public static bool Multisampled(Camera cam)
         {
             return cam != null && QualitySettings.antiAliasing > 1 && cam.targetTexture == null && !cam.hdr && cam.actualRenderingPath == RenderingPath.Forward;
-        }
-
-        static State For(Camera cam)
-        {
-            State s;
-            if (!_cams.TryGetValue(cam.GetInstanceID(), out s)) { s = new State(); _cams[cam.GetInstanceID()] = s; }
-            return s;
         }
 
         /// <summary>AmbientOcclusionComponent.PopulateCommandBuffer's blits (camera's command buffer, every frame).</summary>
@@ -418,11 +411,10 @@ namespace DeckSplashRevival
                 {
                     string sh = mat.shader.name;
                     if (pass == 0 && sh == BlitShader) return;                  // the copy of the picture (unreadable with MSAA)
-                    if (pass == CompositeForwardPass && sh == AoShader)         // the multiply: done on the finished picture instead
+                    if (pass == CompositeForwardPass && sh == AoShader)         // the multiply: by blending instead
                     {
-                        State s = For(cam);
-                        s.Ao = mat; s.Frame = Time.frameCount;
-                        Deferred++;
+                        Multiply(cb, mat);
+                        Composited++;
                         return;
                     }
                 }
@@ -431,67 +423,17 @@ namespace DeckSplashRevival
             cb.Blit(src, dst, mat, pass);
         }
 
-        /// <summary>Its ReleaseTemporaryRT calls: the finished shading is copied out first, to multiply in later.</summary>
-        public static void Release(UnityEngine.Rendering.CommandBuffer cb, int id)
+        /// <summary>Multiplies the shading (_OcclusionTexture, still held by the command buffer) into the camera's picture.</summary>
+        public static void Multiply(UnityEngine.Rendering.CommandBuffer cb, Material ao)
         {
-            try
-            {
-                Camera cam = Camera.current;
-                if (id == OcclusionId && Multisampled(cam))
-                {
-                    State s = For(cam);
-                    if (s.Frame == Time.frameCount)
-                    {
-                        int w = cam.pixelWidth, h = cam.pixelHeight;
-                        if (s.Occlusion == null || s.Occlusion.width != w || s.Occlusion.height != h)
-                        {
-                            if (s.Occlusion != null) { s.Occlusion.Release(); UnityEngine.Object.Destroy(s.Occlusion); }
-                            s.Occlusion = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                            s.Occlusion.name = "DSR MSAA ambient occlusion";
-                            s.Occlusion.hideFlags = HideFlags.DontSave;
-                            s.Occlusion.Create();
-                        }
-                        cb.Blit(new UnityEngine.Rendering.RenderTargetIdentifier(id), new UnityEngine.Rendering.RenderTargetIdentifier(s.Occlusion));
-                    }
-                }
-            }
-            catch (Exception e) { LastProblem = e.Message; }
-            cb.ReleaseTemporaryRT(id);
-        }
-
-        /// <summary>PostProcessingBehaviour.OnRenderImage, before it starts: its picture with the shading multiplied in.</summary>
-        public static RenderTexture Source(Component behaviour, RenderTexture source)
-        {
-            try
-            {
-                Camera cam = behaviour != null ? behaviour.GetComponent<Camera>() : null;
-                State s;
-                if (cam == null || source == null || !_cams.TryGetValue(cam.GetInstanceID(), out s)) return source;
-                if (s.Frame != Time.frameCount || s.Ao == null || s.Occlusion == null || !s.Occlusion.IsCreated()) return source;
-                s.Frame = -1;
-                RenderTexture tmp = RenderTexture.GetTemporary(source.width, source.height, 0, source.format,
-                                                               source.sRGB ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
-                Shader.SetGlobalTexture(OcclusionId, s.Occlusion);
-                Graphics.Blit(source, tmp, s.Ao, CompositeForwardPass);
-                s.Temp = tmp;
-                Composited++;
-                return tmp;
-            }
-            catch (Exception e) { LastProblem = e.Message; return source; }
-        }
-
-        /// <summary>...and after it: the picture made above goes back to the pool.</summary>
-        public static void After(Component behaviour)
-        {
-            try
-            {
-                Camera cam = behaviour != null ? behaviour.GetComponent<Camera>() : null;
-                State s;
-                if (cam == null || !_cams.TryGetValue(cam.GetInstanceID(), out s) || s.Temp == null) return;
-                RenderTexture.ReleaseTemporary(s.Temp);
-                s.Temp = null;
-            }
-            catch (Exception e) { LastProblem = e.Message; }
+            if (_scratchId < 0) _scratchId = Shader.PropertyToID("_DSR_AoMultisampleScratch");
+            UnityEngine.Rendering.RenderTargetIdentifier camTarget = new UnityEngine.Rendering.RenderTargetIdentifier(UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget);
+            int samples = Math.Max(1, QualitySettings.antiAliasing);
+            cb.GetTemporaryRT(_scratchId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear, samples);
+            cb.SetRenderTarget(new[] { new UnityEngine.Rendering.RenderTargetIdentifier(_scratchId), camTarget }, camTarget);
+            cb.DrawMesh(UnityEngine.PostProcessing.GraphicsUtils.quad, Matrix4x4.identity, ao, 0, CompositeMultiplyPass);
+            cb.SetRenderTarget(camTarget);
+            cb.ReleaseTemporaryRT(_scratchId);
         }
     }
 

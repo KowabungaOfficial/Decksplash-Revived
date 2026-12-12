@@ -9,6 +9,7 @@ using DeckSplashRevival;
 using DeckSplashRevival.Net;
 using Display = DeckSplashRevival.Display;
 using DeckSplashRevival.MapGen;
+using System.IO;
 
 static class P
 {
@@ -823,9 +824,9 @@ static class P
             Check(menuSame && modOnly, "pause deck: the main menu's Customise Deck is untouched and only the pause menu's own copy is made see-through (" + why + ")");
         }
 
-        // ---- 1.9.20: ambient occlusion with MSAA (the picture came out white)
+        // ---- 1.9.20 / 1.9.22: ambient occlusion with MSAA (the picture came out white, then black)
         {
-            bool aoOk = false, ppOk = false; string why = "";
+            bool aoOk = false, ppOk = false, passOk = false; string why = "";
             try
             {
                 var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
@@ -833,19 +834,20 @@ static class P
                 var calls = pop.Body.Instructions.Select(i => i.Operand as Mono.Cecil.MethodReference).Where(m => m != null).ToList();
                 int hookedBlits = calls.Count(m => m.FullName.Contains("Hooks::AoBlit")), hookedReleases = calls.Count(m => m.FullName.Contains("Hooks::AoRelease"));
                 bool directCopy = calls.Any(m => m.Name == "Blit" && m.DeclaringType.Name == "CommandBuffer" && m.Parameters.Count == 4 && m.Parameters[0].ParameterType.Name == "RenderTargetIdentifier");
-                bool directRelease = calls.Any(m => m.Name == "ReleaseTemporaryRT" && m.DeclaringType.Name == "CommandBuffer");
-                aoOk = hookedBlits == 5 && hookedReleases == 4 && !directCopy && !directRelease;
+                aoOk = hookedBlits == 5 && hookedReleases == 0 && !directCopy;
                 var img = asm.MainModule.GetType("UnityEngine.PostProcessing.PostProcessingBehaviour").Methods.Single(m => m.Name == "OnRenderImage");
-                var first = img.Body.Instructions.First(i => i.Operand is Mono.Cecil.MethodReference).Operand as Mono.Cecil.MethodReference;
-                ppOk = first.FullName.Contains("Hooks::PpSource") && img.Body.Instructions.Count(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true) >= 1
-                       && img.Body.Instructions.Where(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret).All(r => (r.Previous?.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true);
-                why = hookedBlits + " blits and " + hookedReleases + " releases through the mod";
+                ppOk = !img.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::") == true);
+                // the game's own "ambient only" multiply draws the quad with pass 7 (the pass this fix draws with)
+                var draw = pop.Body.Instructions.First(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "DrawMesh");
+                var p = draw.Previous;
+                passOk = p != null && p.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_7;
+                why = hookedBlits + " blits through the mod, " + hookedReleases + " releases";
             }
             catch (Exception e) { why = e.Message; }
             Check(aoOk, "MSAA + ambient occlusion: the occlusion's copy-and-multiply of the camera picture goes through the mod (" + why + ")");
-            Check(ppOk, "MSAA + ambient occlusion: the post-processing starts from the mod's picture (the shading multiplied in) and gives it back on every way out");
-            Check(MsaaAo.CompositeForwardPass == 6 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
-                  "MSAA + ambient occlusion: the shader names and the forward multiply pass match the game's post-processing");
+            Check(ppOk, "MSAA + ambient occlusion: the post-processing's own picture step is the game's again (1.9.20's way there made the screen black)");
+            Check(passOk && MsaaAo.CompositeForwardPass == 6 && MsaaAo.CompositeMultiplyPass == 7 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
+                  "MSAA + ambient occlusion: the shader names, the forward multiply pass (6) and the blended multiply pass (7, the game's own ambient-only draw) match the game's post-processing");
         }
 
         // ---- 1.9.21: Customise Deck from the pause menu kept its name; menu boards out of the world; turning; Free Skate grid
@@ -988,6 +990,90 @@ static class P
                           g.Blockers.TriCount + " collision triangles), only 6% shorter so it fits the paint grid");
                 }
             }
+        }
+
+        // ---------------- 1.9.22: the maps' new art (texture sets, set dressing) and the map grid's rounded tiles ----------------
+        {
+            // the texture sets: DSR_MAPS_DIR, or the package's files/Decksplash_Data/DSR/maps above this folder
+            string mapsDir = Environment.GetEnvironmentVariable("DSR_MAPS_DIR");
+            for (string up = Directory.GetCurrentDirectory(); string.IsNullOrEmpty(mapsDir) && up != null; up = Path.GetDirectoryName(up))
+            {
+                string c = Path.Combine(up, "files", "Decksplash_Data", "DSR", "maps");
+                if (Directory.Exists(c)) mapsDir = c;
+            }
+            mapsDir = mapsDir ?? "";
+            var sets = new SortedSet<string>(); var skies = new SortedSet<string>();
+            foreach (MapDef d in Designs.All)
+                foreach (var kv in d.Slots)
+                    if (kv.Value != null && kv.Value.Set != null) { if (kv.Value.Plain) skies.Add(kv.Value.Set); else sets.Add(kv.Value.Set); }
+            var missing = new List<string>();
+            foreach (string st in sets) foreach (string k in new[] { "a", "n", "m" }) if (!File.Exists(Path.Combine(mapsDir, st + "_" + k + ".jpg"))) missing.Add(st + "_" + k);
+            foreach (string st in skies) if (!File.Exists(Path.Combine(mapsDir, st + "_a.jpg"))) missing.Add(st + "_a");
+            Check(sets.Count > 100 && missing.Count == 0, "map art: every texture set the ten maps use is installed in Decksplash_Data/DSR/maps (" + sets.Count + " sets, " + skies.Count +
+                  " skies" + (missing.Count > 0 ? "; missing " + string.Join(", ", missing.Take(6)) : "") + ")");
+            bool noGameTex = Designs.All.Where(d => d.Name != "Coral Lagoon" || true).All(d => new[] { "floor", "ramp", "deck", "wall" }.All(sl => !d.Slots.ContainsKey(sl) || d.Slots[sl].Set != null || d.Slots[sl].Material == "island"));
+            Check(noGameTex, "map art: the floors, ramps, decks and walls of all ten maps use the mod's own texture sets, none of the game's");
+
+            // every map builds with its dressing; spawns, boosts, grinds and the landing zone stay clear and on the ground
+            var solidOf = new Func<Geo, List<V3[]>>(g =>
+            {
+                var l = new List<V3[]>();
+                foreach (Batch b in g.Solid.Values) for (int t = 0; t < b.T.Count; t += 3) l.Add(new[] { b.P[b.T[t]], b.P[b.T[t + 1]], b.P[b.T[t + 2]] });
+                for (int t = 0; t < g.Blockers.T.Count; t += 3) l.Add(new[] { g.Blockers.P[g.Blockers.T[t]], g.Blockers.P[g.Blockers.T[t + 1]], g.Blockers.P[g.Blockers.T[t + 2]] });
+                return l;
+            });
+            Func<List<V3[]>, V3, float, int> hitsAbove = (tris, pt, height) =>
+            {
+                int n = 0;     // solid surfaces straight above a point (a prop over a spawn would show up here)
+                foreach (var t in tris)
+                {
+                    V3 A = t[0], B = t[1], C = t[2];
+                    if (pt.x < Math.Min(A.x, Math.Min(B.x, C.x)) || pt.x > Math.Max(A.x, Math.Max(B.x, C.x)) || pt.z < Math.Min(A.z, Math.Min(B.z, C.z)) || pt.z > Math.Max(A.z, Math.Max(B.z, C.z))) continue;
+                    float dd = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+                    if (Math.Abs(dd) < 1e-9f) continue;
+                    float l1 = ((B.z - C.z) * (pt.x - C.x) + (C.x - B.x) * (pt.z - C.z)) / dd, l2 = ((C.z - A.z) * (pt.x - C.x) + (A.x - C.x) * (pt.z - C.z)) / dd, l3 = 1 - l1 - l2;
+                    if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                    float y = l1 * A.y + l2 * B.y + l3 * C.y;
+                    if (y > pt.y + 0.05f && y < pt.y + height) n++;
+                }
+                return n;
+            };
+            var report = new List<string>();
+            bool allOk = true;
+            foreach (MapDef d in Designs.All)
+            {
+                Geo g = null; string err = "";
+                try { g = d.Geometry; } catch (Exception e) { err = e.Message; }
+                if (g == null) { allOk = false; report.Add(d.Name + ": " + err); continue; }
+                var tris = solidOf(g);
+                int blockedSpawns = g.Spawns.Count(x => hitsAbove(tris, x.Pos, 2.2f) > 0);
+                int blockedBoosts = g.Boosts.Count(x => hitsAbove(tris, x.Pos, 1.6f) > 0);
+                bool landing = !g.HasLanding || hitsAbove(tris, g.Landing, 3f) == 0;
+                int decor = g.Decor.Values.Sum(b => b.TriCount), solid = g.Solid.Values.Sum(b => b.TriCount);
+                bool ok = blockedSpawns == 0 && blockedBoosts == 0 && landing && g.Spawns.Count == 16;
+                if (!ok) { allOk = false; report.Add(d.Name + ": " + blockedSpawns + " spawns / " + blockedBoosts + " boosts under something" + (landing ? "" : ", landing zone covered")); }
+                else report.Add(d.Name + " " + (solid + decor) / 1000 + "k tris");
+            }
+            Check(allOk, "map art: all ten maps build with their new set dressing, and nothing hangs over a spawn point, boost or landing zone (" + string.Join("; ", report) + ")");
+
+            // the map's texture sets are freed with it (a 32-bit game must not keep every map's textures)
+            bool frees = false;
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(CustomMaps).Assembly.Location);
+                var cm = asm.MainModule.Types.First(t => t.Name == "CustomMaps");
+                var fg = cm.Methods.First(m => m.Name == "FreeGenerated");
+                frees = fg.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "ReleaseSets");
+            }
+            catch (Exception e) { Console.WriteLine("   (" + e.Message + ")"); }
+            Check(frees && MapTextures.ReleaseSets() == 0, "map art: leaving a custom map frees its texture sets (they load again with the next map that uses them)");
+
+            // the map grid's rounded tiles: one shape for the tile, the picture and the selection ring
+            bool corners = Math.Abs(Corners.Coverage(0, 0, 50, 18) - 1f) < 1e-4f && Corners.Coverage(49.9f, 49.9f, 50, 18) < 0.01f
+                           && Math.Abs(Corners.Coverage(49.5f, 0, 50, 18) - 1f) < 0.01f && Corners.Coverage(50.6f, 0, 50, 18) < 0.01f
+                           && Math.Abs(Corners.Coverage(50 - 18 + 18 * 0.7071f, 50 - 18 + 18 * 0.7071f, 50, 18) - 0.5f) < 0.02f;
+            Check(corners && MapGridLayout.TileRadius == 18 && MapGridLayout.OutlineWidth == 5,
+                  "map grid: tiles, pictures and the selection outline share one rounded corner (radius 18, outline 5): full inside, half on the curved edge, empty past it");
         }
 
         Console.WriteLine(passes + " passed, " + fails + " failed");

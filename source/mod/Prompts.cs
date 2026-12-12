@@ -231,8 +231,28 @@ namespace DeckSplashRevival
     /// <summary>PNG files embedded in DeckSplashRevival.dll (res/ folder at build time).</summary>
     public static class Embedded
     {
+        static string _folder;
+        /// <summary>1.9.22: Decksplash_Data/DSR - the map textures are files there (too big to carry inside the DLL).</summary>
+        public static string Folder
+        {
+            get
+            {
+                if (_folder == null) { try { _folder = Path.Combine(Application.dataPath, "DSR"); } catch { _folder = ""; } }
+                return _folder;
+            }
+        }
+
         public static byte[] Bytes(string name)
         {
+            if (name.StartsWith("DSR.") && !string.IsNullOrEmpty(Folder))
+            {
+                try
+                {
+                    string f = Path.Combine(Folder, name.Substring(4).Replace('/', Path.DirectorySeparatorChar));
+                    if (File.Exists(f)) return File.ReadAllBytes(f);
+                }
+                catch (Exception e) { Log.Exception("read " + name, e); }
+            }
             using (Stream s = typeof(Embedded).Assembly.GetManifestResourceStream(name))
             {
                 if (s == null) return null;

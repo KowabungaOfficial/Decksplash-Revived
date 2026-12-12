@@ -22,6 +22,7 @@ namespace DeckSplashRevival
         public const int Columns = 5, Rows = 3, PerPage = Columns * Rows;
         public const float CardW = 204f, CardH = 170f, Gap = 18f, RandomGap = 34f, Pad = 30f;
         public const float PicH = (CardW - 16f) * 9f / 16f;      // the picture keeps the 16:9 of the loading pictures
+        public const int TileRadius = 18, OutlineWidth = 5;       // 1.9.22: one corner for the tile, its picture and its outline
         public const int Random = -1;
 
         public static int Pages(int count) { return Math.Max(1, (count + PerPage - 1) / PerPage); }
@@ -93,6 +94,9 @@ namespace DeckSplashRevival
     public static class FreeSkateGrid
     {
         public const string Title = "SELECT A MAP";
+        /// <summary>The Free Skate screen's green blades and their white edges (TutbladeR / tutBladeL).</summary>
+        public static readonly string[] Blades = { "RightPane (1)/RightEdge_Blend", "LeftPane (1)/LeftEdge_Blend" };
+        static readonly List<Faded> _faded = new List<Faded>();
         static View _view;
         static readonly List<Texture2D> _owned = new List<Texture2D>();
         public static View Current { get { return _view; } }
@@ -100,6 +104,7 @@ namespace DeckSplashRevival
         public class View : MonoBehaviour
         {
             public SinglePlayerSelectScreenData Data;
+            public Sprite PictureBox;
             public IMenuInputController Input;
             public List<SingleLevelData> Maps = new List<SingleLevelData>();
             public List<MapCard> Cards = new List<MapCard>();
@@ -233,9 +238,15 @@ namespace DeckSplashRevival
                 Text brush = BrushText(data);
 
                 // the game's text list and its labels fade out; the green blades stay
-                if (data.FreeSkateButtonsParent != null) Faded.Out(data.FreeSkateButtonsParent.gameObject);
+                if (data.FreeSkateButtonsParent != null) _faded.Add(Faded.Out(data.FreeSkateButtonsParent.gameObject));
                 Transform tutorialRoot = data.transform.Find("Popup/TutorialRoot");
-                if (tutorialRoot != null) Faded.Out(tutorialRoot.gameObject);
+                if (tutorialRoot != null) _faded.Add(Faded.Out(tutorialRoot.gameObject));
+                // 1.9.22: the screen's big green blades too (they showed beside the panel)
+                foreach (string blade in Blades)
+                {
+                    Transform b = data.transform.Find(blade);
+                    if (b != null) _faded.Add(Faded.Out(b.gameObject));
+                }
 
                 Vector2 area = MapGridLayout.AreaSize();
                 float panelW = area.x + 48f, panelH = 100f + area.y + 100f;
@@ -271,6 +282,12 @@ namespace DeckSplashRevival
                 Image areaBg = areaGo.AddComponent<Image>();
                 areaBg.sprite = rounded; areaBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple; areaBg.color = areaCol;
 
+                // 1.9.22: the tiles, their pictures and the picked tile's outline share one corner (the outline's inner
+                // corner is the tile's corner, the picture's is the tile's less its margin), drawn here
+                Sprite tileBox = Corners.Fill(MapGridLayout.TileRadius), picBox = Corners.Fill(MapGridLayout.TileRadius - 8);
+                outline = Corners.Ring(MapGridLayout.TileRadius, MapGridLayout.OutlineWidth);
+                rounded = tileBox;
+                v.PictureBox = picBox;
                 v.RandomCard = Card(v, areaGo.transform, MapGridLayout.Random, "RANDOM", null, MapGridLayout.RandomPlace(), rounded, outline, brush);
                 for (int i = 0; i < maps.Count; i++)
                 {
@@ -382,7 +399,8 @@ namespace DeckSplashRevival
             frt.pivot = new Vector2(0.5f, 1f);
             frt.offsetMin = new Vector2(8f, -8f - MapGridLayout.PicH); frt.offsetMax = new Vector2(-8f, -8f);
             Image mask = frame.AddComponent<Image>();
-            mask.sprite = rounded; mask.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+            Sprite picSprite = v.PictureBox ?? rounded;
+            mask.sprite = picSprite; mask.type = picSprite != null ? Image.Type.Sliced : Image.Type.Simple;
             mask.color = index == MapGridLayout.Random ? new Color(0.05f, 0.2f, 0.32f) : Color.white;
             mask.raycastTarget = false;
             if (picture != null)
@@ -401,6 +419,8 @@ namespace DeckSplashRevival
             {
                 Text q = Clone(brush, frame.transform, "Question", "?", 96, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(MapGridLayout.CardW - 24f, MapGridLayout.PicH));
                 q.resizeTextForBestFit = false;
+                q.horizontalOverflow = HorizontalWrapMode.Overflow; q.verticalOverflow = VerticalWrapMode.Overflow;   // 1.9.22: it was cut off
+                q.color = new Color(1f, 0.807f, 0f);
             }
 
             c.Name = Clone(brush, go.transform, "Name", name.ToUpperInvariant(), 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(MapGridLayout.CardW - 14f, 42f));
@@ -410,7 +430,8 @@ namespace DeckSplashRevival
                 GameObject ol = new GameObject("Outline", typeof(RectTransform));
                 ol.transform.SetParent(go.transform, false);
                 RectTransform ort = (RectTransform)ol.transform;
-                ort.anchorMin = Vector2.zero; ort.anchorMax = Vector2.one; ort.offsetMin = new Vector2(-3f, -3f); ort.offsetMax = new Vector2(3f, 3f);
+                float ow = MapGridLayout.OutlineWidth;
+                ort.anchorMin = Vector2.zero; ort.anchorMax = Vector2.one; ort.offsetMin = new Vector2(-ow, -ow); ort.offsetMax = new Vector2(ow, ow);
                 c.Outline = ol.AddComponent<Image>();
                 c.Outline.sprite = outline; c.Outline.type = Image.Type.Sliced; c.Outline.color = Color.white; c.Outline.raycastTarget = false;
                 c.Outline.enabled = false;
@@ -519,6 +540,56 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("Free Skate map grid tabs", e); }
             foreach (Texture2D t in _owned) if (t != null) UnityEngine.Object.Destroy(t);
             _owned.Clear();
+            foreach (Faded f in _faded) { try { if (f.Target != null) f.Back(); } catch { } }
+            _faded.Clear();
+        }
+    }
+
+    /// <summary>1.9.22: rounded boxes drawn here, so the tile, its picture and its outline have matching corners
+    /// (the game's own box and outline sprites had different corners). Sliced; 1 sprite pixel = 1 canvas unit.</summary>
+    public static class Corners
+    {
+        static readonly Dictionary<string, Sprite> _made = new Dictionary<string, Sprite>();
+
+        /// <summary>Coverage (0..1) of a rounded rectangle of half size (h, h) with corner radius r, at offset (x, y) from its centre.</summary>
+        public static float Coverage(float x, float y, float h, float r)
+        {
+            float qx = Math.Abs(x) - (h - r), qy = Math.Abs(y) - (h - r);
+            float ox = Math.Max(qx, 0f), oy = Math.Max(qy, 0f);
+            float d = (float)Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(qx, qy), 0f) - r;   // signed distance
+            return Mathf.Clamp01(0.5f - d);
+        }
+
+        public static Sprite Fill(int radius) { return Make("fill" + radius, radius, 0); }
+        public static Sprite Ring(int innerRadius, int width) { return Make("ring" + innerRadius + "x" + width, innerRadius, width); }
+
+        static Sprite Make(string key, int r, int ring)
+        {
+            Sprite s;
+            if (_made.TryGetValue(key, out s) && s != null) return s;
+            int outerR = r + ring, size = 2 * outerR + 4;
+            float h = size / 2f, hi = h - ring;
+            Texture2D t = new Texture2D(size, size, TextureFormat.ARGB32, false);
+            Color32[] px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float cx = x + 0.5f - h, cy = y + 0.5f - h;
+                    float a = Coverage(cx, cy, h - 1f, outerR);
+                    if (ring > 0) a = Mathf.Clamp01(a - Coverage(cx, cy, hi - 1f, r));
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            t.SetPixels32(px);
+            t.wrapMode = TextureWrapMode.Clamp;
+            t.filterMode = FilterMode.Bilinear;
+            t.Apply(false, true);
+            t.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            float b = outerR + 1;
+            s = Sprite.Create(t, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            s.name = "DSR rounded " + key;
+            s.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            _made[key] = s;
+            return s;
         }
     }
 }

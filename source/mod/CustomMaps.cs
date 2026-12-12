@@ -172,6 +172,7 @@ namespace DeckSplashRevival
             _generated.Clear();
             _matIndex = null;
             _postMesh = null;
+            MapTextures.ReleaseSets();      // 1.9.22: a map's texture sets go with it (a 32-bit game should not keep them all)
         }
 
         // ---------------- scene helpers ----------------
@@ -382,9 +383,11 @@ namespace DeckSplashRevival
         {
             SlotDef sd;
             d.Slots.TryGetValue(slot, out sd);
-            Material m = sd != null && sd.Glass > 0 ? MapTextures.Glass(sd, _generated)
-                       : sd != null && sd.Plain ? MapTextures.Plain(sd, _generated) : sd != null ? FindMaterial(sd.Material) : null;
-            if (m != null && sd != null && !sd.Plain && sd.Glass <= 0 && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
+            Material m = sd != null && sd.Plain ? MapTextures.Plain(sd, _generated)
+                       : sd != null && sd.Set != null ? MapTextures.Pbr(sd, _generated)
+                       : sd != null && sd.Glass > 0 ? MapTextures.Glass(sd, _generated)
+                       : sd != null ? FindMaterial(sd.Material) : null;
+            if (m != null && sd != null && sd.Set == null && !sd.Plain && sd.Glass <= 0 && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
             if (m == null)
             {
                 Log.Warn("Custom map " + d.Name + ": material for slot '" + slot + "' (" + (sd != null ? sd.Material : "?") + ") not loaded, using a plain one");
@@ -937,12 +940,13 @@ namespace DeckSplashRevival
         {
             try
             {
-                string key = "plain|" + sd.Tex + "|" + sd.Glow + "|" + TintKey(sd);
+                string key = "plain|" + sd.Tex + "|" + sd.Set + "|" + sd.Glow + "|" + TintKey(sd);
                 Material cached;
                 if (_mats.TryGetValue(key, out cached) && cached != null) return cached;
                 Shader sh = Standard();
                 if (sh == null) { Log.Warn("no Standard shader for sky texture " + sd.Tex); return null; }
-                Texture2D tex = Tex("DSR.tex_" + sd.Tex + ".jpg", false, true);
+                // 1.9.22: a sky texture can also come from the map texture sets (Decksplash_Data/DSR/maps/SET_a.jpg)
+                Texture2D tex = sd.Set != null ? SetTex(sd.Set, 'a') : Tex("DSR.tex_" + sd.Tex + ".jpg", false, true);
                 if (tex == null) return null;
                 tex.wrapMode = TextureWrapMode.Repeat;
                 Material m = new Material(sh);
@@ -964,6 +968,95 @@ namespace DeckSplashRevival
                 return m;
             }
             catch (Exception e) { Log.Exception("sky texture " + sd.Tex, e); return null; }
+        }
+
+        // ---------------- 1.9.22: PBR texture sets of our own ----------------
+        /// <summary>A JPG from Decksplash_Data/DSR/maps as a texture: 'kind' a = colour (sRGB), n = normal map (to Unity's
+        /// DXT5nm layout: x in A, y in G), m = metallic / occlusion / smoothness (to R metallic, G occlusion, A smoothness),
+        /// e = glow (sRGB). Compressed to DXT once made. Null if the file isn't there.</summary>
+        /// <summary>1.9.22: frees the texture sets loaded for the last custom map (they load again with the next map that uses them).</summary>
+        public static int ReleaseSets()
+        {
+            List<string> gone = new List<string>();
+            foreach (KeyValuePair<string, Texture2D> kv in _tex)
+                if (kv.Key.StartsWith("DSR.maps/", StringComparison.Ordinal)) { if (kv.Value != null) UnityEngine.Object.Destroy(kv.Value); gone.Add(kv.Key); }
+            foreach (string k in gone) _tex.Remove(k);
+            SetsReleased += gone.Count;
+            return gone.Count;
+        }
+        public static int SetsReleased;
+
+        static Texture2D SetTex(string set, char kind)
+        {
+            string res = "DSR.maps/" + set + "_" + kind + ".jpg";
+            Texture2D t;
+            if (_tex.TryGetValue(res, out t) && t != null) return t;
+            byte[] b = Embedded.Bytes(res);
+            if (b == null) return null;
+            bool linear = kind == 'n' || kind == 'm';
+            Texture2D src = new Texture2D(4, 4, TextureFormat.RGB24, false, linear);
+            if (!src.LoadImage(b)) { Log.Warn("could not read map texture " + res); UnityEngine.Object.Destroy(src); return null; }
+            int w = src.width, h = src.height;
+            Color32[] px = src.GetPixels32();
+            UnityEngine.Object.Destroy(src);
+            if (kind == 'n') for (int i = 0; i < px.Length; i++) { Color32 c = px[i]; px[i] = new Color32(c.g, c.g, c.g, c.r); }
+            else if (kind == 'm') for (int i = 0; i < px.Length; i++) { Color32 c = px[i]; px[i] = new Color32(c.r, c.g, c.g, c.b); }
+            bool alpha = kind == 'n' || kind == 'm';
+            t = new Texture2D(w, h, alpha ? TextureFormat.RGBA32 : TextureFormat.RGB24, true, linear);
+            t.SetPixels32(px);
+            t.Apply(true, false);
+            try { t.Compress(kind == 'n'); } catch (Exception e) { Log.Exception("compress " + res, e); }
+            t.Apply(false, true);
+            t.name = res;
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 8;
+            t.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            _tex[res] = t;
+            return t;
+        }
+
+        public static int PbrMade;      // self-test: materials made from texture sets
+        public static string PbrMissing;
+
+        /// <summary>The Standard shader with a texture set: the keyword set every board piece in the game uses
+        /// (_EMISSION _METALLICGLOSSMAP _NORMALMAP), so its shader variants are in the build.</summary>
+        public static Material Pbr(SlotDef sd, List<UnityEngine.Object> generated)
+        {
+            try
+            {
+                string key = "pbr|" + sd.Set + "|" + TintKey(sd) + "|" + sd.Smooth + "|" + sd.Bump + "|" + sd.GlowStrength;
+                Material cached;
+                if (_mats.TryGetValue(key, out cached) && cached != null) return cached;
+                Shader sh = Standard();
+                if (sh == null) { Log.Warn("no Standard shader for " + sd.Set); return null; }
+                Texture2D a = SetTex(sd.Set, 'a');
+                if (a == null) { PbrMissing = sd.Set; Log.Warn("missing map texture set " + sd.Set + " (Decksplash_Data/DSR/maps)"); return null; }
+                Texture2D n = SetTex(sd.Set, 'n'), mk = SetTex(sd.Set, 'm'), e = SetTex(sd.Set, 'e');
+                Material m = new Material(sh);
+                m.name = "DSR " + sd.Set;
+                m.SetTexture("_MainTex", a);
+                m.SetColor("_Color", TintOf(sd));
+                m.EnableKeyword("_NORMALMAP");
+                m.SetTexture("_BumpMap", n != null ? n : Flat(new Color(0.5f, 0.5f, 0.5f, 0.5f)));
+                m.SetFloat("_BumpScale", sd.Bump);
+                m.EnableKeyword("_METALLICGLOSSMAP");
+                m.SetTexture("_MetallicGlossMap", mk != null ? mk : Flat(new Color(0f, 1f, 1f, 0.3f)));
+                m.SetFloat("_GlossMapScale", sd.Smooth);
+                m.SetFloat("_Glossiness", sd.Smooth);
+                if (mk != null) { m.SetTexture("_OcclusionMap", mk); m.SetFloat("_OcclusionStrength", sd.Occlusion); }
+                m.EnableKeyword("_EMISSION");
+                Color glow = sd.GlowColor != null ? new Color(sd.GlowColor[0], sd.GlowColor[1], sd.GlowColor[2]) * sd.GlowStrength : Color.black;
+                if (e != null) m.SetTexture("_EmissionMap", e);
+                else if (sd.GlowFromAlbedo) m.SetTexture("_EmissionMap", a);
+                m.SetColor("_EmissionColor", (e != null || sd.GlowFromAlbedo) && sd.GlowColor == null ? Color.white : glow);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                generated.Add(m);
+                _mats[key] = m;
+                PbrMade++;
+                return m;
+            }
+            catch (Exception ex) { Log.Exception("map material " + sd.Set, ex); return null; }
         }
 
         /// <summary>1.9.21: see-through glass: the Standard shader in its Transparent mode (the variant the game's own

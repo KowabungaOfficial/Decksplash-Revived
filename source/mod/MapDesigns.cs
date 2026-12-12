@@ -36,7 +36,27 @@ namespace DeckSplashRevival.MapGen
         /// <summary>1.9.21: see-through glass (Standard shader, transparent mode): Tint is its colour, the value its opacity.</summary>
         public float Glass;
         public static SlotDef GlassOf(string hex, float opacity) { SlotDef s = new SlotDef("glass", 4f).Tinted(hex); s.Glass = opacity; s.NoShadow = true; return s; }
+
+        // ---------------- 1.9.22: materials of our own (Standard shader, PBR texture sets) ----------------
+        /// <summary>A texture set in Decksplash_Data/DSR/maps: NAME_a.jpg (albedo), NAME_n.jpg (normal, x in R, y in G),
+        /// NAME_m.jpg (R metallic, G ambient occlusion, B smoothness), NAME_e.jpg (glow, optional).</summary>
+        public string Set;
+        public float Bump = 1f, Occlusion = 1f, GlowStrength;
+        public float[] GlowColor;          // multiplies the glow texture (or the albedo when there is no glow texture)
+        public bool GlowFromAlbedo;
+        /// <summary>A material of the mod's own: the Standard shader with the texture set 'set', 'mpr' metres per repeat.</summary>
+        public static SlotDef Pbr(string set, float mpr, float smooth = 1f, float bump = 1f)
+        { SlotDef s = new SlotDef("", mpr); s.Set = set; s.Smooth = smooth; s.Bump = bump; return s; }
+        public SlotDef Glowing(string hex, float strength, bool fromAlbedo = false)
+        {
+            hex = hex.TrimStart('#');
+            GlowColor = new[] { Convert.ToInt32(hex.Substring(0, 2), 16) / 255f, Convert.ToInt32(hex.Substring(2, 2), 16) / 255f, Convert.ToInt32(hex.Substring(4, 2), 16) / 255f };
+            GlowStrength = strength; GlowFromAlbedo = fromAlbedo; return this;
+        }
         public SlotDef Sky(float glow) { Plain = true; Glow = glow; return this; }
+        /// <summary>1.9.22: floor UVs measured from the map centre instead of the scene origin (a texture drawn around its corner).</summary>
+        public bool Centred;
+        public SlotDef AtCentre() { Centred = true; return this; }
     }
 
     public sealed class MapDef
@@ -71,6 +91,17 @@ namespace DeckSplashRevival.MapGen
                     Geo g = new Geo();
                     SetCentre(g);
                     Build(g, this);
+                    // 1.9.22: textures drawn around their tile corner (dials, sunbursts) are centred on the map centre
+                    foreach (KeyValuePair<string, SlotDef> kv in Slots)
+                    {
+                        if (kv.Value == null || !kv.Value.Centred) continue;
+                        foreach (var group in new[] { g.Solid, g.Decor })
+                        {
+                            Batch b;
+                            if (!group.TryGetValue(kv.Key, out b)) continue;
+                            for (int i = 0; i < b.UV.Count; i++) b.UV[i] = b.UV[i] - new V2(OffsetX, OffsetZ);
+                        }
+                    }
                     _geo = g;
                 }
                 return _geo;
@@ -229,7 +260,102 @@ namespace DeckSplashRevival.MapGen
         {
             MapDef m = BeachCommon("Coral Lagoon", "A sunken mosaic bowl ringed by a quarter-pipe boardwalk, with a volcano in the middle");
             m.Build = BuildLagoon;
+            // 1.9.22: materials of its own - sea-glass mosaic, bleached teak, reef limestone, seafoam terrazzo
+            m.Slots["floor"] = SlotDef.Pbr("lag_mosaic", 7f, 0.9f);
+            m.Slots["deck"] = SlotDef.Pbr("lag_teak", 4.5f);
+            m.Slots["wall"] = SlotDef.Pbr("lag_reef", 6f, 1f, 1.2f);
+            m.Slots["ramp"] = SlotDef.Pbr("lag_terrazzo", 6f);
+            m.Slots["green"] = SlotDef.Pbr("lag_ring", 3f);
+            m.Slots["purple"] = SlotDef.Pbr("lag_deep", 2.5f);
+            m.Slots["dark"] = SlotDef.Pbr("lag_deep", 2.5f);
+            m.Slots["team1"] = SlotDef.Pbr("lag_team1", 3.5f);
+            m.Slots["team2"] = SlotDef.Pbr("lag_team2", 3.5f);
+            m.Slots["planter"] = SlotDef.Pbr("lag_azulejo", 1.4f);
+            m.Slots["dirt"] = SlotDef.Pbr("lag_soil", 2f);
+            m.Slots["ledge"] = SlotDef.Pbr("lag_ledge", 3f);
+            m.Slots["rail"] = SlotDef.Pbr("lag_rail", 2f);
+            m.Slots["post"] = SlotDef.Pbr("lag_rail", 2f);
+            // set dressing
+            m.Slots["coral"] = SlotDef.Pbr("lag_coral", 0.8f);
+            m.Slots["coral_p"] = SlotDef.Pbr("lag_coral_purple", 0.8f);
+            m.Slots["coral_g"] = SlotDef.Pbr("lag_coral_gold", 0.8f);
+            m.Slots["shell"] = SlotDef.Pbr("lag_shell", 0.5f);
+            m.Slots["nacre"] = SlotDef.Pbr("lag_rail", 1f, 1.1f).Tinted("f3e6f4");
+            m.Slots["pearl"] = SlotDef.Pbr("lag_rail", 1f, 1.3f).Tinted("fffaf2");
+            m.Slots["starfish"] = SlotDef.Pbr("lag_starfish", 0.5f);
+            m.Slots["buoy"] = SlotDef.Pbr("lag_buoy", 1f);
+            m.Slots["canvas"] = SlotDef.Pbr("lag_canvas", 2f);
+            m.Slots["canvas2"] = SlotDef.Pbr("lag_canvas2", 2f);
+            m.Slots["bamboo"] = SlotDef.Pbr("lag_bamboo", 1f);
+            m.Slots["flame"] = SlotDef.Pbr("lag_flame", 0.7f).Glowing("ffffff", 2.4f);
+            m.Slots["surf"] = SlotDef.Pbr("lag_surf", 0.56f);
+            m.Slots["surf2"] = SlotDef.Pbr("lag_surf2", 0.56f);
+            m.Slots["hut"] = SlotDef.Pbr("lag_hut", 2.4f);
+            m.DecorShadows = true;
             return m;
+        }
+
+        /// <summary>1.9.22: Coral Lagoon's beach club - corals in the planters, a lifeguard tower behind each base,
+        /// umbrellas, loungers, surfboards and tiki torches around the boardwalk, bunting across the bases.</summary>
+        static void DressLagoon(Geo g, MapDef m, float H)
+        {
+            Geo stag = Kit.Staghorn("coral", "coral_g", 3, 1.3f), stag2 = Kit.Staghorn("coral_p", "coral", 8, 1.1f);
+            Geo brain = Kit.BrainCoral("coral_g", 0.7f, 5), fan = Kit.SeaFan("coral_p", 1.5f, 2), tubes = Kit.TubeSponges("coral", "purple", 4, 1.0f);
+            Geo clam = Kit.Clam("shell", "nacre", "pearl", 0.75f), star = Kit.Starfish("starfish", 0.32f);
+            Geo umb = Kit.Umbrella("canvas", "rail", 1.6f, 2.5f), umb2 = Kit.Umbrella("canvas2", "rail", 1.6f, 2.5f);
+            Geo lounger = Kit.Lounger("rail", "deck", "canvas2"), lounger2 = Kit.Lounger("rail", "deck", "canvas");
+            Geo board = Kit.Surfboard("surf"), board2 = Kit.Surfboard("surf2");
+            Geo torch = Kit.TikiTorch("bamboo", "bamboo", "flame", 2.1f), buoy = Kit.Lifebuoy("buoy");
+            Geo tower = Kit.LifeguardTower("deck", "hut", "canvas", "rail");
+            for (int side = 0; side < 2; side++)
+            {
+                m.SetHalf(g, side);
+                // reef gardens in the two planters nearest the middle (the palms stay in the outer pair)
+                foreach (float z in new[] { 17f, -17f })
+                {
+                    float y = 0.8f;
+                    g.Append(z > 0 ? stag : stag2, P(-9.4f, y, z + 0.3f), M3.Euler(side * 37 + z), 1f, true);
+                    g.Append(brain, P(-8.5f, y, z - 0.6f), M3.Euler(z * 3), 0.85f, true);
+                    g.Append(fan, P(-9.9f, y, z - 0.9f), M3.Euler(60 + z * 2), 0.9f, true);
+                    g.Append(tubes, P(-8.4f, y, z + 0.9f), M3.Euler(z), 0.8f, true);
+                    // a giant clam and starfish on the mosaic beside it (flat: boards roll over them)
+                    g.Append(clam, P(-12.2f, 0, z * 1.13f), M3.Euler(90 + z * 2), 1f, true);
+                    g.Append(star, P(-5.6f, 0.005f, z * 0.92f), M3.Euler(z * 5), 1f, false);
+                }
+                // lifeguard tower on the sand behind the base, looking down the arena
+                g.Append(tower, P(-53.5f, H - 0.15f, 0), M3.Euler(90), 1f, false);
+                g.Append(buoy, P(-51.75f, H + 2.85f, 1.9f), M3.Euler(90, 90), 1f, false);
+                // bunting across the base entrance, palm to palm
+                Kit.Bunting(g, new[] { "canvas", "buoy", "canvas2", "starfish", "team1", "team2" }, P(-36.8f, H + 4.6f, 12.6f), P(-36.8f, H + 4.6f, -12.6f), 0.9f, 20, 0.32f, "bamboo");
+                // beach club on the sand beyond the long sides
+                foreach (float sz in new[] { 1f, -1f })
+                {
+                    float z = sz * 41.6f;
+                    g.Append(side == 0 ? umb : umb2, P(-11, H - 0.1f, z), M3.Euler(sz * 15), 1f, false);
+                    g.Append(lounger, P(-12.2f, H - 0.08f, z + sz * 0.3f), M3.Euler(sz > 0 ? 200 : -20), 1f, false);
+                    g.Append(lounger2, P(-9.8f, H - 0.08f, z + sz * 0.2f), M3.Euler(sz > 0 ? 165 : 15), 1f, false);
+                    g.Append(board, P(-4.2f, H - 0.35f, z + sz * 0.4f), M3.Euler(sz * 10, 0, 8), 1f, false);
+                    g.Append(board2, P(-3.4f, H - 0.35f, z + sz * 0.5f), M3.Euler(sz * -8, 0, -6), 1f, false);
+                    g.Append(board, P(-2.6f, H - 0.35f, z + sz * 0.3f), M3.Euler(sz * 4, 0, 4), 0.95f, false);
+                    g.Append(buoy, P(-6.2f, H + 0.04f, z), M3.Euler(0, 90, 0), 1f, false);
+                }
+            }
+            // tiki torches all around the outside of the boardwalk
+            m.SetCentre(g);
+            List<V2> rim = Geo.RoundRect(-39.9f, -39.4f, 39.9f, 39.4f, 21.9f, 10);
+            float acc = 0, step = 9.5f;
+            for (int i = 0; i < rim.Count; i++)
+            {
+                V2 a = rim[i], b = rim[(i + 1) % rim.Count];
+                float len = (b - a).Len;
+                while (acc < len)
+                {
+                    V2 q = a + (b - a) * (acc / len);
+                    if (Math.Abs(q.y) > 9.5f || Math.Abs(q.x) < 30) g.Append(torch, new V3(q, H - 0.05f), M3.Identity, 1f, false);
+                    acc += step;
+                }
+                acc -= len;
+            }
         }
 
         static void BuildLagoon(Geo g, MapDef m)
@@ -277,8 +403,8 @@ namespace DeckSplashRevival.MapGen
                 // palm planters
                 Planter(g, m, Q(-27, 13), 2.0f, 0.8f, "palm2", 40);
                 Planter(g, m, Q(-27, -13), 2.0f, 0.8f, "palm2", 220);
-                Planter(g, m, Q(-9, 17), 1.8f, 0.8f, "palm2", 130);
-                Planter(g, m, Q(-9, -17), 1.8f, 0.8f, "palm2", 310);
+                Planter(g, m, Q(-9, 17), 1.8f, 0.8f, null, 130);      // 1.9.22: a reef garden (DressLagoon)
+                Planter(g, m, Q(-9, -17), 1.8f, 0.8f, null, 310);
                 // lane rails
                 g.RailLine(P(-24, 0.55f, 28.4f), P(-8, 0.55f, 28.4f), "rail", true, 0);
                 g.RailLine(P(-24, 0.55f, -28.4f), P(-8, 0.55f, -28.4f), "rail", true, 0);
@@ -294,6 +420,7 @@ namespace DeckSplashRevival.MapGen
             }
             BeachSandFill(g, m, H);
             BeachKill(g, m, 3.0f);
+            DressLagoon(g, m, H);
         }
 
         static void BeachKill(Geo g, MapDef m, float deckH)
@@ -312,7 +439,86 @@ namespace DeckSplashRevival.MapGen
         {
             MapDef m = BeachCommon("Sandcastle", "A three-tier sandcastle ringed by a moat, with turrets, banks and gap kickers");
             m.Build = BuildSandcastle;
+            // 1.9.22: packed and wet sand, moulded sand bricks, a pebble courtyard, driftwood boardwalk, towel bases
+            m.Slots["floor"] = SlotDef.Pbr("sc_packed", 8f);
+            m.Slots["deck"] = SlotDef.Pbr("sc_drift", 4.5f);
+            m.Slots["wall"] = SlotDef.Pbr("sc_brick", 5f, 1f, 1.3f);
+            m.Slots["ramp"] = SlotDef.Pbr("sc_wet", 7f);
+            m.Slots["sand"] = SlotDef.Pbr("sc_dune", 8f);
+            m.Slots["green"] = SlotDef.Pbr("sc_shells", 3f);
+            m.Slots["purple"] = SlotDef.Pbr("sc_pebble", 6f);
+            m.Slots["dark"] = SlotDef.Pbr("sc_seabed", 4f);
+            m.Slots["turret"] = SlotDef.Pbr("sc_brick_dark", 3f, 1f, 1.3f);
+            m.Slots["team1"] = SlotDef.Pbr("sc_team1", 8f);
+            m.Slots["team2"] = SlotDef.Pbr("sc_team2", 8f);
+            m.Slots["planter"] = SlotDef.Pbr("sc_brick", 3f, 1f, 1.3f);
+            m.Slots["dirt"] = SlotDef.Pbr("sc_dune", 2f);
+            m.Slots["ledge"] = SlotDef.Pbr("sc_brick", 3f);
+            m.Slots["rail"] = SlotDef.Pbr("sc_rail", 2f);
+            m.Slots["post"] = SlotDef.Pbr("sc_rail", 2f);
+            m.Slots["water"] = SlotDef.GlassOf("2a9cc2", 0.6f);
+            m.Slots["red"] = SlotDef.Pbr("sc_red", 1f); m.Slots["yellow"] = SlotDef.Pbr("sc_yellow", 1f);
+            m.Slots["blue"] = SlotDef.Pbr("sc_blue", 1f); m.Slots["toygreen"] = SlotDef.Pbr("sc_green", 1f);
+            m.Slots["ball"] = SlotDef.Pbr("sc_ball", 1f);
+            m.Slots["scallop"] = SlotDef.Pbr("sc_scallop", 1f);
+            m.Slots["log"] = SlotDef.Pbr("sc_log", 1.5f);
+            m.Slots["crab"] = SlotDef.Pbr("sc_crab", 0.5f);
+            m.Slots["windbreak"] = SlotDef.Pbr("sc_windbreak", 1.5f);
+            m.Slots["flag"] = SlotDef.Pbr("sc_flag", 1f);
+            m.DecorShadows = true;
             return m;
+        }
+
+        /// <summary>1.9.22: Sandcastle's dressing - corner keeps with drip-sand roofs and flags, a gatehouse behind each base,
+        /// moat water, toys, shells, crabs, driftwood and windbreaks on the beach.</summary>
+        static void DressSandcastle(Geo g, MapDef m, float H)
+        {
+            m.SetCentre(g);
+            // moat water: a sheet of glass just over the moat floor (between the two moat walls)
+            g.DecorMode = true;
+            g.RingDeck("water", null, Q(0, 0), 14.2f, 17.4f, 0, 360, 64, -1.72f, -1.72f, false, false, false);
+            g.DecorMode = false;
+            Geo keep = Kit.CastleTower("wall", "turret", "ramp", "flag", "log", 2.6f, 7f);
+            Geo gate = Kit.CastleTower("wall", "turret", "ramp", "flag", "log", 1.7f, 4.2f);
+            foreach (V2 c in new[] { Q(36.5f, 36), Q(-36.5f, 36), Q(36.5f, -36), Q(-36.5f, -36) })
+                g.Append(keep, new V3(c, H - 0.2f), M3.Euler((float)(Math.Atan2(c.x, c.y) * 180 / Math.PI)), 1f, false);
+            Geo bucketR = Kit.Bucket("red"), bucketY = Kit.Bucket("yellow"), bucketB = Kit.Bucket("blue");
+            Geo spadeG = Kit.Spade("toygreen", "yellow"), spadeR = Kit.Spade("red", "blue");
+            Geo ball = Kit.BeachBall("ball"), scal = Kit.Scallop("scallop"), crab = Kit.Crab("crab"), log = Kit.Driftwood("log", 3.2f, 3);
+            Geo wind = Kit.Windbreak("windbreak", "log", 6f);
+            for (int side = 0; side < 2; side++)
+            {
+                m.SetHalf(g, side);
+                // gatehouse: two towers and a crenellated wall behind the base (also a backstop)
+                g.Append(gate, P(-50.2f, H - 0.2f, 10.2f), M3.Euler(270), 1f, true);
+                g.Append(gate, P(-50.2f, H - 0.2f, -10.2f), M3.Euler(270), 1f, true);
+                g.Box("turret", "wall", -50.4f, -8.6f, -48.6f, 8.6f, H - 0.5f, H + 1.6f, false);
+                for (int k = 0; k < 7; k++)
+                {
+                    float z = -8.2f + k * 16.4f / 6f;
+                    g.Box("turret", "turret", -50.4f, z - 0.55f, -48.6f, z + 0.55f, H + 1.6f, H + 2.3f, false);
+                }
+                Kit.Bunting(g, new[] { "flag", "yellow", "blue", "toygreen" }, P(-50.2f, H + 6.6f, 10.2f), P(-50.2f, H + 6.6f, -10.2f), 1.4f, 16, 0.4f, "log");
+                // toys and shells on the plaza (flat things only: boards roll over them)
+                g.Append(scal, P(-21.5f, 0.0f, 13.5f), M3.Euler(40), 1.3f, false);
+                g.Append(scal, P(-12, 0.0f, -22.5f), M3.Euler(200), 1.1f, false);
+                g.Append(crab, P(-25.5f, 1.12f, 21.3f), M3.Euler(110), 1.2f, false);
+                g.Append(spadeG, P(-14.5f, 0.0f, 29.5f), M3.Euler(80), 1f, false);
+                // the beach beyond the long sides: buckets, a ball, a windbreak, driftwood
+                foreach (float sz in new[] { 1f, -1f })
+                {
+                    float z = sz * 41.2f;
+                    g.Append(wind, P(-16, H - 0.1f, z + sz * 1.2f), M3.Euler(sz > 0 ? 0 : 180), 1f, false);
+                    g.Append(bucketR, P(-8.5f, H - 0.05f, z), M3.Identity, 1.6f, false);
+                    g.Append(bucketY, P(-7.3f, H - 0.05f, z + sz * 0.6f), M3.Euler(0, 0, 100), 1.6f, false);
+                    g.Append(bucketB, P(-6.6f, H - 0.05f, z - sz * 0.5f), M3.Identity, 1.3f, false);
+                    g.Append(spadeR, P(-5.2f, H - 0.02f, z), M3.Euler(sz * 70), 1.6f, false);
+                    g.Append(ball, P(-2.5f, H - 0.08f, z + sz * 0.4f), M3.Euler(sz * 33, 20, 0), 1.5f, false);
+                    g.Append(log, P(-25.5f, H - 0.12f, z + sz * 1.3f), M3.Euler(sz * 12), 1f, false);
+                    g.Append(crab, P(-21.5f, H - 0.05f, z), M3.Euler(sz * 160), 1f, false);
+                    g.Append(scal, P(-11.5f, H - 0.02f, z - sz * 0.8f), M3.Euler(sz * 50), 1.2f, false);
+                }
+            }
         }
 
         static void BuildSandcastle(Geo g, MapDef m)
@@ -387,7 +593,7 @@ namespace DeckSplashRevival.MapGen
                 // turrets with coping rings
                 foreach (V2 c in new[] { Q(-25, 21), Q(-25, -21) })
                 {
-                    g.Prism("dark", "wall", Geo.Circle(c, 2.4f, 24), -0.5f, 1.1f);
+                    g.Prism("turret", "wall", Geo.Circle(c, 2.4f, 24), -0.5f, 1.1f);
                     g.Rail(Geo.ArcPts(c, 2.46f, 0, 360, 1.14f, 24), "coping", false);
                 }
                 // gap kickers that clear the moat onto tier 1
@@ -409,6 +615,7 @@ namespace DeckSplashRevival.MapGen
             }
             BeachSandFill(g, m, H);
             BeachKill(g, m, H);
+            DressSandcastle(g, m, H);
         }
 
         // The island has a hole where the game's own arena was. Sand fills the gap between the boardwalk and the
@@ -532,6 +739,30 @@ namespace DeckSplashRevival.MapGen
             m.ClearX0 = -54; m.ClearX1 = 54; m.ClearZ0 = -40; m.ClearZ1 = 40; m.ClearY0 = -2.2f; m.ClearY1 = 18;
             m.PlayX0 = -50; m.PlayX1 = 50; m.PlayZ0 = -36; m.PlayZ1 = 36;
             m.Build = BuildCourtyard;
+            // 1.9.22: a Mediterranean villa pool - travertine, terracotta, white stucco, polished plaster, aqua pool mosaic
+            m.Slots["floor"] = SlotDef.Pbr("pc_travertine", 6f);
+            m.Slots["deck"] = SlotDef.Pbr("pc_terracotta", 3f);
+            m.Slots["wall"] = SlotDef.Pbr("pc_stucco", 5f);
+            m.Slots["ramp"] = SlotDef.Pbr("pc_plaster", 6f);
+            m.Slots["poolwall"] = SlotDef.Pbr("pc_pooltile", 3f);
+            m.Slots["pool"] = SlotDef.Pbr("pc_poolfloor", 6f);
+            m.Slots["green"] = SlotDef.Pbr("pc_zellige", 2.5f);
+            m.Slots["team1"] = SlotDef.Pbr("pc_team1", 1.8f);
+            m.Slots["team2"] = SlotDef.Pbr("pc_team2", 1.8f);
+            m.Slots["planter"] = SlotDef.Pbr("pc_ochre", 3f);
+            m.Slots["dirt"] = SlotDef.Pbr("pc_gravel", 2f);
+            m.Slots["ledge"] = SlotDef.Pbr("pc_marble", 3f);
+            m.Slots["rail"] = SlotDef.Pbr("pc_steel", 2f);
+            m.Slots["post"] = SlotDef.Pbr("pc_steel", 2f);
+            m.Slots["pot"] = SlotDef.Pbr("pc_pot", 1f);
+            m.Slots["agave"] = SlotDef.Pbr("pc_agave", 1f);
+            m.Slots["cypress"] = SlotDef.Pbr("pc_cypress", 2f);
+            m.Slots["bougain"] = SlotDef.Pbr("pc_bougain", 1.5f);
+            m.Slots["roof"] = SlotDef.Pbr("pc_rooftile", 1.5f);
+            m.Slots["cushion"] = SlotDef.Pbr("pc_cushion", 1f);
+            m.Slots["canvas"] = SlotDef.Pbr("pc_canvas", 1f);
+            m.Slots["beam"] = SlotDef.Pbr("pc_beam", 2f);
+            m.DecorShadows = true;
             return m;
         }
 
@@ -545,12 +776,12 @@ namespace DeckSplashRevival.MapGen
             const float PW = 8f, PL = 20f, PD = 2.4f;
             List<V2> qp = Geo.ProfQP(PD, 2.8f, 10);
             float prun = qp[qp.Count - 1].x, pb = PW - prun;
-            g.Sweep("ramp", "wall", Q(-pb, 0), 270, 2 * PL, qp, -PD, true, false, false, 8);
-            g.Sweep("ramp", "wall", Q(pb, 0), 90, 2 * PL, qp, -PD, true, false, false, 8);
+            g.Sweep("poolwall", "wall", Q(-pb, 0), 270, 2 * PL, qp, -PD, true, false, false, 8);
+            g.Sweep("poolwall", "wall", Q(pb, 0), 90, 2 * PL, qp, -PD, true, false, false, 8);
             List<V2> endProf = new List<V2>();
             foreach (V2 q in qp) endProf.Add(Q(pb + q.x, -PD + q.y));
-            g.Revolve("ramp", Q(0, PL), endProf, -90, 90, 20, true, true);
-            g.Revolve("ramp", Q(0, -PL), endProf, 90, 270, 20, true, true);
+            g.Revolve("poolwall", Q(0, PL), endProf, -90, 90, 20, true, true);
+            g.Revolve("poolwall", Q(0, -PL), endProf, 90, 270, 20, true, true);
             g.Prism("pool", null, Stadium(pb, PL, pb, 20), -PD - 0.5f, -PD);
             g.LandingZone(P(0, -PD, 0));
             g.RailLine(P(-PW - 0.05f, 0.04f, -PL), P(-PW - 0.05f, 0.04f, PL), "coping", false);
@@ -600,7 +831,7 @@ namespace DeckSplashRevival.MapGen
                 // square planters with palms
                 Planter(g, m, Q(-22, 23), 1.6f, 0.9f, "palm", 10, true);
                 Planter(g, m, Q(-22, -23), 1.6f, 0.9f, "palm", 190, true);
-                Planter(g, m, Q(-37, 8.5f), 1.4f, 0.9f, null, 0, true);
+                Planter(g, m, Q(-37, 8.5f), 1.4f, 0.9f, null, 0, true);      // 1.9.22: agaves (DressCourtyard)
                 Planter(g, m, Q(-37, -8.5f), 1.4f, 0.9f, null, 0, true);
                 // rails along the pool
                 g.RailLine(P(-11.5f, 0.55f, -15), P(-11.5f, 0.55f, 15), "rail", true, 0);
@@ -615,6 +846,47 @@ namespace DeckSplashRevival.MapGen
             m.SetCentre(g);
             g.KillOutside(new List<List<V2>> { Geo.RoundRect(-52, -38, 52, 38, 10) }, 1.5f, -3.6f, 14f);
             g.KillBox(P(-150, -60, -150), P(150, -8, 150));
+            DressCourtyard(g, m, H);
+        }
+
+        /// <summary>1.9.22: Pool Courtyard's villa - an arcaded loggia and a bougainvillea pergola at each base, cypress rows
+        /// beyond the long sides, pool ladders, potted agaves, parasols and loungers.</summary>
+        static void DressCourtyard(Geo g, MapDef m, float H)
+        {
+            Geo loggia = Kit.Loggia("wall", "roof", "deck", 8, 3.3f, 0.55f, 2.6f, 2.8f);
+            Geo ladder = Kit.PoolLadder("rail");
+            Geo agave = Kit.PottedAgave("pot", "agave", "dirt", 1.2f, 3), agaveS = Kit.PottedAgave("pot", "agave", "dirt", 0.9f, 7);
+            Geo cyp = Kit.Cypress("cypress", "beam", 9.5f), cypS = Kit.Cypress("cypress", "beam", 7.5f, 2);
+            Geo parasol = Kit.MarketParasol("canvas", "beam"), lounger = Kit.Lounger("rail", "beam", "cushion");
+            for (int side = 0; side < 2; side++)
+            {
+                m.SetHalf(g, side);
+                // the loggia behind the base, facing the arena
+                g.Append(loggia, P(-54.2f, H - 0.02f, 13.4f), M3.Euler(90), 1f, true);
+                // pergola over the spawn deck (overhead: render only)
+                g.Append(Kit.Pergola("wall", "beam", "bougain", -51.4f, -11.4f, -43.4f, 11.4f, 3.6f, side), P(0, H, 0), M3.Identity, 1f, false);
+                // agaves in the square planters by the base, a big pot either side of the drop-in
+                g.Append(agave, P(-37, 0.9f - 0.62f * 1.2f + 0.02f, 8.5f), M3.Euler(20), 1f, true);
+                g.Append(agave, P(-37, 0.9f - 0.62f * 1.2f + 0.02f, -8.5f), M3.Euler(200), 1f, true);
+                g.Append(agaveS, P(-51.2f, H, 12.9f), M3.Euler(50), 1f, true);
+                g.Append(agaveS, P(-51.2f, H, -12.9f), M3.Euler(150), 1f, true);
+                // pool ladders (render only: they hang over the pool walls)
+                g.Append(ladder, P(-8.05f, 0.02f, 13), M3.Euler(90), 1f, false);
+                g.Append(ladder, P(-8.05f, 0.02f, -13), M3.Euler(90), 1f, false);
+                // cypress rows and sun terraces beyond the long sides
+                foreach (float sz in new[] { 1f, -1f })
+                {
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float x = -46 + k * 9f;
+                        g.Append(k % 2 == 0 ? cyp : cypS, P(x, H - 0.2f, sz * 41.5f), M3.Euler(k * 37), 1f, false);
+                    }
+                    g.Append(parasol, P(-12.5f, H - 0.05f, sz * 40.6f), M3.Euler(10), 1f, false);
+                    g.Append(lounger, P(-13.8f, H - 0.05f, sz * 40.4f), M3.Euler(sz > 0 ? 180 : 0), 1f, false);
+                    g.Append(lounger, P(-11.2f, H - 0.05f, sz * 40.4f), M3.Euler(sz > 0 ? 180 : 0), 1f, false);
+                    g.Append(agave, P(-7.5f, H - 0.05f, sz * 40.2f), M3.Euler(sz * 30), 1f, false);
+                }
+            }
         }
 
         // ===================================================================================
@@ -648,6 +920,23 @@ namespace DeckSplashRevival.MapGen
             m.ClearRadius = 30.5f; m.ClearY0 = -3.5f; m.ClearY1 = 2.6f;
             m.PlayX0 = -29; m.PlayX1 = 29; m.PlayZ0 = -29; m.PlayZ1 = 29;
             m.Build = BuildOrrery;
+            // 1.9.22: an antique brass orrery - star-chart enamel, walnut parquet, brass, a hammered-gold sun bowl
+            m.Slots["floor"] = SlotDef.Pbr("or_starmap", 14f, 0.7f).Glowing("ffffff", 0.9f);
+            m.Slots["ramp"] = SlotDef.Pbr("or_walnut", 5f);
+            m.Slots["deck"] = SlotDef.Pbr("or_guilloche", 2f);
+            m.Slots["wall"] = SlotDef.Pbr("or_brass", 3f);
+            m.Slots["bowl"] = SlotDef.Pbr("or_sunburst", 17.6f).Glowing("ffffff", 0.9f).AtCentre();
+            m.Slots["sun"] = SlotDef.Pbr("or_sun", 4f).Glowing("ffffff", 0.7f);
+            m.Slots["trim"] = SlotDef.Pbr("or_velvet", 3f);
+            m.Slots["team1"] = SlotDef.Pbr("or_team1", 5f);
+            m.Slots["team2"] = SlotDef.Pbr("or_team2", 5f);
+            m.Slots["vent"] = SlotDef.Pbr("or_guilloche", 1.5f);
+            m.Slots["rail"] = SlotDef.Pbr("or_brass", 2.5f);
+            m.Slots["post"] = SlotDef.Pbr("or_bronze", 2f);
+            m.Slots["bronze"] = SlotDef.Pbr("or_bronze", 2f);
+            m.Slots["globe"] = SlotDef.Pbr("or_globe", 1f);
+            m.Slots["lamp"] = SlotDef.Pbr("or_glow", 1f).Glowing("ffd9a0", 3f, true);
+            m.Slots["sunball"] = SlotDef.Pbr("or_sun", 3f).Glowing("ffb04a", 2.6f, true);
             return m;
         }
 
@@ -709,6 +998,40 @@ namespace DeckSplashRevival.MapGen
             m.SetCentre(g);
             g.KillOutside(new List<List<V2>> { Geo.Circle(Q(0, 0), 33f, 48) }, 0f, -1f, 9f);
             g.KillBox(P(-150, -60, -150), P(150, -7, 150));
+            DressOrrery(g, m, H);
+        }
+
+        /// <summary>1.9.22: the orrery's sun hangs over the bowl inside an armillary cage; armillary spheres, telescopes and
+        /// globes on the balconies; brass lamps around the rim.</summary>
+        static void DressOrrery(Geo g, MapDef m, float H)
+        {
+            m.SetCentre(g);
+            g.DecorMode = true;
+            g.Sphere("sunball", P(0, 9.5f, 0), 1.8f, 32, 20, false, false, 1f);
+            Geo cage = new Geo(); cage.Torus("rail", P(0, 0, 0), 3.6f, 0.07f, 64, 8);
+            g.Append(cage, P(0, 9.5f, 0), M3.Identity, 0.85f, false);
+            g.Append(cage, P(0, 9.5f, 0), M3.Euler(0, 90, 0), 0.82f, false);
+            g.Append(cage, P(0, 9.5f, 0), M3.Euler(90, 90, 0), 0.79f, false);
+            g.Append(cage, P(0, 9.5f, 0), M3.Euler(0, 0, 23.4f), 0.92f, false);
+            g.Cylinder("rail", "rail", P(0, 9.5f + 3.4f, 0), P(0, 40, 0), 0.09f, 0.09f, 8);
+            g.DecorMode = false;
+            Geo arm = Kit.Armillary("rail", "globe", "bronze", 0.55f), scope = Kit.Telescope("rail", "ramp"), globe = Kit.GlobeStand("globe", "rail", "ramp", 0.4f);
+            Geo lamp = Kit.LampPost("rail", "lamp", 2.6f);
+            for (int side = 0; side < 2; side++)
+            {
+                m.SetHalf(g, side);
+                g.Append(scope, P(-31.0f, H, 5.3f), M3.Euler(135), 1f, true);
+                g.Append(arm, P(-31.0f, H, -5.3f), M3.Euler(20), 1f, true);
+                g.Append(globe, P(-22.6f, H, 5.5f), M3.Euler(70), 1f, true);
+                g.Append(globe, P(-22.6f, H, -5.5f), M3.Euler(250), 1f, true);
+            }
+            m.SetCentre(g);
+            for (int k = 0; k < 16; k++)
+            {
+                float a = 360f * k / 16 + 11.25f;
+                if (Math.Abs(Math.Sin(a * Math.PI / 180)) > 0.97) continue;   // keep the balconies' fronts open
+                g.Append(lamp, new V3(V2.Dir(a) * 30.75f, H), M3.Identity, 1f, false);
+            }
         }
 
         // ===================================================================================
@@ -738,6 +1061,22 @@ namespace DeckSplashRevival.MapGen
             m.ClearRadius = 52f; m.ClearY0 = -0.4f; m.ClearY1 = 10f;
             m.PlayX0 = -46; m.PlayX1 = 46; m.PlayZ0 = -38; m.PlayZ1 = 38;
             m.Build = BuildGearworks;
+            // 1.9.22: clockwork - riveted tread plate, heat-blued steel transitions, riveted brass, a white enamel dial pit
+            m.Slots["floor"] = SlotDef.Pbr("gw_tread", 5f);
+            m.Slots["floor2"] = SlotDef.Pbr("gw_fret", 4f).Glowing("ffffff", 1f);
+            m.Slots["ramp"] = SlotDef.Pbr("gw_blued", 7f);
+            m.Slots["deck"] = SlotDef.Pbr("gw_brass", 4f);
+            m.Slots["wall"] = SlotDef.Pbr("gw_brass", 4f);
+            m.Slots["pit"] = SlotDef.Pbr("gw_dial", 20.4f).AtCentre();
+            m.Slots["vent"] = SlotDef.Pbr("gw_gear", 2f);
+            m.Slots["team1"] = SlotDef.Pbr("gw_copper", 4f);
+            m.Slots["team2"] = SlotDef.Pbr("gw_cobalt", 4f);
+            m.Slots["rail"] = SlotDef.Pbr("gw_steel", 1.6f);
+            m.Slots["post"] = SlotDef.Pbr("gw_iron", 2f);
+            m.Slots["gear"] = SlotDef.Pbr("gw_gear", 2f);
+            m.Slots["iron"] = SlotDef.Pbr("gw_iron", 2f);
+            m.Slots["pipe"] = SlotDef.Pbr("gw_pipe", 1.5f);
+            m.DecorShadows = true;
             return m;
         }
 
@@ -847,6 +1186,41 @@ namespace DeckSplashRevival.MapGen
             m.SetCentre(g);
             g.KillOutside(new List<List<V2>> { Geo.RoundRect(-44, -40, 44, 40, 16), Geo.Rect(-50, -8, 50, 8) }, 1.2f, -1.0f, 12f);
             g.KillBox(P(-150, -60, -150), P(150, -6, 150));
+            DressGearworks(g, m, H);
+        }
+
+        /// <summary>1.9.22: the clock's works - meshing gear trains behind the bases and under the corners, a pendulum
+        /// swinging over the dial, copper steam pipes and hoist chains.</summary>
+        static void DressGearworks(Geo g, MapDef m, float H)
+        {
+            Geo big = Kit.GearWheel("gear", "iron", 6.5f, 48, 0.6f, 6), mid = Kit.GearWheel("gear", "iron", 3.6f, 26, 0.5f, 5);
+            Geo small = Kit.GearWheel("iron", "gear", 2.2f, 16, 0.4f, 4), under = Kit.GearWheel("gear", "iron", 9f, 64, 0.8f, 8);
+            for (int side = 0; side < 2; side++)
+            {
+                m.SetHalf(g, side);
+                // a standing gear train behind the base (axes along x)
+                g.Append(big, P(-53.2f, H - 1.2f, 0), M3.Euler(90, 90), 1f, true);
+                g.Append(mid, P(-52.6f, H + 1.4f, 9.4f), M3.Euler(90, 90, 4), 1f, true);
+                g.Append(small, P(-52.0f, H + 5.6f, -7.6f), M3.Euler(90, 90, 9), 1f, true);
+                // copper pipe arch behind the spawn
+                Kit.PipeRun(g, "pipe", "iron", new List<V3> { P(-50.9f, -4, -8.4f), P(-50.9f, H + 7.6f, -8.4f), P(-50.9f, H + 7.6f, 8.4f), P(-50.9f, -4, 8.4f) }, 0.26f, true);
+                // gear trains turning under the corner gaps
+                foreach (float sz in new[] { 1f, -1f })
+                {
+                    g.Append(under, P(-41, -7.5f, sz * 37), M3.Euler(sz * 7), 1f, false);
+                    g.Append(mid, P(-27.5f, -4.2f, sz * 45.5f), M3.Euler(0, 0, 0), 1.6f, false);
+                }
+            }
+            m.SetCentre(g);
+            g.DecorMode = true;
+            g.Append(Kit.Pendulum("iron", "gear", 22f, 1.6f), P(0, 34, 0), M3.Euler(90, 0, 9), 1f, false);
+            for (int k = 0; k < 4; k++)
+            {
+                V2 c = V2.Dir(45 + 90 * k) * 15.5f;
+                Kit.Chain(g, "iron", new V3(c, 26f), new V3(c, 9f), 0f, 0.32f);
+                g.Torus("gear", new V3(c, 8.75f), 0.3f, 0.07f, 14, 5);
+            }
+            g.DecorMode = false;
         }
     
         // ===================================================================================
@@ -899,6 +1273,40 @@ namespace DeckSplashRevival.MapGen
             for (int i = 0; i < paints.Length; i++) m.Slots["paint" + i] = new SlotDef(ST, 4f, "paint", 0.75f).Tinted(paints[i]);
             m.Slots["rail"] = new SlotDef("rail_AT", 2.4f, "metal", 0.7f, 0.8f);
             m.Slots["post"] = new SlotDef("rail_AT", 2.4f, "metal", 0.7f, 0.8f);
+            // 1.9.22: materials of its own (PBR texture sets) - cotton-duck drop cloth with real splatter, honey oak boards,
+            // botanical damask wallpaper, patchwork quilt, mahogany, cloth-bound books, glossy wet paint, gilt frames
+            m.Slots["cloth"] = SlotDef.Pbr("bd_dropcloth", 18f);
+            m.Slots["clothramp"] = SlotDef.Pbr("bd_dropcloth", 18f);
+            m.Slots["roll"] = SlotDef.Pbr("bd_dropcloth", 10f).Tinted(0.93f, 0.91f, 0.87f);
+            m.Slots["rollside"] = SlotDef.Pbr("bd_dropcloth", 10f).Tinted(0.85f, 0.83f, 0.79f);
+            m.Slots["boards"] = SlotDef.Pbr("bd_oak", 14f);
+            m.Slots["wallpaper"] = SlotDef.Pbr("bd_wallpaper", 16f).Unshadowed();
+            m.Slots["ceiling"] = SlotDef.Pbr("bd_plaster", 12f).Unshadowed();
+            m.Slots["trim"] = SlotDef.Pbr("bd_wetpaint", 4f, 0.8f).Tinted("#f4f1ea");
+            m.Slots["quilt"] = SlotDef.Pbr("bd_quilt", 11f);
+            m.Slots["linen"] = SlotDef.Pbr("bd_linen", 5f);
+            m.Slots["darkwood"] = SlotDef.Pbr("bd_mahogany", 6f);
+            m.Slots["team1"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#ff8a1f");
+            m.Slots["team2"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#2f8cff");
+            m.Slots["bookred"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#c8324f");
+            m.Slots["bookgreen"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#2f8f4a");
+            m.Slots["bookpurple"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#7444c2");
+            m.Slots["bookyellow"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#e9b829");
+            m.Slots["bookteal"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted("#1a958f");
+            m.Slots["darkcover"] = SlotDef.Pbr("bd_bookcloth", 3f).Tinted(0.2f, 0.2f, 0.23f);
+            m.Slots["paper"] = SlotDef.Pbr("bd_paper", 7f);
+            m.Slots["palette"] = SlotDef.Pbr("bd_palette", 12f);
+            m.Slots["metal"] = SlotDef.Pbr("bd_metal", 3f);
+            m.Slots["eraser"] = SlotDef.Pbr("bd_paper", 3f).Tinted("#ff9fb2");
+            m.Slots["curtain"] = SlotDef.Pbr("bd_curtain", 9f);
+            m.Slots["shade"] = SlotDef.Pbr("bd_shade", 6f);
+            m.Slots["terracotta"] = SlotDef.Pbr("bd_terracotta", 4f);
+            m.Slots["leaf"] = SlotDef.Pbr("bd_leaf", 4f);
+            m.Slots["frame"] = SlotDef.Pbr("bd_gilt", 3f);
+            for (int i = 0; i < paints.Length; i++) m.Slots["paint" + i] = SlotDef.Pbr("bd_wetpaint", 4f).Tinted(paints[i]);
+            m.Slots["rail"] = SlotDef.Pbr("bd_metal", 2.4f);
+            m.Slots["post"] = SlotDef.Pbr("bd_metal", 2.4f);
+            m.Slots["rug"] = SlotDef.Pbr("bd_kilim", 14f);
             m.Templates["boost"] = "Boosts/Square Boost";
             m.Hide = new[] { "Arena_Art", "Curbs", "Boosts", "quarterpipe", "OutOfBounds" };
             m.Keep = new[] { "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn" };
@@ -991,6 +1399,8 @@ namespace DeckSplashRevival.MapGen
         {
             float X = RoomX, Z = RoomZ, T = 1.5f;
             g.Box("boards", null, -X, -Z, X, Z, -1.2f, -0.03f, false);
+            // 1.9.22: a kilim rug between the drop cloth and the dresser
+            g.Box("rug", "rug", 62, -30, 89, 30, -0.03f, 0.05f, false);
             // walls (the north one has the window: x -34..34, y 24..46)
             g.Box("wallpaper", "wallpaper", -X - T, -Z - T, -X, Z + T, -1.2f, Ceil, false);
             g.Box("wallpaper", "wallpaper", X, -Z - T, X + T, Z + T, -1.2f, Ceil, false);
@@ -1387,6 +1797,30 @@ namespace DeckSplashRevival.MapGen
             m.Slots["earth"] = new SlotDef("concrete", 1f, "earth").Sky(0.22f);
             m.Slots["rail"] = new SlotDef("rail_painted_metal", 2.4f, "metal", 0.7f, 0.8f);
             m.Slots["post"] = new SlotDef("rail_painted_metal", 2.4f, "metal", 0.7f, 0.8f);
+            // 1.9.22: materials of its own (PBR texture sets) - regolith with micro-craters, boot prints and rover tracks,
+            // rocky rims, vesicular basalt, white hull panels, anti-slip ramps, crinkled gold foil, a Milky Way sky
+            m.Slots["regolith"] = SlotDef.Pbr("mn_regolith", 16f);
+            m.Slots["regobank"] = SlotDef.Pbr("mn_regolith", 16f).Tinted(0.95f, 0.95f, 0.96f);
+            m.Slots["craterwall"] = SlotDef.Pbr("mn_rimrock", 12f);
+            m.Slots["rimrock"] = SlotDef.Pbr("mn_rimrock", 12f).Tinted(0.9f, 0.9f, 0.92f);
+            m.Slots["plain"] = SlotDef.Pbr("mn_far", 40f);
+            m.Slots["hills"] = SlotDef.Pbr("mn_far", 70f).Tinted(0.78f, 0.78f, 0.8f);
+            m.Slots["boulder"] = SlotDef.Pbr("mn_basalt", 6f);
+            m.Slots["team1"] = SlotDef.Pbr("mn_hull", 6f).Tinted("#ff9a3c");
+            m.Slots["team2"] = SlotDef.Pbr("mn_hull", 6f).Tinted("#4f9dff");
+            m.Slots["hull"] = SlotDef.Pbr("mn_hull", 6f);
+            m.Slots["ramp"] = SlotDef.Pbr("mn_ramp", 6f);
+            m.Slots["foil"] = SlotDef.Pbr("mn_foil", 2.5f);
+            m.Slots["metal"] = SlotDef.Pbr("mn_alu", 3f);
+            m.Slots["solar"] = SlotDef.Pbr("mn_solar", 3f);
+            m.Slots["flag1"] = SlotDef.Pbr("mn_flag", 4f).Tinted("#ff8a1f");
+            m.Slots["flag2"] = SlotDef.Pbr("mn_flag", 4f).Tinted("#2f8cff");
+            m.Slots["stars"] = SlotDef.Pbr("mn_stars", 1f).Sky(1f);
+            m.Slots["earth"] = SlotDef.Pbr("mn_earth", 1f).Sky(0.22f);
+            m.Slots["rail"] = SlotDef.Pbr("mn_alu", 2.4f);
+            m.Slots["post"] = SlotDef.Pbr("mn_alu", 2.4f);
+            m.Slots["crate"] = SlotDef.Pbr("mn_hull_stripe", 3f);
+            m.Slots["silverfoil"] = SlotDef.Pbr("mn_foil_silver", 2f);
             m.Templates["boost"] = "boost/Boost Chevron (2)";
             m.Hide = new[] { "art", "billboards & platforms", "boost", "grind prefabs", "OutOfBounds", "rails", "Ambient_Sound" };
             m.Keep = new[] { "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn", "DynamicSoundGroupCreator" };
@@ -1572,6 +2006,16 @@ namespace DeckSplashRevival.MapGen
             List<V2> dish = new List<V2>();
             for (int i = 0; i <= 8; i++) { float t = i / 8f; dish.Add(Q(3.2f * t, 11 + 1.1f * t * t)); }
             g.Revolve("metal", Q(-76, -9), dish, 0, 360, 24, false, true);
+            // 1.9.22: a supply dump beside the module - striped cargo crates, foil-wrapped tanks
+            g.Box("crate", "crate", -63, 10, -60, 13, 0, 3, false);
+            g.Box("crate", "crate", -63.4f, 13.3f, -60.6f, 16.1f, 0, 2.4f, false);
+            g.Box("crate", "crate", -62.5f, 10.5f, -60.5f, 12.5f, 3, 5, false);
+            foreach (float z in new[] { -12.5f, -15.5f })
+            {
+                g.Lathe("silverfoil", P(-62, 0, z), new List<V2> { Q(0, 0), Q(1.1f, 0.15f), Q(1.3f, 0.8f), Q(1.3f, 4.2f), Q(1.1f, 4.85f), Q(0, 5.0f) }, 20);
+                g.Torus("metal", P(-62, 1.2f, z), 1.32f, 0.07f, 20, 4);
+                g.Torus("metal", P(-62, 3.8f, z), 1.32f, 0.07f, 20, 4);
+            }
             g.DecorMode = false;
             // flag on the base corner (inside the arena, on the deck)
             g.Cylinder("metal", "metal", P(-55.2f, 3.0f, 8.2f), P(-55.2f, 11.5f, 8.2f), 0.12f, 0.12f, 8);

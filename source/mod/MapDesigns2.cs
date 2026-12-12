@@ -23,25 +23,37 @@ namespace DeckSplashRevival.MapGen
         static MapDef Strip()
         {
             MapDef m = new MapDef { Name = "The Strip", Base = "Plaza", FloorY = 0f, Blurb = "Two long lanes, raised walkways and glass-roofed bowls at both ends" };
-            m.Slots["floor"] = new SlotDef("big_tiles_AT", 5.0f);
-            m.Slots["ramp"] = new SlotDef("Ramp_mat_tiling", 6f);
-            m.Slots["deck"] = new SlotDef("concrete", 6f, "park_concrete");
-            m.Slots["wall"] = new SlotDef("round_platform_blocks", 3f, "stone_blocks", 0.15f);
-            m.Slots["under"] = new SlotDef("round_platform_blocks", 3f, "stone_blocks", 0.15f);
-            m.Slots["team1"] = new SlotDef("concrete", 4f, "paint", 0.3f).Tinted("f2b230");
-            m.Slots["team2"] = new SlotDef("concrete", 4f, "paint", 0.3f).Tinted("2f88d8");
-            m.Slots["beam"] = new SlotDef("concrete", 3f, "metal", 0.55f, 0.6f);
-            m.Slots["glass"] = SlotDef.GlassOf("9fd8e6", 0.35f);
-            m.Slots["sand"] = new SlotDef("island", 3.05f);
-            m.Slots["rail"] = new SlotDef("grind_paint", 3.8f);
-            m.Slots["coping"] = new SlotDef("grind_paint", 3.8f);
-            m.Slots["post"] = new SlotDef("rail_AT", 2.4f);
-            m.Templates["palm"] = "Arena_Art/Trees/palm_tree_stubby2";
+            // 1.9.22: a neon grid world - dark glossy panels with glowing grid lines, circuit decks, neon wall bands
+            m.Slots["floor"] = SlotDef.Pbr("tr_floor", 8f).Glowing("ffffff", 1.6f);
+            m.Slots["ramp"] = SlotDef.Pbr("tr_ramp", 6f).Glowing("ffffff", 1.6f);
+            m.Slots["deck"] = SlotDef.Pbr("tr_deck", 8f).Glowing("ffffff", 1.0f);
+            m.Slots["wall"] = SlotDef.Pbr("tr_wall", 4f).Glowing("ffffff", 2.0f);
+            m.Slots["under"] = SlotDef.Pbr("tr_under", 4f).Glowing("ffffff", 1.2f);
+            m.Slots["team1"] = SlotDef.Pbr("tr_team1", 4f).Glowing("ffffff", 1.8f);
+            m.Slots["team2"] = SlotDef.Pbr("tr_team2", 4f).Glowing("ffffff", 1.8f);
+            m.Slots["beam"] = SlotDef.Pbr("tr_beam", 1f).Glowing("ffffff", 1.6f);
+            m.Slots["glass"] = SlotDef.GlassOf("38e8ff", 0.22f);
+            m.Slots["sand"] = SlotDef.Pbr("tr_ground", 16f).Glowing("ffffff", 1.2f);
+            m.Slots["ground"] = SlotDef.Pbr("tr_ground", 24f).Glowing("ffffff", 1.0f);
+            m.Slots["rail"] = SlotDef.Pbr("tr_rail", 2f).Glowing("8ff6ff", 1.6f, true);
+            m.Slots["coping"] = SlotDef.Pbr("tr_rail", 2f).Glowing("8ff6ff", 1.6f, true);
+            m.Slots["post"] = SlotDef.Pbr("tr_under", 2f);
+            m.Slots["city"] = SlotDef.Pbr("tr_city", 40f).Glowing("ffffff", 1.6f).Unshadowed();
+            m.Slots["sky"] = SlotDef.Pbr("tr_sky", 1f).Sky(1f);
+            m.Slots["trail1"] = SlotDef.Pbr("tr_rail", 1f).Tinted("#ff8a1f").Glowing("ff7a12", 2.6f, true).Unshadowed();
+            m.Slots["trail2"] = SlotDef.Pbr("tr_rail", 1f).Tinted("#2fd0ff").Glowing("2fc8ff", 2.6f, true).Unshadowed();
+            m.Slots["halo"] = SlotDef.Pbr("tr_rail", 1f).Glowing("8ff6ff", 3f, true).Unshadowed();
             m.Templates["boost"] = "Boosts/Square Boost";
-            m.Hide = new[] { "Arena_Art/arena_floor", "Arena_Art/curb", "Curbs", "Arena_Art/Grinds", "Arena_Art/billboards", "Boosts", "quarterpipe", "Arena_Art/sand_drifts", "OutOfBounds" };
-            m.Keep = new[] { "Arena_Art/island", "Arena_Art/sea", "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn" };
+            // the island, sea, trees and sky go: the strip floats in a dark grid world
+            m.Hide = new[] { "Arena_Art", "Curbs", "Boosts", "quarterpipe", "OutOfBounds" };
+            m.Keep = new[] { "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn" };
             m.ClearX0 = -70; m.ClearX1 = 70; m.ClearZ0 = -17; m.ClearZ1 = 17; m.ClearY0 = -12f; m.ClearY1 = 24;
             m.PlayX0 = -58; m.PlayX1 = 58; m.PlayZ0 = -10.5f; m.PlayZ1 = 10.5f;
+            m.Ambient = new[] { 0.07f, 0.09f, 0.14f };
+            m.SunColor = new[] { 0.55f, 0.75f, 1f };
+            m.SunIntensity = 0.6f;
+            m.NoFog = true;
+            m.NoSkybox = true;
             m.DecorShadows = true;
             m.Build = BuildStrip;
             return m;
@@ -172,18 +184,64 @@ namespace DeckSplashRevival.MapGen
             g.PaintOn = false;
             g.Grid("sand", pos, nrm, uv, false, true);
             g.PaintOn = true;
-            for (int side = -1; side <= 1; side += 2)
-                for (float x = -46f; x <= 46.1f; x += 15.33f)
-                {
-                    float z = side * (16.5f + ((int)(x * 7) % 3) * 0.8f);
-                    g.Prop("palm", P(x, StripSand(x, z), z), (x * 37 + side * 90) % 360);
-                }
+            DressStrip(g);
 
             // out of bounds around the strip (its walls and glass keep riders in; anything over them is out)
             List<V2> foot = new List<V2>();
             for (int i = 0; i <= 12; i++) foot.Add(Q(53.1f, 0) + new V2((float)Math.Sin(Math.PI * i / 12) * 10.4f, (float)Math.Cos(Math.PI * i / 12) * 11.6f));
             for (int i = 0; i <= 12; i++) foot.Add(Q(-53.1f, 0) + new V2(-(float)Math.Sin(Math.PI * i / 12) * 10.4f, -(float)Math.Cos(Math.PI * i / 12) * 11.6f));
             g.KillOutside(new List<List<V2>> { foot }, 1.2f, -10f, 30f);
+        }
+
+        /// <summary>1.9.22: the grid world around The Strip - a grid plain to the horizon under a night sky with a glowing
+        /// horizon, a ring of data towers, light pylons along the lanes, neon trails racing across the plain, halo rings
+        /// over the end bowls.</summary>
+        static void DressStrip(Geo g)
+        {
+            g.DecorMode = true;
+            g.Sphere("sky", P(0, -40, 0), 800, 64, 32, true, true);
+            g.Prism("ground", null, Geo.Circle(Q(0, 0), 700, 64), -9.6f, -9.05f, false, false);
+            Kit.Rng r = new Kit.Rng(91);
+            for (int i = 0; i < 44; i++)
+            {
+                float a = 360f * i / 44 + r.R(-3, 3), d = r.R(320, 520);
+                V2 c = V2.Dir(a) * d;
+                float w = r.R(18, 40), dd = r.R(18, 40), h = r.R(30, 170) * (d / 440f);
+                g.OBox("city", "city", c, w / 2, dd / 2, a, -9.2f, -9.2f + h, false);
+                if (r.F() < 0.4f) g.OBox("city", "city", c, w / 3, dd / 3, a, -9.2f + h, -9.2f + h * 1.25f, false);
+            }
+            // light pylons along both sides of the lanes
+            Geo pylon = new Geo();
+            pylon.Box("under", "under", -0.35f, -0.35f, 0.35f, 0.35f, 0, 14, false);
+            pylon.Box("halo", "halo", -0.5f, -0.5f, 0.5f, 0.5f, 14, 14.25f, false);
+            pylon.Box("halo", "halo", -0.08f, 0.36f, 0.08f, 0.4f, 0.5f, 13.5f, false);
+            for (int side = -1; side <= 1; side += 2)
+                for (float x = -48f; x <= 48.1f; x += 16f)
+                    g.Append(pylon, P(x, StripSand(x, side * 19f), side * 19f), M3.Euler(side > 0 ? 180 : 0), 1f, false);
+            // neon trails racing across the plain (thin ribbons of light)
+            for (int k = 0; k < 6; k++)
+            {
+                string slot = k % 2 == 0 ? "trail1" : "trail2";
+                float z0 = (k % 2 == 0 ? 1 : -1) * r.R(45, 120), ph = r.R(0, 6.28f), amp = r.R(8, 25);
+                V3 prev = new V3();
+                for (int i = 0; i <= 60; i++)
+                {
+                    float x = -260 + 520f * i / 60;
+                    float z = z0 + amp * (float)Math.Sin(x / 40f + ph) + (x > 0 && k > 3 ? (x / 3f) : 0);
+                    V3 p = P(x, -9.05f, z);
+                    if (i > 0) g.Quad(slot, prev, p, p + P(0, 1.3f, 0), prev + P(0, 1.3f, 0), V3.Cross(p - prev, V3.Up).Norm, false, false);
+                    if (i > 0) g.Quad(slot, p, prev, prev + P(0, 1.3f, 0), p + P(0, 1.3f, 0), V3.Cross(prev - p, V3.Up).Norm, false, false);
+                    prev = p;
+                }
+            }
+            // halo rings over the end bowls
+            foreach (float e in new[] { -1f, 1f })
+            {
+                Geo ring = new Geo(); ring.Torus("halo", P(0, 0, 0), 7.5f, 0.18f, 64, 8);
+                g.Append(ring, P(e * 53.1f, 16, 0), M3.Euler(90, 0, e * 12), 1f, false);
+                g.Append(ring, P(e * 53.1f, 16, 0), M3.Euler(0, 90, 0), 0.82f, false);
+            }
+            g.DecorMode = false;
         }
 
         // ---------------- shared by Prism and Trinity ----------------
@@ -253,26 +311,44 @@ namespace DeckSplashRevival.MapGen
         static MapDef Prism()
         {
             MapDef m = new MapDef { Name = "Prism", Base = "Plaza", FloorY = 0f, Blurb = "A raised green triangle with team corners, a pyramid and a round bowl deck" };
-            m.Slots["floor"] = new SlotDef("concrete", 6f, "park_concrete", 0.2f).Tinted("9ad27a");
-            m.Slots["ramp"] = new SlotDef("Ramp_mat_tiling", 6f);
-            m.Slots["deck"] = new SlotDef("concrete", 6f, "park_concrete");
-            m.Slots["wall"] = new SlotDef("round_platform_blocks", 3f, "stone_blocks", 0.15f);
-            m.Slots["panel"] = new SlotDef("concrete", 4f, "hull", 0.35f).Tinted("44525e");
-            m.Slots["pillar"] = new SlotDef("concrete", 3f, "metal", 0.4f, 0.5f).Tinted("3a3f45");
-            m.Slots["team1"] = new SlotDef("concrete", 4f, "paint", 0.3f).Tinted("f2b230");
-            m.Slots["team2"] = new SlotDef("concrete", 4f, "paint", 0.3f).Tinted("2f88d8");
-            m.Slots["board1"] = new SlotDef("wood_paint_yellow", 3.4f);
-            m.Slots["board2"] = new SlotDef("wood_paint_blue 1", 3.4f);
-            m.Slots["orange"] = new SlotDef("concrete", 4f, "paint", 0.3f).Tinted("f08a24");
-            m.Slots["bowl"] = new SlotDef("concrete", 6f, "park_concrete", 0.25f).Tinted("b9c3c7");
-            m.Slots["rail"] = new SlotDef("grind_paint", 3.8f);
-            m.Slots["post"] = new SlotDef("rail_AT", 2.4f);
-            m.Templates["palm"] = "Arena_Art/Trees/palm_tree_stubby2";
+            // 1.9.22: a space station deck adrift in a nebula - white composite plates, pearlescent ramps, hex grating,
+            // navy hull with violet light strips, holographic billboards, amber energy walls
+            m.Slots["floor"] = SlotDef.Pbr("ps_floor", 10f).Glowing("ffffff", 1.4f);
+            m.Slots["ramp"] = SlotDef.Pbr("ps_ramp", 7f);
+            m.Slots["deck"] = SlotDef.Pbr("ps_deck", 4f).Glowing("ffffff", 1.2f);
+            m.Slots["wall"] = SlotDef.Pbr("ps_wall", 5f).Glowing("ffffff", 1.6f);
+            m.Slots["panel"] = SlotDef.Pbr("ps_hull", 4f).Glowing("ffffff", 1.4f);
+            m.Slots["pillar"] = SlotDef.Pbr("ps_pillar", 2f).Glowing("ffffff", 1.6f);
+            m.Slots["team1"] = SlotDef.Pbr("ps_team1", 4f).Glowing("ffffff", 1.6f);
+            m.Slots["team2"] = SlotDef.Pbr("ps_team2", 4f).Glowing("ffffff", 1.6f);
+            m.Slots["board1"] = SlotDef.Pbr("ps_holo1", 16f).Glowing("ffffff", 2.2f);
+            m.Slots["board2"] = SlotDef.Pbr("ps_holo2", 16f).Glowing("ffffff", 2.2f);
+            m.Slots["orange"] = SlotDef.Pbr("ps_energy", 3f).Glowing("ffffff", 2.0f);
+            m.Slots["bowl"] = SlotDef.Pbr("ps_bowl", 7f);
+            m.Slots["rail"] = SlotDef.Pbr("ps_chrome", 2f);
+            m.Slots["post"] = SlotDef.Pbr("ps_pillar", 2f);
+            m.Slots["hull"] = SlotDef.Pbr("ps_hull", 8f).Glowing("ffffff", 1.4f);
+            m.Slots["sky"] = SlotDef.Pbr("ps_nebula", 1f).Sky(1f);
+            m.Slots["planet"] = SlotDef.Pbr("ps_planet", 1f).Sky(0.35f);
+            m.Slots["rings"] = SlotDef.Pbr("ps_rings", 105f).Sky(0.45f);
+            m.Slots["crystal"] = SlotDef.GlassOf("dfefff", 0.3f);
+            m.Slots["edge"] = SlotDef.Pbr("ps_chrome", 1f).Glowing("e8d8ff", 2.4f, true).Unshadowed();
+            m.Slots["red"] = SlotDef.Pbr("ps_chrome", 1f).Tinted("#ff3b5c").Glowing("ff3050", 2.6f, true).Unshadowed();
+            m.Slots["green"] = SlotDef.Pbr("ps_chrome", 1f).Tinted("#3bff8a").Glowing("30ff80", 2.6f, true).Unshadowed();
+            m.Slots["blue"] = SlotDef.Pbr("ps_chrome", 1f).Tinted("#3b8cff").Glowing("3080ff", 2.6f, true).Unshadowed();
+            m.Slots["thrust"] = SlotDef.Pbr("ps_chrome", 1f).Tinted("#b08cff").Glowing("a070ff", 3.2f, true).Unshadowed();
             m.Templates["boost"] = "Boosts/Square Boost";
-            m.Hide = new[] { "Arena_Art/arena_floor", "Arena_Art/curb", "Curbs", "Arena_Art/Grinds", "Arena_Art/billboards", "Boosts", "quarterpipe", "Arena_Art/sand_drifts", "OutOfBounds" };
-            m.Keep = new[] { "Arena_Art/island", "Arena_Art/sea", "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn" };
+            // the island and sea go: the deck floats in space
+            m.Hide = new[] { "Arena_Art", "Curbs", "Boosts", "quarterpipe", "OutOfBounds" };
+            m.Keep = new[] { "Lighting", "Spawner", "MapMeshData", "MiniMapTextureReference", "LandingZoneSpawn" };
             m.ClearX0 = -64; m.ClearX1 = 64; m.ClearZ0 = -46; m.ClearZ1 = 60; m.ClearY0 = -12f; m.ClearY1 = 24;
             m.PlayX0 = -50; m.PlayX1 = 50; m.PlayZ0 = -32; m.PlayZ1 = 44;
+            m.Ambient = new[] { 0.16f, 0.15f, 0.21f };
+            m.SunColor = new[] { 1f, 0.97f, 0.94f };
+            m.SunIntensity = 1.2f;
+            m.NoFog = true;
+            m.NoSkybox = true;
+            m.DecorShadows = true;
             m.Build = BuildPrism;
             return m;
         }
@@ -355,7 +431,12 @@ namespace DeckSplashRevival.MapGen
                     V2 d = V2.Dir(face - 140f + i * 40f);
                     g.Spawn(side + 1, new V3(corner + d * 3.0f, 0.72f), face);
                 }
-                g.Prop("palm", new V3(corner + (corner - mid).Norm * (rOut - 1.6f), H), 30 + side * 70);
+                // 1.9.22: a beacon mast on the corner deck (was a palm)
+                V3 mast = new V3(corner + (corner - mid).Norm * (rOut - 1.6f), H);
+                g.Cylinder("pillar", "pillar", mast, mast + P(0, 7, 0), 0.25f, 0.16f, 10);
+                g.DecorMode = true;
+                g.Sphere(side == 0 ? "red" : "blue", mast + P(0, 7.3f, 0), 0.4f, 12, 8);
+                g.DecorMode = false;
 
                 // the long side: billboards on the deck (team colour), black pillars on the floor in front of them
                 for (int k = 0; k < 2; k++)
@@ -390,7 +471,85 @@ namespace DeckSplashRevival.MapGen
             g.Boost(P(0, 0.02f, 9f), 0);
 
             g.KillOutside(new List<List<V2>> { outer }, 0.8f, -14f, 30f);
+            DressPrism(g, outer, mid, WB);
         }
+
+        /// <summary>1.9.22: the station around Prism's deck - a hull keel under it with violet thrusters, docking trusses
+        /// with beacons off the corners, a crystal prism with rainbow halos floating over the pyramid, a nebula sky and a
+        /// ringed gas giant.</summary>
+        static void DressPrism(Geo g, List<V2> outer, V2 mid, float wb)
+        {
+            g.DecorMode = true;
+            g.Sphere("sky", P(0, 0, 0), 800, 64, 32, true, true);
+            V3 pd = new V3(-0.62f, 0.12f, 0.78f).Norm;
+            V3 pc = pd * 470;
+            g.Sphere("planet", pc, 125, 64, 32, false, true);
+            Geo ring = new Geo();
+            ring.Lathe("rings", P(0, 0, 0), new List<V2> { Q(160, 0), Q(265, 0) }, 96, false, 1f);
+            ring.Lathe("rings", P(0, -0.5f, 0), new List<V2> { Q(160, 0), Q(265, 0) }, 96, true, 1f);
+            g.Append(ring, pc, M3.Euler(30, 0, 18), 1f, false);
+            // keel: the deck's outline at the wall bottom tapers to a smaller triangle far below
+            V2 cen = new V2(0, 0); foreach (V2 q in outer) cen = cen + q; cen = cen * (1f / outer.Count);
+            int n = outer.Count;
+            for (int i = 0; i < n; i++)
+            {
+                V2 a = outer[i], b = outer[(i + 1) % n];
+                V2 a2 = cen + (a - cen) * 0.42f, b2 = cen + (b - cen) * 0.42f;
+                V3 A = new V3(a, wb), B = new V3(b, wb), A2 = new V3(a2, wb - 16), B2 = new V3(b2, wb - 16);
+                V2 o = ((a + b) * 0.5f - cen).Norm;
+                g.Quad("hull", A, B, B2, A2, new V3(o.x, -0.6f, o.y).Norm, false, false);
+            }
+            List<V3> bottom = new List<V3>();
+            for (int i = n - 1; i >= 0; i--) bottom.Add(new V3(cen + (outer[i] - cen) * 0.42f, wb - 16));
+            g.Poly("hull", bottom, P(0, -1, 0), false, false);
+            // thrusters under the three corners
+            foreach (V2 c in PrismCorners)
+            {
+                V2 q = cen + (c - cen) * 0.55f;
+                g.Lathe("panel", new V3(q, wb - 13), new List<V2> { Q(1.2f, 2), Q(2.2f, -1), Q(3.0f, -4.5f), Q(2.7f, -4.6f) }, 20);
+                g.Lathe("thrust", new V3(q, wb - 13), new List<V2> { Q(2.6f, -4.4f), Q(1.4f, -2.5f), Q(0, -1.5f) }, 20, true);
+                g.Lathe("thrust", new V3(q, wb - 17.6f), new List<V2> { Q(2.4f, 0), Q(1.2f, -5), Q(0, -11) }, 16);
+            }
+            // docking trusses off the corners with beacons
+            foreach (V2 c in PrismCorners)
+            {
+                V2 d = (c - cen).Norm, s = new V2(d.y, -d.x);
+                V3 b0 = new V3(c + d * 26, -4f);
+                for (int k = 0; k < 4; k++)
+                {
+                    V3 p0 = new V3(c + d * (26 + k * 7) + s * 1.2f, -4), p1 = new V3(c + d * (26 + k * 7) - s * 1.2f, -4);
+                    V3 q0 = p0 + new V3(d * 7, 0), q1 = p1 + new V3(d * 7, 0);
+                    g.Beam("pillar", p0, q0, 0.3f, 0.3f); g.Beam("pillar", p1, q1, 0.3f, 0.3f);
+                    g.Beam("pillar", p0 + P(0, 2.2f, 0), q0 + P(0, 2.2f, 0), 0.3f, 0.3f);
+                    g.Beam("pillar", p0, q1, 0.18f, 0.18f); g.Beam("pillar", p0, p0 + P(0, 2.2f, 0), 0.2f, 0.2f);
+                    g.Beam("pillar", p1, p0 + P(0, 2.2f, 0), 0.18f, 0.18f);
+                }
+                V3 tip = new V3(c + d * 54, -3f);
+                g.Cylinder("hull", "hull", tip - new V3(d * 2, 0), tip + new V3(d * 2, 0), 2.6f, 2.6f, 16);
+                g.Sphere(k2(c) ? "red" : "green", tip + P(0, 3.2f, 0), 0.5f, 10, 6);
+            }
+            // the crystal prism floating over the pyramid, with rainbow halos
+            Geo prism = new Geo();
+            List<V2> tri = Geo.RegularPoly(Q(0, 0), 3.4f, 3, 0);
+            prism.Extrude("crystal", "crystal", tri, P(0, -4, 0), P(1, 0, 0), P(0, 0, 1), P(0, 8, 0));
+            for (int i = 0; i < 3; i++)
+            {
+                V2 a = tri[i], b = tri[(i + 1) % 3];
+                prism.Cylinder("edge", null, new V3(a, -4), new V3(b, -4), 0.07f, 0.07f, 6);
+                prism.Cylinder("edge", null, new V3(a, 4), new V3(b, 4), 0.07f, 0.07f, 6);
+                prism.Cylinder("edge", null, new V3(a, -4), new V3(a, 4), 0.07f, 0.07f, 6);
+            }
+            V3 pp = new V3(mid, 21);
+            g.Append(prism, pp, M3.Euler(25, 0, 18), 1f, false);
+            string[] hues = { "red", "green", "blue" };
+            for (int k = 0; k < 3; k++)
+            {
+                Geo h = new Geo(); h.Torus(hues[k], P(0, 0, 0), 7.2f + k * 0.45f, 0.09f, 72, 6);
+                g.Append(h, pp, M3.Euler(25, 75, 0), 1f, false);
+            }
+            g.DecorMode = false;
+        }
+        static bool k2(V2 c) { return c.x < 0; }
 
         // ===================================================================================
         // TRINITY (Beach): the "under construction" picture's round red arena with three raised bowl platforms, each
@@ -401,19 +560,29 @@ namespace DeckSplashRevival.MapGen
         static MapDef Trinity()
         {
             MapDef m = new MapDef { Name = "Trinity", Base = "Beach", FloorY = 0f, Blurb = "A round red arena with three bowl platforms and a drum in the middle" };
-            m.Slots["floor"] = new SlotDef("floor_tile_small", 4f, "park_concrete", 0.2f).Tinted("dd6a52");
-            m.Slots["ramp"] = new SlotDef("Ramp_mat", 4.7f);
-            m.Slots["deck"] = new SlotDef("floor_tile_small", 5f, "park_concrete");
-            m.Slots["wall"] = new SlotDef("sandy_bricks", 5.6f);
-            m.Slots["pad"] = new SlotDef("floor_tile_small", 5f, "park_concrete", 0.25f).Tinted("d8d4cc");
-            m.Slots["team1"] = new SlotDef("floor_tile_small", 4f, "paint", 0.3f).Tinted("f2b230");
-            m.Slots["team2"] = new SlotDef("floor_tile_small", 4f, "paint", 0.3f).Tinted("2f88d8");
-            m.Slots["green"] = new SlotDef("floor_tile_small", 4f, "paint", 0.3f).Tinted("5cbf3a");
-            m.Slots["panel1"] = new SlotDef("floor_tile_small", 3f, "paint", 0.35f).Tinted("c9b13a");
-            m.Slots["panel2"] = new SlotDef("floor_tile_small", 3f, "paint", 0.35f).Tinted("2f62d0");
-            m.Slots["post"] = new SlotDef("rail_painted_metal", 2f);
-            m.Slots["rail"] = new SlotDef("rail_painted_metal", 2f);
+            // 1.9.22: a paint-sport game show - glossy stage floor with a splat-burst graphic, LED decks, vinyl ramps,
+            // team billboards, grandstands full of fans, a lighting rig and scoreboards
+            m.Slots["floor"] = SlotDef.Pbr("tn_floor", 70f).Glowing("ffffff", 1.2f).AtCentre();
+            m.Slots["ramp"] = SlotDef.Pbr("tn_ramp", 6f);
+            m.Slots["deck"] = SlotDef.Pbr("tn_led", 6f).Glowing("ffffff", 1.5f);
+            m.Slots["wall"] = SlotDef.Pbr("tn_ribbon", 4f).Glowing("ffffff", 1.6f);
+            m.Slots["pad"] = SlotDef.Pbr("tn_pad", 6f);
+            m.Slots["team1"] = SlotDef.Pbr("tn_team1", 8f);
+            m.Slots["team2"] = SlotDef.Pbr("tn_team2", 8f);
+            m.Slots["green"] = SlotDef.Pbr("tn_green", 8f);
+            m.Slots["panel1"] = SlotDef.Pbr("tn_board1", 6.4f).Glowing("ffffff", 1.8f);
+            m.Slots["panel2"] = SlotDef.Pbr("tn_board2", 6.4f).Glowing("ffffff", 1.8f);
+            m.Slots["post"] = SlotDef.Pbr("tn_truss", 2f);
+            m.Slots["rail"] = SlotDef.Pbr("tn_rail", 2f);
             m.Slots["beachsand"] = new SlotDef("island", 4.11f);
+            m.Slots["crowd"] = SlotDef.Pbr("tn_crowd", 14f);
+            m.Slots["standwall"] = SlotDef.Pbr("tn_pad", 4f);
+            m.Slots["trim"] = SlotDef.Pbr("tn_ribbon", 3f).Glowing("ffffff", 1.6f);
+            m.Slots["truss"] = SlotDef.Pbr("tn_truss", 2f);
+            m.Slots["screen"] = SlotDef.Pbr("tn_screen", 1f).Glowing("ffffff", 2f).Unshadowed();
+            m.Slots["speaker"] = SlotDef.Pbr("tn_speaker", 1.5f);
+            m.Slots["lens"] = SlotDef.Pbr("tn_rail", 1f).Tinted("#fff6d8").Glowing("fff1c8", 3f, true).Unshadowed();
+            m.DecorShadows = true;
             m.Templates["palm"] = "art/dressing platform 0/palm_tree_stubby2";
             m.Templates["boost"] = "boost/Boost Chevron (2)";
             m.Hide = new[] { "art/arena", "art/dressing platform", "art/rope_rail_long", "art/sand_drifts", "art/Board_Tests", "art/rock_cluster",
@@ -510,19 +679,76 @@ namespace DeckSplashRevival.MapGen
                 g.OBox("deck", "wall", lc, 0.6f, 4.2f, 90f + sx * 30f, -0.5f, 0.42f);
                 g.Sweep("ramp", "wall", Q(sx * 15f, -6f), YawOf(Q(-sx, 0.35f)), 4f, Geo.ProfKicker(1.1f, 30), 0);
                 // boosts: off the tongue towards the middle and round the back
-                g.Boost(new V3(bc + bdir * -(RP + 8f), 0.02f), face);
+                // 1.9.22: on the platform's front deck, into the drop towards the middle (it was inside the middle mound)
+                g.Boost(new V3(bc + bdir * -6.5f, HP + 0.02f), face);
                 g.Boost(new V3(V2.Dir(side == 0 ? 315f : 45f) * 27f, 0.02f), side == 0 ? 45f : 315f);
-                // palms on the rim between the platforms
-                g.Prop("palm", new V3(V2.Dir(side == 0 ? 300f : 60f) * (TrinityRim - 1.8f), H), 40 + side * 100);
             }
-            g.Prop("palm", new V3(V2.Dir(180f) * (TrinityRim - 1.8f), H), 200);
             g.Boost(P(0, 0.02f, -24f), 0);
-            g.Boost(P(0, 0.02f, 9.5f), 180);
 
             BeachSandFillShapes(g, m, H, new List<List<V2>> { Geo.Circle(o, TrinityRim, 96) });
             m.SetCentre(g);
             g.KillOutside(new List<List<V2>> { Geo.Circle(o, TrinityRim, 96) }, 1.4f, H - 2.0f, 16f);
             g.KillBox(P(-150, -60, -150), P(150, -6, 150));
+            DressTrinity(g, H);
+        }
+
+        /// <summary>1.9.22: Trinity's show set - three grandstands of fans between the platforms, scoreboards on truss
+        /// towers behind the platforms, a lighting ring with spotlights and banners over the arena, speaker stacks.</summary>
+        static void DressTrinity(Geo g, float H)
+        {
+            V2 o = Q(0, 0);
+            g.DecorMode = true;
+            foreach (float a in new[] { 60f, 180f, 300f })
+                Kit.Grandstand(g, "crowd", "standwall", "trim", o, 44.5f, 58f, H - 0.1f, H + 10f, a - 38, a + 38, 24);
+            // three truss towers at the stands' ends carry the lighting ring
+            float ringR = 27f, ringY = 19f;
+            Geo spot = Kit.Spotlight("truss", "lens", 1.2f);
+            foreach (float a in new[] { 60f, 180f, 300f })
+            {
+                foreach (float s in new[] { -42f, 42f })
+                {
+                    V2 b = V2.Dir(a + s) * 43.2f;
+                    Kit.Truss(g, "truss", new V3(b, H - 0.2f), new V3(b, ringY + 1.5f), 0.9f, 0.06f);
+                }
+                V2 mid = V2.Dir(a) * 43.2f;
+                Kit.Truss(g, "truss", new V3(V2.Dir(a - 42) * 43.2f, ringY + 1.5f), new V3(V2.Dir(a + 42) * 43.2f, ringY + 1.5f), 0.9f, 0.06f);
+                Kit.Truss(g, "truss", new V3(mid * 0.82f, ringY + 1.5f), new V3(V2.Dir(a) * ringR, ringY + 0.5f), 0.9f, 0.06f);
+            }
+            for (int k = 0; k < 36; k++)
+            {
+                V2 p0 = V2.Dir(k * 10f) * ringR, p1 = V2.Dir((k + 1) * 10f) * ringR;
+                Kit.Truss(g, "truss", new V3(p0, ringY), new V3(p1, ringY), 0.9f, 0.06f);
+            }
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * 30f + 15f;
+                V2 p = V2.Dir(a) * ringR;
+                V3 aim = (P(0, 0, 0) - new V3(p, ringY)).Norm;
+                g.Append(spot, new V3(p, ringY - 0.9f), M3.UpYaw(aim * -1f, 0), 1f, false);
+            }
+            // banners hanging from the ring
+            string[] ban = { "team1", "green", "team2" };
+            for (int k = 0; k < 6; k++)
+            {
+                float a = k * 60f + 30f;
+                V2 d = V2.Dir(a), t = V2.Dir(a + 90);
+                V3 top = new V3(d * (ringR + 0.6f), ringY - 0.4f);
+                g.TwoSided(ban[k % 3], new List<V3> { top - new V3(t, 0) * 1.6f, top + new V3(t, 0) * 1.6f, top + new V3(t, 0) * 1.6f - P(0, 6, 0), top - new V3(t, 0) * 1.6f - P(0, 6, 0) }, new V3(d, 0));
+            }
+            // scoreboards on truss towers behind the three platforms, facing the middle
+            foreach (float a in new[] { 0f, 120f, 240f })
+            {
+                V2 d = V2.Dir(a), t = V2.Dir(a + 90);
+                V2 c = d * 47f;
+                Kit.Truss(g, "truss", new V3(c - t * 5.5f, H - 0.2f), new V3(c - t * 5.5f, H + 16f), 0.9f, 0.06f);
+                Kit.Truss(g, "truss", new V3(c + t * 5.5f, H - 0.2f), new V3(c + t * 5.5f, H + 16f), 0.9f, 0.06f);
+                g.OBox("truss", "truss", c + d * 0.35f, 0.3f, 6.2f, a + 90, H + 8.2f, H + 15.4f, false);
+                V3 bl = new V3(c - t * 5.8f - d * 0.1f, H + 8.5f), br = new V3(c + t * 5.8f - d * 0.1f, H + 8.5f);
+                g.Picture("screen", bl, br - bl, P(0, 6.6f, 0), new V3(d * -1f, 0));
+                g.OBox("speaker", "speaker", c - t * 8.5f, 1.1f, 1.1f, a, H - 0.1f, H + 5f, false);
+                g.OBox("speaker", "speaker", c + t * 8.5f, 1.1f, 1.1f, a, H - 0.1f, H + 5f, false);
+            }
+            g.DecorMode = false;
         }
 
         /// <summary>The beach maps' sand fill (see BeachSandFill) round any footprint.</summary>

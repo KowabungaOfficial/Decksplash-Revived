@@ -34,6 +34,10 @@ copy /y "%HERE%files\Decksplash_Data\Managed\DeckSplashRevival.dll" "%MANAGED%\D
 rem the P2P network library (world match list, connections through routers)
 if not exist "%GAME%Decksplash_Data\Plugins" mkdir "%GAME%Decksplash_Data\Plugins"
 copy /y "%HERE%files\Decksplash_Data\Plugins\dsr_net.dll" "%GAME%Decksplash_Data\Plugins\dsr_net.dll" >nul || goto fail
+rem 1.9.22: the custom maps' own textures (Decksplash_Data\DSR\maps; old ones are replaced)
+if not exist "%GAME%Decksplash_Data\DSR\maps" mkdir "%GAME%Decksplash_Data\DSR\maps"
+del /q "%GAME%Decksplash_Data\DSR\maps\*.jpg" >nul 2>&1
+copy /y "%HERE%files\Decksplash_Data\DSR\maps\*.jpg" "%GAME%Decksplash_Data\DSR\maps\" >nul || goto fail
 rem 1.9.12: the game starts in a window (1.9.11 and older could switch it to fullscreen at every start).
 rem With settings from 1.9.11 or older, or none yet, the window the game opens with is set to "not
 rem fullscreen" as well (a value the game keeps in the registry), so the first start doesn't switch either.
