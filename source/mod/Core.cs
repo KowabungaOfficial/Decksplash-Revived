@@ -640,6 +640,7 @@ namespace DeckSplashRevival
         public static PlayMode Active = PlayMode.None;
         public static object CurrentContainer;   // GameStateMachine.MainMenuContainerState
         public static object CurrentMainMenu;    // GameStateMachine.MainMenuState
+        public static object CurrentSinglePlayer; // 1.9.21: the last Free Skate / challenge state (self-test)
         public static bool LastErrorIsOurs;
 
         public static void ShowError(string title, string message)
@@ -673,7 +674,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.20";
+        public const string Version = "1.9.21";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }
@@ -696,6 +697,7 @@ namespace DeckSplashRevival
                 _deferred.Clear();
                 foreach (Action a in copy) { try { a(); } catch (Exception e) { Log.Exception("deferred action", e); } }
             }
+            try { BoardLayer.Ensure(); } catch (Exception e) { Log.Exception("BoardLayer", e); }
             try { OfflineEvents.Pump(); } catch (Exception e) { Log.Exception("OfflineEvents", e); }
             try { Bots.Tick(Time.deltaTime); } catch (Exception e) { Log.Exception("Bots.Tick", e); }
             try { NetLink.Tick(); } catch (Exception e) { Log.Exception("NetLink.Tick", e); }

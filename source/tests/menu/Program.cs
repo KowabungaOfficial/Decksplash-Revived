@@ -12,6 +12,26 @@ using Display = DeckSplashRevival.Display;
 static class P
 {
     static int fails, passes;
+    /// <summary>b is a with only "load the arguments, call Hooks::hook" inserted (branches compared by opcode alone).</summary>
+    static bool OnlyAddedHook(Mono.Cecil.MethodDefinition a, Mono.Cecil.MethodDefinition b, string hook)
+    {
+        var bi = b.Body.Instructions.ToList();
+        var keep = new List<Mono.Cecil.Cil.Instruction>();
+        bool found = false;
+        for (int i = 0; i < bi.Count; i++)
+        {
+            if ((bi[i].Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::" + hook) == true)
+            {
+                found = true;
+                while (keep.Count > 0 && (keep[keep.Count - 1].OpCode.Name.StartsWith("ldarg") || keep[keep.Count - 1].OpCode.Code == Mono.Cecil.Cil.Code.Box)) keep.RemoveAt(keep.Count - 1);
+                continue;
+            }
+            keep.Add(bi[i]);
+        }
+        Func<Mono.Cecil.Cil.Instruction, string> f = i => (i.OpCode.Name.Replace(".s", "")) + " " + (i.Operand is Mono.Cecil.Cil.Instruction || i.Operand is Mono.Cecil.Cil.Instruction[] ? "" : i.Operand is Mono.Cecil.MemberReference r ? r.FullName : Convert.ToString(i.Operand));
+        return found && string.Join("\n", keep.Select(f)) == string.Join("\n", a.Body.Instructions.Select(f));
+    }
+
     static void Check(bool ok, string what) { if (ok) passes++; else fails++; Console.WriteLine((ok ? "PASS " : "FAIL ") + what); }
 
     static int Main()
@@ -770,7 +790,12 @@ static class P
                             foreach (var m in t.Methods)
                             {
                                 var mb = tB?.Methods.FirstOrDefault(x => x.FullName == m.FullName);
-                                if (mb == null || il(m) != il(mb)) diff.Add(t.Name + "::" + m.Name);
+                                if (mb == null || il(m) != il(mb))
+                                {
+                                    // 1.9.21: the constructor's only change is the board turning hook at its end
+                                    if (mb != null && m.IsConstructor && OnlyAddedHook(m, mb, "DeckScreenMade")) continue;
+                                    diff.Add(t.Name + "::" + m.Name);
+                                }
                             }
                         }
                     }
@@ -820,6 +845,62 @@ static class P
             Check(ppOk, "MSAA + ambient occlusion: the post-processing starts from the mod's picture (the shading multiplied in) and gives it back on every way out");
             Check(MsaaAo.CompositeForwardPass == 6 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
                   "MSAA + ambient occlusion: the shader names and the forward multiply pass match the game's post-processing");
+        }
+
+        // ---- 1.9.21: Customise Deck from the pause menu kept its name; menu boards out of the world; turning; Free Skate grid
+        {
+            Check(BoardLayer.DrawsWorldAndBoards(~0) && BoardLayer.DrawsWorldAndBoards(~((1 << 5) | (1 << 23)))
+                  && !BoardLayer.DrawsWorldAndBoards(1 << 29) && !BoardLayer.DrawsWorldAndBoards((1 << 5) | (1 << 23)) && !BoardLayer.DrawsWorldAndBoards(~(1 << 29)),
+                  "menu boards: the game's world cameras (everything / all but UI) lose layer 29; the board camera (29 only) and the UI camera keep theirs");
+            Vector3 up = Vector3.up, right = Vector3.right, near = new Vector3(0f, 0f, -1f);
+            Quaternion dragRight = SpinMath.Add(Quaternion.identity, 30f, 0f, up, right), dragUp = SpinMath.Add(Quaternion.identity, 0f, 30f, up, right);
+            Vector3 nr = dragRight * near, nu = dragUp * near;
+            Quaternion both = SpinMath.Add(SpinMath.Add(Quaternion.identity, 40f, 10f, up, right), -40f, -10f, up, right);
+            Check(nr.x > 0.4f && Math.Abs(nr.y) < 0.01f && nu.y > 0.4f && Math.Abs(nu.x) < 0.01f && Math.Abs(Quaternion.Angle(Quaternion.identity, dragRight) - 30f) < 0.5f,
+                  "board turning: dragging right brings the board's near side right, dragging up brings it up, by the dragged angle (" + nr + ", " + nu + ")");
+            Check(SpinMath.Stick(new Vector2(0.15f, 0f)) == Vector2.zero && Math.Abs(SpinMath.Stick(new Vector2(1f, 0f)).x - 1f) < 0.001f && Math.Abs(SpinMath.Stick(new Vector2(0.6f, 0f)).x - 0.5f) < 0.001f
+                  && Math.Abs(SpinMath.DegreesPerPixel(1080f) * 1080f - 180f) < 0.01f,
+                  "board turning: the stick's dead zone (0.2), full push = full speed, and half a turn per screen height of drag");
+            Check(Quaternion.Angle(Quaternion.identity, both) < 25f, "board turning: turning one way and back ends near where it started (" + Quaternion.Angle(Quaternion.identity, both).ToString("0.0") + " degrees)");
+
+            // the grid: 10 maps = one page of 4 x 3 with Random on the left
+            int n = 10;
+            Check(MapGridLayout.Pages(10) == 1 && MapGridLayout.Pages(12) == 1 && MapGridLayout.Pages(13) == 2 && MapGridLayout.Pages(0) == 1, "map grid: pages of 12");
+            Check(MapGridLayout.Neighbour(0, 3, n) == 1 && MapGridLayout.Neighbour(0, 1, n) == 4 && MapGridLayout.Neighbour(0, 2, n) == MapGridLayout.Random && MapGridLayout.Neighbour(0, 0, n) == -2
+                  && MapGridLayout.Neighbour(3, 3, n) == -2 && MapGridLayout.Neighbour(7, 1, n) == 9 && MapGridLayout.Neighbour(5, 1, n) == 9 && MapGridLayout.Neighbour(9, 0, n) == 5
+                  && MapGridLayout.Neighbour(9, 3, n) == -2 && MapGridLayout.Neighbour(MapGridLayout.Random, 3, n) == 0 && MapGridLayout.Neighbour(MapGridLayout.Random, 1, n) == -2,
+                  "map grid: arrows - right/left along a row, left of the first column is Random, down into a shorter last row lands on its last map, nothing past the edges");
+            Check(MapGridLayout.Neighbour(12, 2, 20) == MapGridLayout.Random && MapGridLayout.Neighbour(11, 1, 20) == -2 && MapGridLayout.Neighbour(19, 0, 20) == 15,
+                  "map grid: a second page works the same (its own first tile, no arrow onto the next page)");
+            Vector2 a = MapGridLayout.AreaSize(), p0 = MapGridLayout.Place(0), p11 = MapGridLayout.Place(11), r0 = MapGridLayout.RandomPlace();
+            Check(p0.x > r0.x + MapGridLayout.CardW && p11.x + MapGridLayout.CardW <= a.x - MapGridLayout.Pad + 0.01f && p11.y + MapGridLayout.CardH <= a.y - MapGridLayout.Pad + 0.01f
+                  && a.x + 48f <= 1920f && 100f + a.y + 100f <= 1080f - 150f,
+                  "map grid: every tile fits in the area and the panel (" + (a.x + 48f) + " x " + (100f + a.y + 100f) + ") fits the 1920 x 1080 screen between the top bar and the button prompts");
+            Rect uv = MapGridLayout.PictureUv();
+            Check(Math.Abs(uv.width * 1920f / (uv.height * 1080f) - 16f / 9f) < 0.01f && uv.yMin * 1080f > 240f && uv.yMax * 1080f < 860f,
+                  "map grid: the tile picture is a 16:9 cut from the loading picture's middle (no name banner, no blue band)");
+            Check(MapGridLayout.ArenaPicture("Level_Beach_Final") == "Arena_Beach" && MapGridLayout.ArenaPicture("Level_Observatory_Final") == "Arena_Observatory"
+                  && MapGridLayout.ArenaPicture("Level_Plaza_Final") == "Arena_Plaza" && MapGridLayout.ArenaPicture("Level_Quadrant_Final") == "Arena_Quadrant" && MapGridLayout.ArenaPicture("Course01") == null,
+                  "map grid: the game's maps use their own arena pictures");
+            bool hooks = false; string why = "";
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+                Func<string, string, string, bool> has = (t, m, h) => asm.MainModule.GetType(t).Methods.Where(x => x.Name == m && x.HasBody).Any(x => x.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::" + h) == true));
+                string st = "GameStateMachine.SinglePlayerStates.SinglePlayerSelectState";
+                var ctor = asm.MainModule.GetType("UI.Screens.CustomiseDeckScreen").Methods.First(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 7);
+                hooks = ctor.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::DeckScreenMade") == true)
+                        && has(st, "OnEnterState", "FreeSkateGridBuild") && has(st, "OnEnterState", "OnFreeSkateMenu") && has(st, "<OnEnterState>m__3", "FreeSkateGridShown")
+                        && has(st, "OnMatchmakingComplete", "FreeSkateGridLock") && has(st, "OnExitState", "FreeSkateGridClear")
+                        && has("GameStateMachine.SinglePlayerStates.SinglePlayerState", "OnEnterState", "OnSinglePlayerEnter");
+            }
+            catch (Exception e) { why = e.Message; }
+            Check(hooks, "the installed game hands every Customise Deck screen (main menu and pause) and Free Skate's map screen to the mod " + why);
+            var mod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(PauseDeck).Assembly.Location);
+            var open = mod.MainModule.GetType("DeckSplashRevival.PauseDeck").Methods.First(m => m.Name == "Open");
+            bool switchesOff = open.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "SetActive");
+            Check(!switchesOff && open.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Faded::Out") == true),
+                  "pause menu under Customise Deck: faded out, never switched off (switching a button off mid-press lost its text)");
         }
 
         Console.WriteLine(passes + " passed, " + fails + " failed");

@@ -240,6 +240,15 @@ namespace DeckSplashRevival
         // 1.9.20: Customise Deck from the pause menu
         public static void PauseHide(object screen, object menuInput) { try { PauseDeck.OnPauseHide(screen); } catch (Exception e) { Log.Exception("pause hide", e); } }
         public static object BoardUnload() { return PauseDeck.BoardUnload(); }
+        // 1.9.21: turning the board in Customise Deck; Free Skate's map grid
+        public static void DeckScreenMade(object screen, object data, object tab, object catalog, object deck, object truck, object wheel, object menuInput)
+        {
+            try { BoardSpinner.Attach(screen as CustomiseDeckScreen, data as CustomiseDeckScreenData); } catch (Exception e) { Log.Exception("board turning", e); }
+        }
+        public static void FreeSkateGridBuild(object state) { FreeSkateGrid.Build(state); }
+        public static void FreeSkateGridShown(object state) { FreeSkateGrid.Shown(state); }
+        public static void FreeSkateGridLock(object state) { try { FreeSkateGrid.Lock(); } catch (Exception e) { Log.Exception("Free Skate map grid lock", e); } }
+        public static void FreeSkateGridClear(object state) { try { FreeSkateGrid.Clear(); } catch (Exception e) { Log.Exception("Free Skate map grid clear", e); } }
         // 1.9.20: ambient occlusion with MSAA (see MsaaAo)
         public static void AoBlit(object cb, UnityEngine.Rendering.RenderTargetIdentifier src, UnityEngine.Rendering.RenderTargetIdentifier dst, object mat, int pass)
         { MsaaAo.Blit((UnityEngine.Rendering.CommandBuffer)cb, src, dst, mat as Material, pass); }
@@ -460,7 +469,7 @@ namespace DeckSplashRevival
         public static void PlayPressed(object mainMenuState) { Menu.OnPlayPressed(mainMenuState); }
 
         // ---------- 1.4: your music, button prompts ----------
-        public static void OnSinglePlayerEnter(object state) { MusicDirector.StartGameplay("Free Skate / challenge"); }
+        public static void OnSinglePlayerEnter(object state) { Session.CurrentSinglePlayer = state; MusicDirector.StartGameplay("Free Skate / challenge"); }
         public static void OnMatchMusicEnd(object musicPlayer) { MusicDirector.StopGameplay("match over"); }
         public static void OnMenuMusic(object musicPlayer) { MusicDirector.StopGameplay("menu music"); }
         public static void MenuBindings(object bindings) { Prompts.AddKeyboardBindings(bindings); }

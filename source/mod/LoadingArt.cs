@@ -61,6 +61,16 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("custom map game-found picture", e); return definition; }
         }
 
+        /// <summary>A new map's loading picture as a new texture (with mipmaps; the caller destroys it), or null.</summary>
+        public static Texture2D LoadTexture(string mapName)
+        {
+            string key;
+            if (mapName == null || !Pictures.TryGetValue(mapName, out key)) return null;
+            Texture2D t = Embedded.Texture("DSR.loading_" + key + ".jpg", true);
+            if (t != null) t.name = "DSR loading " + key;
+            return t;
+        }
+
         static Sprite SpriteFor(string mapName)
         {
             string key;

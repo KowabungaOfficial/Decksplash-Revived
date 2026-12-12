@@ -78,6 +78,9 @@ namespace DeckSplashRevival
             {
                 for (int i = 0; i < 3; i++) { TestPad p = new TestPad("DSR Test Pad " + (i + 1)); InputManager.AttachDevice(p); _pads.Add(p); }
                 Check(_pads.All(p => p.IsAttached && InputManager.Devices.Contains(p)), "three virtual controllers plugged in");
+                // 1.9.20: the main menu's Customise Deck (turning the board) and Free Skate (map grid, pause > Customise Deck)
+                IEnumerator menus = MenuDeckAndFreeSkateRun(_pads[0]);
+                while (menus.MoveNext()) yield return menus.Current;
                 foreach (int n in new[] { 2, 3, 4 })
                 {
                     IEnumerator round = SplitRound(n);
@@ -313,7 +316,7 @@ namespace DeckSplashRevival
                 // 1.9.20: Customise Deck from the pause menu, all with a controller
                 if (pad != null && pauseScreen != null)
                 {
-                    IEnumerator deck = PauseDeckRun(playing, "split-screen", pad, false);
+                    IEnumerator deck = PauseDeckRun(playing, "split-screen", pad, PauseMatch);
                     while (deck.MoveNext()) yield return deck.Current;
                 }
             }

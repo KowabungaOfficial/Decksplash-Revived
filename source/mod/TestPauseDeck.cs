@@ -64,7 +64,11 @@ namespace DeckSplashRevival
 
         /// <summary>The whole round, from the pause menu being shut to it being shut again. pad = null: the buttons' own
         /// actions are used (what a click or A does); otherwise a controller presses everything.</summary>
-        static IEnumerator PauseDeckRun(object playing, string who, TestPad pad, bool online)
+        public static readonly string[] PauseMatch = { "Resume", "Customise Deck", "Options", "Exit" };
+        public static readonly string[] PauseOnline = { "Resume", "Customise Deck", "Vote to Kick", "Options", "Exit" };
+        public static readonly string[] PauseFreeSkate = { "Resume", "Play Online", "Customise Deck", "Options", "Exit" };
+
+        static IEnumerator PauseDeckRun(object playing, string who, TestPad pad, string[] want)
         {
             IPauseScreen pause = null;
             try { pause = R.Get<object>(playing, "_pauseScreen") as IPauseScreen; } catch { }
@@ -78,7 +82,6 @@ namespace DeckSplashRevival
             Check(pauseShowing(), "Customise Deck: the pause menu is open (" + who + ")");
             PauseScreenData data = pause.PauseScreenData;
             string[] texts = PauseTexts(data);
-            string[] want = online ? new[] { "Resume", "Customise Deck", "Vote to Kick", "Options", "Exit" } : new[] { "Resume", "Customise Deck", "Options", "Exit" };
             Check(texts.Length == want.Length && Enumerable.Range(0, want.Length).All(i => string.Equals(texts[i], want[i], StringComparison.OrdinalIgnoreCase)),
                   "the pause menu's buttons: " + string.Join(" | ", texts));
             UIButton button = PauseDeck.ButtonFor(data);
@@ -108,7 +111,12 @@ namespace DeckSplashRevival
             Transform origBg = original != null ? original.transform.Find("BackgroundAssets") : null;
             Check(origBg != null && origBg.GetComponent<CanvasGroup>() == null && PauseDeck.BackgroundOpacity(original) == 1f,
                   "the game's own screen, which the main menu's Customise Deck is made from, still has its solid background");
-            Check(data.transform.Cast<Transform>().All(t => !t.gameObject.activeSelf), "the pause menu steps aside (its buttons, music player and dark background are hidden)");
+            Check(data.transform.Cast<Transform>().Where(t => t.gameObject.activeSelf).All(t => { CanvasGroup g = t.GetComponent<CanvasGroup>(); return g != null && g.alpha == 0f && !g.blocksRaycasts; }),
+                  "the pause menu steps aside (its buttons, music player and dark background faded out, not switched off)");
+            List<Camera> cams = Camera.allCameras.Where(c => c != null && c.isActiveAndEnabled).ToList();
+            Check(cams.Any(c => c.cullingMask == 1 << BoardLayer.Layer) && cams.All(c => !BoardLayer.DrawsWorldAndBoards(c.cullingMask)),
+                  "only the board camera draws the screen's 3D board (the match cameras leave it out; it used to show up huge in the level): "
+                  + string.Join(", ", cams.Select(c => c.name + (BoardLayer.DrawsWorldAndBoards(c.cullingMask) ? " (draws it!)" : "")).ToArray()));
             Check(!pause.CanClose, "the pause button can't close the pause menu from under it");
             Selectable sel = mi != null ? mi.CurrentSelectable : null;
             Check(sel != null && sel.transform.IsChildOf(copy.transform), "an item in the list is selected for the controller (" + (sel != null ? sel.name : "none") + ")");
@@ -119,6 +127,22 @@ namespace DeckSplashRevival
                 yield return Press(pad, InputControlType.Menu);
                 yield return Seconds(1f);
                 Check(pauseShowing() && PauseDeck.IsShowing, "pressing the controller's pause button there leaves both open");
+            }
+
+            // 2b. turn the board (right stick / mouse drag)
+            BoardSpinner spin = copy.GetComponent<BoardSpinner>();
+            Check(spin != null, "the board can be turned (turning attached to the screen)");
+            if (spin != null)
+            {
+                Transform boardT = copy.VisualisationSkateboard.transform;
+                yield return null;
+                Quaternion r0 = boardT.rotation;
+                if (pad != null) { pad.Set(InputControlType.RightStickRight, 1f); yield return Seconds(0.6f); pad.Set(InputControlType.RightStickRight, 0f); }
+                else spin.Turn(90f, 0f);
+                yield return Frames(3);
+                float turned = spin.TurnedDegrees, moved = Quaternion.Angle(r0, boardT.rotation);
+                Check(turned > 30f && moved > 30f, "the board turns " + (pad != null ? "with the right stick" : "(as a mouse drag does)") + ": " + turned.ToString("0") + " degrees");
+                Shot("customise deck board turned - " + who);
             }
 
             // 3. equip
@@ -155,6 +179,7 @@ namespace DeckSplashRevival
                 Check(deck != null && PauseDeck.Loadout[0] == deck.ItemId && wheel != null && PauseDeck.Loadout[2] == wheel.ItemId,
                       "a click equips a deck and wheels (" + before[0] + " -> " + PauseDeck.Loadout[0] + ", " + before[2] + " -> " + PauseDeck.Loadout[2] + ")");
             }
+            if (spin != null) Check(spin.TurnedDegrees < 1f, "switching tabs puts the board back to the game's view for the tab");
             yield return Seconds(1f);
             string[] now = PauseDeck.Loadout;
             PhotonPlayer me = PhotonNetwork.player;
@@ -178,6 +203,19 @@ namespace DeckSplashRevival
             Check(pauseShowing() && data.transform.Cast<Transform>().Any(t => t.gameObject.activeSelf) && R.Get<RectTransform>(data, "_buttonParent").gameObject.activeInHierarchy,
                   "...back on the pause menu, all of it showing again");
             Check(mi != null && mi.CurrentSelectable == button.GetComponent<Selectable>(), "...with Customise Deck selected");
+            Transform plain = button.transform.Find("Text");
+            Check(plain != null && plain.gameObject.activeSelf, "...and its name still there for when it isn't selected (it used to vanish after a click)");
+            if (pad != null && plain != null)
+            {
+                yield return Press(pad, InputControlType.DPadDown);
+                yield return Seconds(0.6f);
+                Text pt = plain.GetComponent<Text>();
+                Check(mi.CurrentSelectable != button.GetComponent<Selectable>() && plain.gameObject.activeSelf && pt != null && pt.color.a > 0.5f,
+                      "moving off it, Customise Deck still reads Customise Deck (" + (pt != null ? "alpha " + pt.color.a.ToString("0.0") : "no text") + ")");
+                Shot("pause menu customise deck not selected - " + who);
+                yield return Press(pad, InputControlType.DPadUp);
+                yield return Seconds(0.3f);
+            }
             t0 = Time.unscaledTime;
             while (!pause.CanClose && Time.unscaledTime - t0 < 3f) yield return null;
             Check(pause.CanClose, "...and the pause button closes the pause menu again");
@@ -191,12 +229,110 @@ namespace DeckSplashRevival
             Check(!pauseShowing(), "the pause menu closes");
         }
 
+        // ---------------- 1.9.21, test 10, before split-screen: the main menu's Customise Deck and Free Skate ----------------
+        static IEnumerator MenuDeckAndFreeSkateRun(TestPad pad)
+        {
+            // the main menu's Customise Deck: unchanged look, the board turns
+            UI.Screens.MainMenuScreenData md = GetMenu("_data") as UI.Screens.MainMenuScreenData;
+            if (md == null || md.OnCustomiseDeck == null) { Fail("main menu: Customise Deck couldn't be opened"); yield break; }
+            md.OnCustomiseDeck();
+            float t0 = Time.unscaledTime;
+            while ((BoardSpinner.Current == null || BoardSpinner.Current.Data == null || !BoardSpinner.Current.Data.gameObject.activeInHierarchy) && Time.unscaledTime - t0 < 20f) yield return null;
+            yield return Seconds(1.5f);
+            BoardSpinner spin = BoardSpinner.Current;
+            Check(spin != null && spin.Data != null && spin.Data.name != PauseDeck.CopyName, "main menu > Customise Deck opens, with board turning attached");
+            if (spin != null && spin.Data != null)
+            {
+                Check(PauseDeck.BackgroundOpacity(spin.Data) == 1f, "the main menu's Customise Deck keeps its solid background");
+                List<Camera> cams = Camera.allCameras.Where(c => c != null && c.isActiveAndEnabled).ToList();
+                Check(cams.All(c => !BoardLayer.DrawsWorldAndBoards(c.cullingMask)), "only the board camera draws the board on the main menu too");
+                Transform boardT = spin.Data.VisualisationSkateboard.transform;
+                Quaternion r0 = boardT.rotation;
+                pad.Set(InputControlType.RightStickUp, 1f); yield return Seconds(0.5f); pad.Set(InputControlType.RightStickUp, 0f);
+                pad.Set(InputControlType.RightStickLeft, 1f); yield return Seconds(0.5f); pad.Set(InputControlType.RightStickLeft, 0f);
+                yield return Frames(3);
+                Check(spin.TurnedDegrees > 30f && Quaternion.Angle(r0, boardT.rotation) > 30f, "the right stick turns the main menu's board (" + spin.TurnedDegrees.ToString("0") + " degrees)");
+                Shot("main menu customise deck board turned");
+                yield return Press(pad, InputControlType.RightBumper);
+                yield return Seconds(0.8f);
+                Check(spin.TurnedDegrees < 1f, "...and the next tab shows the board the game's way again");
+            }
+            yield return Press(pad, InputControlType.Action2);
+            t0 = Time.unscaledTime;
+            while (!MainMenuReady && Time.unscaledTime - t0 < 30f) yield return null;
+            yield return Seconds(2f);
+
+            // Play > Free Skate: the grid of maps
+            CallMenu("OpenPanel", Kind("Play"), GetMenu("_play"));
+            yield return Seconds(1f);
+            CallMenu("OnPlayChoice", 3);
+            t0 = Time.unscaledTime;
+            while (FreeSkateGrid.Current == null && Time.unscaledTime - t0 < 30f) yield return null;
+            yield return Seconds(2.5f);
+            FreeSkateGrid.View v = FreeSkateGrid.Current;
+            Check(v != null, "Play > Free Skate shows the map grid");
+            if (v == null) yield break;
+            string[] names = v.Maps.Select(m => m.ReadableName).ToArray();
+            Check(v.Cards.Count == names.Length && names.Length >= 10 && v.RandomCard != null,
+                  "a tile for every Free Skate map plus Random (" + names.Length + ": " + string.Join(", ", names) + ")");
+            List<string> noPicture = v.Cards.Where(c => { RawImage r = c.GetComponentInChildren<RawImage>(true); return r == null || r.texture == null; }).Select(c => c.Name.text).ToList();
+            Check(noPicture.Count == 0, "every map tile has its picture" + (noPicture.Count > 0 ? " (missing: " + string.Join(", ", noPicture.ToArray()) + ")" : ""));
+            Check(v.Cards.All(c => c.Name != null && c.Name.text.Length > 0), "...and its name under it");
+            CanvasGroup listGroup = v.Data.FreeSkateButtonsParent.GetComponent<CanvasGroup>();
+            Check(listGroup != null && listGroup.alpha == 0f, "the game's text list is faded out underneath");
+            Check(v.Selected == v.Cards[0], "the first map is selected (" + (v.Selected != null ? v.Selected.Name.text : "none") + ")");
+            Shot("free skate map grid");
+            yield return Press(pad, InputControlType.DPadRight); yield return Seconds(0.3f);
+            bool right = v.Selected == v.Cards[1];
+            yield return Press(pad, InputControlType.DPadDown); yield return Seconds(0.3f);
+            bool down = v.Selected == v.Cards[Math.Min(5, v.Cards.Count - 1)];
+            yield return Press(pad, InputControlType.DPadLeft); yield return Seconds(0.3f);
+            yield return Press(pad, InputControlType.DPadLeft); yield return Seconds(0.3f);
+            bool random = v.Selected == v.RandomCard;
+            string footer = v.FooterName.text;
+            yield return Press(pad, InputControlType.DPadRight); yield return Seconds(0.3f);
+            bool back = v.Selected == v.Cards[0];
+            Check(right && down && random && back && footer == "RANDOM", "the D-pad moves around the grid: right, down, left to Random (footer: " + footer + "), right back to the first map");
+            Shot("free skate map grid moved");
+
+            // skate Punchbowl Plaza (quick to load) with A, then Customise Deck in Free Skate's pause menu
+            MapCard plaza = v.Cards.FirstOrDefault(c => v.Maps[c.Index].Scene != null && v.Maps[c.Index].Scene.Contains("Plaza") && v.Maps[c.Index].ReadableName == "Punchbowl Plaza")
+                            ?? v.Cards.FirstOrDefault(c => v.Maps[c.Index].Scene != null && v.Maps[c.Index].Scene.Contains("Plaza"));
+            if (plaza == null) { Say("note: Punchbowl Plaza isn't in the list; Free Skate's pause menu wasn't tried"); yield return Press(pad, InputControlType.Action2); yield break; }
+            Session.CurrentSinglePlayer = null;
+            v.Input.CurrentSelectable = plaza.Button;
+            yield return Seconds(0.3f);
+            yield return Press(pad, InputControlType.Action1);
+            t0 = Time.unscaledTime;
+            object single = null;
+            while (Time.unscaledTime - t0 < 150f)
+            {
+                single = Session.CurrentSinglePlayer;
+                object ps = null;
+                if (single != null) { try { ps = R.Get<object>(single, "_pauseScreen"); } catch { } }
+                if (ps != null) break;
+                yield return null;
+            }
+            Check(single != null, "A on a map tile starts Free Skate there (" + plaza.Name.text + ")");
+            Check(FreeSkateGrid.Current == null, "...and the grid and its pictures are gone with the menu");
+            if (single == null) yield break;
+            yield return Seconds(4f);
+            Shot("free skate started");
+            IEnumerator deck = PauseDeckRun(single, "free skate", pad, PauseFreeSkate);
+            while (deck.MoveNext()) yield return deck.Current;
+            try { R.Call(single, "Quit"); } catch (Exception e) { Fail("couldn't leave Free Skate: " + e.Message); yield break; }
+            t0 = Time.unscaledTime;
+            while (!MainMenuReady && Time.unscaledTime - t0 < 90f) yield return null;
+            Check(MainMenuReady, "left Free Skate, back at the main menu");
+            yield return Seconds(2f);
+        }
+
         // ---------------- test 1, the joining copy ----------------
         static IEnumerator PauseDeckOnline()
         {
             object playing = PlayingState();
             if (playing == null) { Fail("Customise Deck: the match's playing state wasn't found"); yield break; }
-            IEnumerator run = PauseDeckRun(playing, _role, null, true);
+            IEnumerator run = PauseDeckRun(playing, _role, null, PauseOnline);
             while (run.MoveNext()) yield return run.Current;
             if (_deckPicked != null)
             {
