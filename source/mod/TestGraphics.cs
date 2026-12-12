@@ -2,7 +2,7 @@
 // In the main menu: draws a white triangle on black with a test camera set up like the game's camera, at MSAA off / 2x /
 // 4x / 8x, and counts the grey steps along its edges (MSAA with n samples gives up to n-1 steps; none without it), also in
 // the game's own deferred rendering and through the post-processing. Then in an offline match on Plaza, with the game
-// paused: the same picture with no anti-aliasing, FXAA, TAA at three sharpness settings, forward rendering alone, and MSAA
+// paused (ambient occlusion on throughout; 1.9.20: with MSAA it used to whiten everything): the same picture with no anti-aliasing, FXAA, TAA at three sharpness settings, forward rendering alone, and MSAA
 // 2x / 4x / 8x - how much fine edge detail each leaves (jagged edges are fine detail), the frame rate, and a picture of each.
 using System;
 using System.Collections;
@@ -113,6 +113,34 @@ namespace DeckSplashRevival
             }
             else Say("note: the menu camera has no post-processing profile; the post-processing pass was not tried");
 
+            // 1.9.20: ambient occlusion on with MSAA 8x used to turn the whole picture white (its copy of the multisampled
+            // picture came back white). The probe's background is black: it must stay black.
+            if (plainProfile != null)
+            {
+                PostFx.TestPlain = true; PostFx.TestAo = 1;
+                plainProfile.ambientOcclusion.enabled = true;
+                SetUpProbe(probe, game);
+                int before = MsaaAo.Composited;
+                for (int i = 0; i < 4; i++) yield return null;
+                Texture2D aoPic = null;
+                yield return Grab(ProbeRect(), t => aoPic = t);
+                SavePng(aoPic, "graphics msaa 8x ambient occlusion");
+                Color32[] px = aoPic.GetPixels32();
+                int w = aoPic.width, h = aoPic.height, bright = 0, n = 0;
+                for (int y = 0; y < h; y += 4)
+                    for (int x = 0; x < w; x += 4)
+                    {
+                        if (x > w / 5 && x < w * 4 / 5 && y > h / 6 && y < h * 5 / 6) continue;   // around the triangle only
+                        n++;
+                        if (px[y * w + x].r > 40) bright++;
+                    }
+                Check(n > 0 && bright * 20 < n, "ambient occlusion with MSAA 8x keeps the picture: the black background stays black ("
+                      + bright + " of " + n + " background points bright; it used to come out white)");
+                Check(MsaaAo.Composited > before, "...the shading is multiplied into the finished picture (" + (MsaaAo.Composited - before) + " frames"
+                      + (MsaaAo.LastProblem != null ? "; problem: " + MsaaAo.LastProblem : "") + ")");
+                PostFx.TestPlain = false; PostFx.TestAo = -1;
+            }
+
             UnityEngine.Object.Destroy(camGo);
             UnityEngine.Object.Destroy(tri);
             if (plainProfile != null) UnityEngine.Object.Destroy(plainProfile);
@@ -202,6 +230,8 @@ namespace DeckSplashRevival
             float savedScale = Time.timeScale;
             Time.timeScale = 0f;                         // everything holds still, so the pictures can be compared
             QualitySettings.vSyncCount = 0;
+            PostFx.TestAo = 1;                           // 1.9.20: ambient occlusion on in every picture (with MSAA it used to whiten everything)
+            int composited0 = MsaaAo.Composited;
             List<Look> looks = new List<Look>();
             var plan = new[]
             {
@@ -237,7 +267,8 @@ namespace DeckSplashRevival
                 UnityEngine.Object.Destroy(tex);
             }
             // put everything back
-            PostFx.TestAntiAliasing = -1; PostFx.TestSharpen = -1f;
+            int composited = MsaaAo.Composited - composited0;
+            PostFx.TestAntiAliasing = -1; PostFx.TestSharpen = -1f; PostFx.TestAo = -1;
             Config.Msaa = savedMsaa; Msaa.TestForwardOnly = false;
             PostFx.ApplyAll(); Msaa.Apply();
             QualitySettings.vSyncCount = savedVsync; Application.targetFrameRate = savedFps;
@@ -254,6 +285,9 @@ namespace DeckSplashRevival
                   "MSAA smooths the match picture, more with more samples: 2x " + pct(m2, fwd) + ", 4x " + pct(m4, fwd) + ", 8x " + pct(m8, fwd) + " against forward rendering without it");
             double diff = BlockDifference(none, fwd);
             Check(diff < 6.0, "forward rendering (needed for MSAA) lights the map like the game's deferred rendering: average difference " + diff.ToString("0.0") + " of 255 (pictures 1 and 6)");
+            double msaaDiff = BlockDifference(fwd, m8);
+            Check(msaaDiff < 6.0 && composited > 0, "with ambient occlusion on, MSAA 8x shows the map like forward rendering without it: average difference "
+                  + msaaDiff.ToString("0.0") + " of 255 (pictures 6 and 9; it used to come out white); shading multiplied into the finished picture in " + composited + " frames");
             Say("frame rate: " + string.Join(", ", looks.Select(x => x.Name + " " + x.Fps.ToString("0")).ToArray()) + " (in this small test window)");
             _gfxDone = true;
         }

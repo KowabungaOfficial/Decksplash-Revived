@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.19
+DECKSPLASH REVIVED 1.9.20
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -24,9 +24,38 @@ Makes the old Decksplash build playable again:
   * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play,
     a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game; everyone in the match sees both
+  * Customise Deck from the pause menu in any match - the match stays visible behind it
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.20
+-------------
+* CUSTOMISE DECK FROM THE PAUSE MENU, in any match: online, offline against bots,
+  split-screen and Free Skate. Pause, pick Customise Deck (it sits above Options), and the
+  game's own Customise Deck screen opens over the match. Its background is half
+  see-through, so you can watch the match carry on behind it (online, it doesn't stop).
+  Decks, Trucks and Wheels tabs as on the main menu: click or press A to equip, LB / RB for
+  the tabs, Back / Esc / B to go back to the pause menu.
+  - What you equip goes on your skater straight away, and everyone else in the match sees
+    it on your skater too (players who join later as well). It is saved, so the main menu
+    and your next matches use it.
+  - The main menu's Customise Deck looks exactly as before: its background stays solid.
+  - In split-screen it changes Player 1's board (the other players' boards are picked by
+    the match).
+  - While the screen is open, the pause button doesn't close the pause menu under it.
+* MSAA FIXED: with MSAA on and Ambient Occlusion on, the main menu and the maps came out
+  white (only the shading and the paint showed). The game's ambient occlusion copies the
+  picture before multiplying its shading in, and with MSAA that copy came back white. Now,
+  with MSAA on, the shading is multiplied into the finished picture instead, so MSAA and
+  Ambient Occlusion work together. With MSAA off nothing changes.
+* YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
+  saw the name you log in to Windows with. Now you get a made-up skater name instead (like
+  "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
+  Settings > Name. If your name was your Windows account name because you never chose one,
+  it is replaced by a made-up one once; a name you type in (any name) is always kept.
+* Online: 1.9.20 plays with 1.9.20.
 
 
 NEW IN 1.9.19
@@ -57,11 +86,6 @@ NEW IN 1.9.19
   Options pause too (and close the pause menu), and the Xbox One's View button works as Back
   like the 360's Back and PlayStation's Share already did. All 134 controller types the game
   knows were checked.
-* YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
-  saw the name you log in to Windows with. Now you get a made-up skater name instead (like
-  "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
-  Settings > Name. If your name was your Windows account name because you never chose one,
-  it is replaced by a made-up one once; a name you type in (any name) is always kept.
 * Options > Audio: "Play My Music (N songs)" now updates while Options is open - at once
   when Included Music has installed the songs, and within about 10 seconds when you put MP3s
   in (or take them out of) the Music folder.
@@ -245,7 +269,8 @@ NEW IN 1.9.14
     anti-aliasing, FXAA High, TAA at sharpness 0 / 0.3 / 3, forward rendering alone, MSAA
     2x / 4x / 8x and MSAA 8x + TAA, and checks that each one smooths the picture (less fine
     jagged detail), that sharpness sharpens, and that forward rendering lights the map like
-    deferred; with the frame rate of each and a picture of each.
+    deferred; with the frame rate of each and a picture of each. (1.9.20: Ambient Occlusion
+    is on in every picture, and MSAA 8x must look like forward rendering without it.)
   Test 7 now also tries the anti-aliasing rows (TAA / FXAA taking turns, APPLY, putting
   them back) and the Field of View going to 120.
 * Online: 1.9.14 plays with 1.9.14.
@@ -558,6 +583,28 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.20's Customise Deck in the pause menu could not be run here (no Windows, no game
+  window). Checked outside the game: the pause menus get the button in the right place
+  (matches, online matches with Vote to Kick, and Free Skate); the installed game passes
+  both pause menus, the pause menu closing, and the board clear-out to the mod; the main
+  menu's Customise Deck code is byte-for-byte the game's own, and only the pause menu's
+  copy of the screen is made see-through; a board changed mid-match reaches everyone
+  through the match server in one go, keeps the player's name, picture and level, and a
+  later joiner gets it. Not seen: the screen over a match (how see-through looks, the 3D
+  board on the right in the match's lighting), your skater's board changing, and Free Skate.
+  Test 1 (the joining window opens Customise Deck from the pause menu, equips a deck and
+  wheels and goes back; the host window checks the joiner's skater got the new board) and
+  test 10 (the same with a virtual controller: D-pad, A, RB, B, and the pause button not
+  closing it) check it in the game and save pictures; please run them and send the results.
+* 1.9.20's MSAA fix could not be run here either. Checked outside the game: the game's
+  ambient occlusion shader (its pass 6 multiplies the shading into the picture; passes and
+  inputs read from the game's files) and that the installed game sends the copy, the
+  multiply and the post-processing's starting picture through the mod. Not seen: the
+  picture. Test 8 now checks it in the game: with Ambient Occlusion on and MSAA 8x, its test
+  picture's black background must stay black, and the paused match picture with MSAA 8x
+  must look like forward rendering without MSAA (it used to come out white). Please run it.
+* 1.9.20's made-up names were checked outside the game (which names get replaced, what the
+  made-up ones look like); not seen in the game.
 * 1.9.19 could not be run in the game here. Checked here: the new network library asked
   the real GitHub through this workspace's HTTPS-scanning proxy and got v1.9.18 with its
   zip and songs (the 1.9.18 library failed the same request: "invalid peer certificate:
@@ -569,8 +616,7 @@ NOT TESTED IN THE GAME - please read
   exceeded"): the release page is used instead. No internet at start: it asks again a
   minute later and the button appears. Also how the newest release is picked from a list,
   the library's own tests, the local P2P network test and the world list tests.
-  The made-up names (which names get replaced, what they look like) were checked outside the
-  game. Not checked: running the installer at the end (a Windows batch file); the Windows build
+  Not checked: running the installer at the end (a Windows batch file); the Windows build
   of the library (it reads Windows' certificate store, which only exists on Windows); the
   button, the song count in Options and the GitHub box on screen; pausing with a real
   controller. Test 9 checks UPDATE NOW in the game, up to installing into a stand-in game

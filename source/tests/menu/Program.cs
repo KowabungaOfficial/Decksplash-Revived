@@ -564,7 +564,7 @@ static class P
 
 
 
-        // ---- 1.9.19: a made-up name until you type one (it was the Windows account name)
+        // ---- 1.9.20: a made-up name until you type one (it was the Windows account name)
         Check(Identity.NeedsMadeUpName("", false, "JoeTech") && Identity.NeedsMadeUpName(null, true, "JoeTech") && Identity.NeedsMadeUpName("JoeTech", false, "JoeTech")
               && Identity.NeedsMadeUpName("joetech ", false, "JoeTech") && !Identity.NeedsMadeUpName("JoeTech", true, "JoeTech")
               && !Identity.NeedsMadeUpName("Kowabunga", false, "JoeTech") && !Identity.NeedsMadeUpName("Kowabunga", false, null),
@@ -724,6 +724,103 @@ static class P
         catch (Exception e) { Console.WriteLine("   " + e.Message); }
         Check(picPatched, "pictures: the installed game hands the pre-match, stats, victory and defeat screens and the name tags to the mod, and hides only your own name tag");
         Check(Hooks.TagIsOwn(null), "pictures: a name tag with no skater stays hidden");
+
+        // ---- 1.9.20: Customise Deck from the pause menu
+        {
+            int at, added;
+            List<string> match = PauseButtonsExtra.Texts(new[] { "Resume", "Options", "Exit" }, false, out at, out added);
+            List<string> online = PauseButtonsExtra.Texts(new[] { "Resume", "Options", "Exit" }, true, out int at2, out int added2);
+            List<string> skate = PauseButtonsExtra.Texts(new[] { "Resume", "Play Online", "Options", "Exit" }, false, out int at3, out int added3);
+            Check(string.Join("|", match) == "Resume|Customise Deck|Options|Exit" && at == 1 && added == 1
+                  && string.Join("|", online) == "Resume|Customise Deck|Vote to Kick|Options|Exit" && at2 == 1 && added2 == 2
+                  && string.Join("|", skate) == "Resume|Play Online|Customise Deck|Options|Exit" && at3 == 2 && added3 == 1,
+                  "pause deck: the pause menus get Customise Deck before Options (offline: " + string.Join(" | ", match) + "; online: " + string.Join(" | ", online) + "; Free Skate: " + string.Join(" | ", skate) + ")");
+        }
+        {
+            bool ctors = false, hide = false, unload = false, menuSame = false, modOnly = false;
+            string why = "";
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+                Func<Mono.Cecil.MethodDefinition, string, bool> calls = (m, hook) => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::" + hook) == true);
+                var pause = asm.MainModule.GetType("UI.Screens.PauseScreen");
+                var pctors = pause.Methods.Where(m => m.IsConstructor && !m.IsStatic).ToList();
+                ctors = pctors.Count == 2 && pctors.All(m => calls(m, "PauseButtons") && !m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "SetButtonTexts"));
+                var hideM = pause.Methods.Single(m => m.Name == "Hide" && m.Parameters.Count == 1);
+                var firstCall = hideM.Body.Instructions.First(i => i.Operand is Mono.Cecil.MethodReference);
+                hide = (firstCall.Operand as Mono.Cecil.MethodReference).FullName.Contains("Hooks::PauseHide");
+                var nodes = asm.MainModule.GetType("Data.Customisation.SkateboardCustomisationNodes");
+                var anon = nodes.NestedTypes.SelectMany(t => t.Methods).Where(m => m.HasBody && calls(m, "BoardUnload")).ToList();
+                bool anyLeft = nodes.NestedTypes.SelectMany(t => t.Methods).Concat(nodes.Methods).Where(m => m.HasBody)
+                    .Any(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "UnloadUnusedAssets"));
+                unload = anon.Count == 3 && !anyLeft;
+                // the main menu's Customise Deck is the game's own, untouched (only the thumbnail loader was ever changed, in 1.9)
+                string orig = Environment.GetEnvironmentVariable("DSR_ORIG_ASM") ?? "/home/claude/build/ref/Assembly-CSharp.dll";
+                if (System.IO.File.Exists(orig))
+                {
+                    var o = Mono.Cecil.AssemblyDefinition.ReadAssembly(orig);
+                    Func<Mono.Cecil.MethodDefinition, string> il = m => !m.HasBody ? "" : string.Join("\n", m.Body.Instructions.Select(i => i.OpCode.Code + " " + (i.Operand is Mono.Cecil.Cil.Instruction t ? "@" + t.Offset : i.Operand is Mono.Cecil.MemberReference r ? r.FullName : Convert.ToString(i.Operand))));
+                    var diff = new List<string>();
+                    foreach (string tn in new[] { "GameStateMachine.CustomiseDeckState", "UI.Screens.CustomiseDeckScreen", "UI.Screens.CustomiseDeckScreenData" })
+                    {
+                        var a = o.MainModule.GetType(tn); var b = asm.MainModule.GetType(tn);
+                        foreach (var t in new[] { a }.Concat(a.NestedTypes))
+                        {
+                            var tB = t == a ? b : b.NestedTypes.FirstOrDefault(x => x.Name == t.Name);
+                            foreach (var m in t.Methods)
+                            {
+                                var mb = tB?.Methods.FirstOrDefault(x => x.FullName == m.FullName);
+                                if (mb == null || il(m) != il(mb)) diff.Add(t.Name + "::" + m.Name);
+                            }
+                        }
+                    }
+                    menuSame = diff.Count == 1 && diff[0] == "CustomiseDeckScreen::LoadThumbnail";
+                    why = "changed: " + string.Join(", ", diff.ToArray());
+                }
+                else { menuSame = true; why = "original game file not here, not compared"; }
+                // in the mod, only the pause menu's copy is made see-through
+                var mod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(PauseDeck).Assembly.Location);
+                var users = mod.MainModule.Types.SelectMany(t => new[] { t }.Concat(t.NestedTypes)).SelectMany(t => t.Methods).Where(m => m.HasBody)
+                    .Where(m => m.Body.Instructions.Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ldstr && (string)i.Operand == "BackgroundAssets")).Select(m => (m.DeclaringType.DeclaringType ?? m.DeclaringType).Name + "::" + m.Name).ToList();
+                var seeThroughCallers = mod.MainModule.Types.SelectMany(t => new[] { t }.Concat(t.NestedTypes)).SelectMany(t => t.Methods).Where(m => m.HasBody)
+                    .Where(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "SeeThrough")).Select(m => m.DeclaringType.Name + "::" + m.Name).ToList();
+                var openCallers = mod.MainModule.Types.SelectMany(t => new[] { t }.Concat(t.NestedTypes)).SelectMany(t => t.Methods).Where(m => m.HasBody)
+                    .Where(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("PauseDeck::Open(") == true)).Select(m => m.DeclaringType.Name + "::" + m.Name).ToList();
+                modOnly = users.All(u => u.StartsWith("PauseDeck::") || u.StartsWith("TestDriver")) && seeThroughCallers.SequenceEqual(new[] { "PauseDeck::Open" })
+                          && openCallers.Count == 1 && openCallers[0].Contains("AttachButton");
+                why += "; BackgroundAssets used in " + string.Join(", ", users.ToArray()) + "; Open from " + string.Join(", ", openCallers.ToArray());
+            }
+            catch (Exception e) { why = e.Message; }
+            Check(ctors, "pause deck: both pause menus (matches, and Free Skate's) are built with the mod's buttons");
+            Check(hide, "pause deck: a pause menu going away tells the mod first (Customise Deck closes with it)");
+            Check(unload, "pause deck: the clear-out after each board shown goes through the mod (held back while Customise Deck is open over a match)");
+            Check(menuSame && modOnly, "pause deck: the main menu's Customise Deck is untouched and only the pause menu's own copy is made see-through (" + why + ")");
+        }
+
+        // ---- 1.9.20: ambient occlusion with MSAA (the picture came out white)
+        {
+            bool aoOk = false, ppOk = false; string why = "";
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+                var pop = asm.MainModule.GetType("UnityEngine.PostProcessing.AmbientOcclusionComponent").Methods.Single(m => m.Name == "PopulateCommandBuffer");
+                var calls = pop.Body.Instructions.Select(i => i.Operand as Mono.Cecil.MethodReference).Where(m => m != null).ToList();
+                int hookedBlits = calls.Count(m => m.FullName.Contains("Hooks::AoBlit")), hookedReleases = calls.Count(m => m.FullName.Contains("Hooks::AoRelease"));
+                bool directCopy = calls.Any(m => m.Name == "Blit" && m.DeclaringType.Name == "CommandBuffer" && m.Parameters.Count == 4 && m.Parameters[0].ParameterType.Name == "RenderTargetIdentifier");
+                bool directRelease = calls.Any(m => m.Name == "ReleaseTemporaryRT" && m.DeclaringType.Name == "CommandBuffer");
+                aoOk = hookedBlits == 5 && hookedReleases == 4 && !directCopy && !directRelease;
+                var img = asm.MainModule.GetType("UnityEngine.PostProcessing.PostProcessingBehaviour").Methods.Single(m => m.Name == "OnRenderImage");
+                var first = img.Body.Instructions.First(i => i.Operand is Mono.Cecil.MethodReference).Operand as Mono.Cecil.MethodReference;
+                ppOk = first.FullName.Contains("Hooks::PpSource") && img.Body.Instructions.Count(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true) >= 1
+                       && img.Body.Instructions.Where(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret).All(r => (r.Previous?.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true);
+                why = hookedBlits + " blits and " + hookedReleases + " releases through the mod";
+            }
+            catch (Exception e) { why = e.Message; }
+            Check(aoOk, "MSAA + ambient occlusion: the occlusion's copy-and-multiply of the camera picture goes through the mod (" + why + ")");
+            Check(ppOk, "MSAA + ambient occlusion: the post-processing starts from the mod's picture (the shading multiplied in) and gives it back on every way out");
+            Check(MsaaAo.CompositeForwardPass == 6 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
+                  "MSAA + ambient occlusion: the shader names and the forward multiply pass match the game's post-processing");
+        }
 
         Console.WriteLine(passes + " passed, " + fails + " failed");
         return fails == 0 ? 0 : 1;

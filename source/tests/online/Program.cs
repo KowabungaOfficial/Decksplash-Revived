@@ -244,6 +244,7 @@ static partial class P
         GuessTests();
         PunExactFlow();
         PictureTests();
+        BoardTests();
         MigrationTests();
         LanTests();
         InviteTests();

@@ -4,7 +4,7 @@
 // takes the keyboard seat directly; the controllers join by pressing A), switch team, leave and come back, get a name;
 // Start Match; then in the match: each player's part of the screen, their camera and HUD (readied for them), names and
 // teams, that each controller drives only its own skater (and the skater moves), the pause menu stopping everyone, and
-// leaving the match back to a full-screen menu. Saves a picture of each join screen and each match. The settings it
+// leaving the match back to a full-screen menu; 1.9.20: Customise Deck from the pause menu with a controller. Saves a picture of each join screen and each match. The settings it
 // touches (names, teams, maps) are put back as they were.
 using System;
 using System.Collections;
@@ -310,6 +310,12 @@ namespace DeckSplashRevival
                         if (opened) Check(!showing(), "...and pressing it again closes it");
                         else if (showing()) R.Call(playing, "HidePauseScreen");
                     }
+                // 1.9.20: Customise Deck from the pause menu, all with a controller
+                if (pad != null && pauseScreen != null)
+                {
+                    IEnumerator deck = PauseDeckRun(playing, "split-screen", pad, false);
+                    while (deck.MoveNext()) yield return deck.Current;
+                }
             }
         }
     }

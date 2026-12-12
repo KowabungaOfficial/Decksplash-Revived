@@ -287,29 +287,14 @@ namespace DeckSplashRevival
         }
 
         // ---------------- pause menu ----------------
-        /// <summary>PauseScreen constructor (online matches): Resume, Vote to Kick, Options, Exit.</summary>
-        public static object PauseButtons(object dataObj, string[] texts)
+        public const string ButtonText = "Vote to Kick";
+
+        /// <summary>The pause menu of an online match got its Vote to Kick button (PauseButtonsExtra puts it in).</summary>
+        public static void AttachButton(PauseScreenData data, UIButton button)
         {
-            PauseScreenData data = (PauseScreenData)dataObj;
-            if (!Available) return data.SetButtonTexts(texts);
-            try
-            {
-                List<string> all = new List<string>(texts);
-                int at = all.IndexOf("Options");
-                if (at < 0) at = Mathf.Min(1, all.Count);
-                all.Insert(at, "Vote to Kick");
-                List<UIButton> created = data.SetButtonTexts(all.ToArray());
-                _data = data;
-                _voteButton = created[at];
-                _voteButton.GetComponent<Button>().onClick.AddListener(OpenPanel);
-                created.RemoveAt(at);
-                return created;
-            }
-            catch (Exception e)
-            {
-                Log.Exception("vote button", e);
-                return data.SetButtonTexts(texts);
-            }
+            _data = data;
+            _voteButton = button;
+            _voteButton.GetComponent<Button>().onClick.AddListener(OpenPanel);
         }
 
         public static void OnPauseShow(object screen, object menuInput)
