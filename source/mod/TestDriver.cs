@@ -490,6 +490,9 @@ namespace DeckSplashRevival
         }
 
         // ---------------- the updater (one copy, needs internet) ----------------
+        static int _webPhase;
+        static Updater.Release _apiRel;
+
         static void UpdaterTest()
         {
             switch (_step)
@@ -503,14 +506,32 @@ namespace DeckSplashRevival
                     }
                     break;
                 case 1:
-                    if (!Updater.Busy && InStep > 0.5f)
+                    if (!Updater.Busy && InStep > 0.5f && _webPhase == 1)
+                    {
+                        // 1.9.19: the same question without GitHub's API (what happens when it says no)
+                        Updater.Release w = Updater.Latest;
+                        Check(Updater.Current != Updater.State.Off && Updater.CheckedVia == "web" && w != null && _apiRel != null && w.Tag == _apiRel.Tag && w.Zip == _apiRel.Zip,
+                              "without the API, the release pages give the same answer: " + (w != null ? w.Tag + ", " + (w.ZipName ?? "no zip") : "nothing") + (Updater.Current == Updater.State.Off ? " (" + Updater.Error + ")" : ""));
+                        _webPhase = 2;
+                    }
+                    if (!Updater.Busy && InStep > 0.5f && _webPhase == 0)
                     {
                         Updater.Release r = Updater.Latest;
                         if (Updater.Current == Updater.State.Off) { Fail("GitHub couldn't be asked: " + Updater.Error); Finish(); return; }
-                        Check(true, "GitHub answered: latest release " + (r != null ? r.Tag + " (" + r.Version + ")" : "none with a version number") + "; this is " + Runtime.Version
+                        Check(true, "GitHub answered (" + Updater.CheckedVia + "): newest release " + (r != null ? r.Tag + " (" + r.Version + ")" : "none with a version number") + "; this is " + Runtime.Version
                                     + " -> " + (Updater.Current == Updater.State.Available ? "an update is out" : "up to date"));
+                        Check(r == null || r.Zip == null || Updater.ZipScore(r.ZipName) > 0, "the zip it would download is the mod's: " + (r != null ? r.ZipName : "-"));
                         bool shown = Updater.UpdateButton != null && Updater.UpdateButton.gameObject.activeSelf;
                         Check(shown == (Updater.Current == Updater.State.Available), "UPDATE NOW is " + (shown ? "shown" : "hidden") + " (only when there is an update)");
+                        _apiRel = r;
+                        _webPhase = 1;
+                        Updater.TestCheckWeb();
+                        Say("asking the release pages too (no API)");
+                        return;
+                    }
+                    if (!Updater.Busy && InStep > 0.5f && _webPhase == 2)
+                    {
+                        Updater.Release r = _apiRel;
                         if (r == null || Util.Blank(r.Zip)) { Say("note: the latest release has no zip, so downloading wasn't tried"); Finish(); return; }
                         _rel = r;
                         Say("release zip: " + r.ZipName + ", " + (r.ZipSize / (1024 * 1024)) + " MB; " + (r.MusicZip != null ? MusicPack.ZipName + ": " + (r.MusicZipSize / (1024 * 1024)) + " MB" : "no " + MusicPack.ZipName + " (the music part isn't tested)"));
@@ -522,7 +543,7 @@ namespace DeckSplashRevival
                         Updater.TestPretend(new Updater.Release { Tag = "v99.0.0", Version = "99.0.0", Page = r.Page, Zip = r.Zip, ZipName = r.ZipName, ZipSize = r.ZipSize, MusicZip = r.MusicZip, MusicZipSize = r.MusicZipSize });
                         Next("pretending 99.0.0 is out (the stand-in game has no songs yet)");
                     }
-                    else if (InStep > 60f) { Fail("GitHub didn't answer in 60 s"); Finish(); }
+                    else if (InStep > 90f) { Fail("GitHub didn't answer in 90 s"); Finish(); }
                     break;
                 case 2:
                     if (InStep > 1f)

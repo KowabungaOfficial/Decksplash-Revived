@@ -7,6 +7,11 @@
 // reads INSTALL AND RESTART: pressing that closes the game, runs the new version's installer (the same one you run by hand,
 // in a mode that doesn't wait for keys) and starts the game again.
 // The check is on by default; CheckForUpdates=false in DeckSplashRevival.ini turns it off.
+// 1.9.19: the check reads GitHub's list of releases and takes the newest version that has a Decksplash Revived zip
+// (named like "Decksplash-Revived-x.y.z.zip"), not just the one marked Latest. If GitHub's API can't be reached or
+// says no (it allows 60 questions an hour per internet address), it reads the release pages instead. If neither
+// works (no internet yet), it tries again after 1, 5 and 15 minutes. The network library now also trusts the
+// certificates the computer trusts, so antivirus HTTPS scanning and company proxies no longer stop the check.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -24,6 +29,12 @@ namespace DeckSplashRevival
     {
         public const string Repo = "KowabungaOfficial/Decksplash-Revived";
         public const string LatestUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
+        /// <summary>1.9.19: the newest releases (the check picks from these).</summary>
+        public const string ListUrl = "https://api.github.com/repos/" + Repo + "/releases?per_page=20";
+        /// <summary>1.9.19: without the API - GitHub sends this page on to the latest release's own page...</summary>
+        public const string WebLatestUrl = "https://github.com/" + Repo + "/releases/latest";
+        /// <summary>...and this lists that release's files ({0} = its tag).</summary>
+        public const string WebAssetsUrl = "https://github.com/" + Repo + "/releases/expanded_assets/{0}";
         public const string DownloadPrefix = "https://github.com/" + Repo + "/releases/download/";
         public const string FolderName = "Decksplash Revived Update";
         public const string PackageFolder = "Decksplash Revived";
@@ -97,6 +108,84 @@ namespace DeckSplashRevival
         {
             JObject o;
             try { o = JObject.Parse(json); } catch { return null; }
+            return Parse(o);
+        }
+
+        /// <summary>How much a file name looks like the mod's zip: 2 = "Decksplash-Revived...", 1 = "Decksplash...", 0 = other.</summary>
+        public static int ZipScore(string name)
+        {
+            string n = (name ?? "").Replace(' ', '-').Replace('_', '-');
+            if (n.StartsWith("Decksplash-Revived", StringComparison.OrdinalIgnoreCase)) return 2;
+            if (n.StartsWith("Decksplash", StringComparison.OrdinalIgnoreCase)) return 1;
+            return 0;
+        }
+
+        /// <summary>1.9.19: GitHub's list of releases -> the newest version (by number) that has the mod's zip; drafts and
+        /// pre-releases are skipped. If that release has no addedmusic.zip, the newest one that has is used for the songs.
+        /// Null if no release has a version number.</summary>
+        public static Release ParseList(string json)
+        {
+            JArray list;
+            try { list = JArray.Parse(json); } catch { return null; }
+            List<Release> all = new List<Release>();
+            foreach (JObject o in list.OfType<JObject>())
+            {
+                JToken d = o["draft"], pre = o["prerelease"];
+                if ((d != null && d.Type == JTokenType.Boolean && (bool)d) || (pre != null && pre.Type == JTokenType.Boolean && (bool)pre)) continue;
+                Release r = Parse(o);
+                if (r != null) all.Add(r);
+            }
+            return Pick(all);
+        }
+
+        /// <summary>The newest release with a mod zip (or, if none has one, the newest), with songs from the newest that has them.</summary>
+        public static Release Pick(List<Release> all)
+        {
+            if (all == null || all.Count == 0) return null;
+            Comparison<Release> newestFirst = (a, b) => Config.OlderThan(a.Version, b.Version) ? 1 : Config.OlderThan(b.Version, a.Version) ? -1 : 0;
+            List<Release> sorted = new List<Release>(all);
+            sorted.Sort(newestFirst);
+            Release best = sorted.FirstOrDefault(r => r.Zip != null) ?? sorted[0];
+            if (best.MusicZip == null)
+            {
+                Release songs = sorted.FirstOrDefault(r => r.MusicZip != null);
+                if (songs != null) { best.MusicZip = songs.MusicZip; best.MusicZipSize = songs.MusicZipSize; }
+            }
+            return best;
+        }
+
+        /// <summary>1.9.19, without the API: the tag from where GitHub sent ".../releases/latest" (".../releases/tag/v1.9.19").</summary>
+        public static string TagFromLatestPage(string finalUrl)
+        {
+            string prefix = "https://github.com/" + Repo + "/releases/tag/";
+            if (Util.Blank(finalUrl) || !finalUrl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+            string tag = Uri.UnescapeDataString(finalUrl.Substring(prefix.Length).Split('?', '#')[0].TrimEnd('/'));
+            return VersionOf(tag) != null && tag.IndexOfAny(new[] { '/', '\\', '"', '<', '>' }) < 0 ? tag : null;
+        }
+
+        /// <summary>1.9.19, without the API: a release from its file list page (links to /releases/download/tag/name).</summary>
+        public static Release ParseAssetsPage(string html, string tag)
+        {
+            string version = VersionOf(tag);
+            if (version == null || html == null) return null;
+            JArray assets = new JArray();
+            string marker = "href=\"/" + Repo + "/releases/download/" + tag + "/";
+            int at = 0;
+            while ((at = html.IndexOf(marker, at, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                int start = at + "href=\"".Length, end = html.IndexOf('"', start);
+                if (end < 0) break;
+                string path = html.Substring(start, end - start).Replace("&amp;", "&");
+                string name = Uri.UnescapeDataString(path.Substring(path.LastIndexOf('/') + 1));
+                if (!assets.OfType<JObject>().Any(a => Str(a, "name") == name))
+                    assets.Add(new JObject { { "name", name }, { "browser_download_url", "https://github.com" + path } });
+                at = end;
+            }
+            return Parse(new JObject { { "tag_name", tag }, { "html_url", "https://github.com/" + Repo + "/releases/tag/" + tag }, { "assets", assets } });
+        }
+
+        static Release Parse(JObject o)
+        {
             string tag = Str(o, "tag_name");
             string version = VersionOf(tag);
             if (version == null) return null;
@@ -104,10 +193,10 @@ namespace DeckSplashRevival
             JArray assets = o["assets"] as JArray;
             if (assets != null)
             {
-                foreach (JObject a in assets.OfType<JObject>().OrderByDescending(a => Str(a, "name").StartsWith("Decksplash", StringComparison.OrdinalIgnoreCase)))
+                foreach (JObject a in assets.OfType<JObject>().OrderByDescending(a => ZipScore(Str(a, "name"))))
                 {
                     string name = Str(a, "name"), url = Str(a, "browser_download_url");
-                    if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith(DownloadPrefix, StringComparison.Ordinal)) continue;
+                    if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith(DownloadPrefix, StringComparison.OrdinalIgnoreCase)) continue;
                     JToken size = a["size"];
                     long bytes = size != null && size.Type == JTokenType.Integer ? (long)size : -1;
                     if (string.Equals(name, MusicPack.ZipName, StringComparison.OrdinalIgnoreCase))
@@ -119,7 +208,7 @@ namespace DeckSplashRevival
                     r.Zip = url; r.ZipName = name; r.ZipSize = bytes;
                 }
             }
-            if (!r.Page.StartsWith("https://github.com/" + Repo + "/", StringComparison.Ordinal)) r.Page = "https://github.com/" + Repo + "/releases/latest";
+            if (!r.Page.StartsWith("https://github.com/" + Repo + "/", StringComparison.OrdinalIgnoreCase)) r.Page = "https://github.com/" + Repo + "/releases/latest";
             return r;
         }
 
@@ -229,6 +318,8 @@ namespace DeckSplashRevival
                     if (_checkAt < 0f) _checkAt = Time.realtimeSinceStartup + 4f;
                     else if (Time.realtimeSinceStartup >= _checkAt) { _checked = true; Config.EnsureLoaded(); if (Config.CheckForUpdates) Check(); else Log.Info("Updates: not checked (CheckForUpdates=false)"); }
                 }
+                // 1.9.19: GitHub couldn't be reached - ask again a bit later (no internet yet when the game started)
+                if (_retryAt > 0f && Time.realtimeSinceStartup >= _retryAt && _job == 0 && _state == State.Off) { _retryAt = -1f; Check(); }
                 if (_job > 0 && Time.realtimeSinceStartup >= _nextPoll) { _nextPoll = Time.realtimeSinceStartup + 0.25f; Poll(); }
                 MusicPack.Tick();
                 Refresh();
@@ -241,8 +332,55 @@ namespace DeckSplashRevival
         {
             if (_job > 0) return;
             _state = State.Checking;
-            _job = Fetch(new JObject { { "url", LatestUrl }, { "accept", "application/vnd.github+json" }, { "max_bytes", 1 << 20 } });
+            _attempts++;
+            _checkErrors.Clear();
+            _step = CheckStep.List;
+            _job = Fetch(new JObject { { "url", ListUrl }, { "accept", "application/vnd.github+json" }, { "max_bytes", 4 << 20 } });
             if (_job == 0) _state = State.Off;
+        }
+
+        enum CheckStep { List, WebLatest, WebAssets }
+        static CheckStep _step;
+        static string _webTag;
+        static int _attempts;
+        static float _retryAt = -1f;
+        static readonly List<string> _checkErrors = new List<string>();
+        /// <summary>Waits before asking again after a check that reached nothing (seconds): 1, 5 and 15 minutes.</summary>
+        public static readonly float[] RetryAfter = { 60f, 300f, 900f };
+        /// <summary>How the last check got its answer: "api", "web", or "" (none yet).</summary>
+        public static string CheckedVia = "";
+        /// <summary>For Included Music: the newest release's addedmusic.zip, once the check has found one.</summary>
+        public static string NewestMusicZip { get { return _latest != null ? _latest.MusicZip : null; } }
+
+        static void CheckFailed(string why)
+        {
+            _checkErrors.Add(why);
+            if (_step == CheckStep.List)
+            {
+                Log.Info("Updates: GitHub's API didn't answer (" + why + ") - trying the release pages");
+                _step = CheckStep.WebLatest;
+                _job = Fetch(new JObject { { "url", WebLatestUrl }, { "accept", "text/html" }, { "max_bytes", 8 << 20 } });
+                if (_job > 0) return;
+            }
+            _state = State.Off;
+            _error = string.Join("; ", _checkErrors.ToArray());
+            if (_attempts <= RetryAfter.Length)
+            {
+                float wait = RetryAfter[_attempts - 1];
+                _retryAt = Time.realtimeSinceStartup + wait;
+                Log.Info("Updates: couldn't ask GitHub (" + _error + ") - trying again in " + Mathf.RoundToInt(wait / 60f) + " min");
+            }
+            else Log.Info("Updates: couldn't ask GitHub (" + _error + ") - giving up until the game starts again");
+        }
+
+        static void Found(Release r, string via)
+        {
+            CheckedVia = via;
+            _latest = r;
+            if (_latest == null) { _state = State.UpToDate; Log.Info("Updates: no release with a version number on GitHub"); return; }
+            _state = IsNewer(Runtime.Version, _latest.Version) ? State.Available : State.UpToDate;
+            Log.Info("Updates: newest release " + _latest.Tag + (_latest.Zip != null ? " (" + _latest.ZipName + ")" : " (no Decksplash Revived zip)") + " via " + via
+                     + (_state == State.Available ? " - newer than " + Runtime.Version + " (UPDATE NOW on the main menu)" : " - up to date"));
         }
 
         static void Poll()
@@ -260,17 +398,31 @@ namespace DeckSplashRevival
             Forget(job);
             if (_state == State.Checking)
             {
-                if (state != "done")
+                if (state != "done") { CheckFailed((string)st["error"] ?? "no answer"); return; }
+                string body = (string)st["body"];
+                switch (_step)
                 {
-                    _state = State.Off;
-                    _error = (string)st["error"] ?? "";
-                    Log.Info("Updates: couldn't ask GitHub (" + _error + ")");
-                    return;
+                    case CheckStep.List:
+                        {
+                            Release r = ParseList(body);
+                            if (r == null && body != null && body.TrimStart().StartsWith("[")) { Found(null, "api"); return; }
+                            if (r == null) { CheckFailed("the API's answer wasn't a list of releases"); return; }
+                            Found(r, "api");
+                            return;
+                        }
+                    case CheckStep.WebLatest:
+                        _webTag = TagFromLatestPage((string)st["url"]);
+                        if (_webTag == null) { _step = CheckStep.WebAssets; CheckFailed("the latest release page went to " + (string)st["url"]); return; }
+                        _step = CheckStep.WebAssets;
+                        _job = Fetch(new JObject { { "url", string.Format(WebAssetsUrl, Uri.EscapeDataString(_webTag)) }, { "accept", "text/html" }, { "max_bytes", 4 << 20 } });
+                        if (_job == 0) { _state = State.Off; }
+                        return;
+                    case CheckStep.WebAssets:
+                        Release w = ParseAssetsPage(body, _webTag);
+                        if (w == null) { CheckFailed("the release page of " + _webTag + " couldn't be read"); return; }
+                        Found(w, "web");
+                        return;
                 }
-                _latest = Parse((string)st["body"]);
-                if (_latest == null) { _state = State.UpToDate; Log.Info("Updates: GitHub's latest release isn't a version number"); return; }
-                _state = IsNewer(Runtime.Version, _latest.Version) ? State.Available : State.UpToDate;
-                Log.Info("Updates: latest release " + _latest.Tag + (_state == State.Available ? " - newer than " + Runtime.Version + " (UPDATE NOW on the main menu)" : " - up to date"));
             }
             else if (_state == State.Downloading)
             {
@@ -461,6 +613,17 @@ namespace DeckSplashRevival
         /// <summary>Self-test: pretend a newer version is out (the real release's zip is downloaded, nothing is installed).</summary>
         public static void TestPretend(Release r) { _latest = r; _state = State.Available; _shown = null; MusicStep = ""; MusicAdded = 0; Refresh(); }
         public static void TestCheck() { _checked = true; Check(); }
+        /// <summary>Self-test: the same check, but straight to the release pages (as when GitHub's API says no).</summary>
+        public static void TestCheckWeb()
+        {
+            if (_job > 0) return;
+            _checked = true;
+            _state = State.Checking;
+            _checkErrors.Clear();
+            _attempts = RetryAfter.Length + 1;   // no retries in the test
+            _step = CheckStep.List;
+            CheckFailed("skipped by the self-test");
+        }
         public static bool Busy { get { return _job > 0; } }
     }
 }

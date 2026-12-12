@@ -24,7 +24,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), seven new maps,
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.18** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.19** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -57,6 +57,11 @@ RESTART, which closes the game, runs the new installer and starts the game again
 Updating is never required: the button just stays there until you update. To turn the
 check off, set CheckForUpdates=false in DeckSplashRevival.ini. If you already have all the
 included songs, only the mod is downloaded; otherwise the missing songs come too.
+
+The check takes the newest release that has a Decksplash-Revived zip. If GitHub's API can't
+be used it reads the release pages instead, and if GitHub can't be reached it tries again
+after 1, 5 and 15 minutes. On 1.9.17 or 1.9.18 the button may never show on some PCs (for
+example with antivirus HTTPS scanning); install 1.9.19 or newer by hand once.
 
 Updating by hand: run the new version's installer. Your existing settings are preserved.
 
@@ -245,6 +250,9 @@ CONTROLLERS AND BUTTON PROMPTS
 Xbox One, Xbox Series, DualShock 4, DualSense and DualSense Edge controllers
 are automatically recognized. Connect or pair your controller before launching
 the game. DualSense and DualSense Edge support USB and Bluetooth.
+
+The pause button pauses on every controller: Start (Xbox 360), Menu (Xbox One /
+Series) and Options (PlayStation). View and Share work as Back.
 
 Nintendo Switch Pro prompts are supported when Windows identifies the device
 as a Switch controller. Other controllers, including 8BitDo models, work best

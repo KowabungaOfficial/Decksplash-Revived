@@ -52,15 +52,17 @@ echo   8 = Anti-aliasing (no network): measures MSAA off / 2x / 4x / 8x in the m
 echo       offline match on Plaza (paused) compares no anti-aliasing, FXAA, TAA at three
 echo       sharpness settings and MSAA, with the frame rate; saves a picture of each.
 echo       (1 window, about 3 minutes)
-echo   9 = Update Now (needs internet): asks GitHub for the latest release, checks the button
-echo       shows only when there is an update, then pretends a newer version is out, downloads
+echo   9 = Update Now (needs internet): asks GitHub for the newest release (with and without
+echo       GitHub's API), checks the button shows only when there is an update, then
+echo       pretends a newer version is out, downloads
 echo       and unpacks the real latest release, and installs it into a stand-in game folder in
 echo       the test folder (your game is not changed); the songs come separately (addedmusic.zip);
 echo       also the Options ^> Audio ^> Included Music button. (1 window, 2-8 minutes)
 echo   0 = Split-screen (no network): plays 2-, 3- and 4-player split-screen matches with
 echo       virtual controllers: joining, teams, names (also over the skaters, with Player 1's
 echo       picture), each player's part of the screen, camera and HUD, each controller
-echo       driving only its own skater, the pause menu.
+echo       driving only its own skater, the pause menu (also opened with each controller's
+echo       pause button: Xbox Menu, PlayStation Options, Xbox 360 Start).
 echo       (1 window, about 5-8 minutes)
 echo.
 choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "

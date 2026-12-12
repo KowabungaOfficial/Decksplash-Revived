@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.18
+DECKSPLASH REVIVED 1.9.19
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -27,6 +27,41 @@ Makes the old Decksplash build playable again:
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.19
+-------------
+* UPDATE NOW, fixed. On some PCs the update check never reached GitHub, so the button never
+  showed. The most likely reason: antivirus programs that scan HTTPS (and company proxies)
+  put their own certificate in Windows, and the mod's network library only trusted its own
+  built-in list, so it refused the connection. It now also trusts the certificates Windows
+  trusts. The world match list had the same problem and gets the same fix.
+  The check is also sturdier:
+  - It reads GitHub's list of releases and takes the newest version that has a
+    "Decksplash-Revived...zip" (drafts, pre-releases and releases without that zip are
+    skipped), not only the release marked Latest.
+  - If GitHub's API can't be used (it allows 60 questions an hour per internet address,
+    which shared connections can use up), it reads the release pages instead.
+  - If GitHub can't be reached at all (no internet yet when the game starts), it tries
+    again after 1, 5 and 15 minutes.
+  - Options > Audio > Included Music downloads addedmusic.zip from the newest release that
+    has it.
+  If you're on 1.9.17 or 1.9.18 and UPDATE NOW never showed, install 1.9.19 by hand once
+  (run its installer); from then on the button works.
+* PAUSE ON EVERY CONTROLLER. The game only knew the Xbox 360's Start button. On Xbox One /
+  Series controllers that button is called Menu, and on PlayStation controllers (DualShock 4,
+  DualSense) Options - so pressing it in a match or in Free Skate did nothing. Now Menu and
+  Options pause too (and close the pause menu), and the Xbox One's View button works as Back
+  like the 360's Back and PlayStation's Share already did. All 134 controller types the game
+  knows were checked.
+* Options > Audio: "Play My Music (N songs)" now updates while Options is open - at once
+  when Included Music has installed the songs, and within about 10 seconds when you put MP3s
+  in (or take them out of) the Music folder.
+* The "Decksplash Revived - GitHub" box on the main menu no longer jumps when the mouse is
+  near its edge (its highlight moved it, which moved it away from the mouse, which moved it
+  back). It stays put and still lights up. The same for UPDATE NOW below it.
+* "Test Online Play.bat" test 9 also asks the release pages (as when the API says no) and
+  checks they give the same answer; test 10 pauses with each controller's pause button.
 
 
 NEW IN 1.9.18
@@ -515,6 +550,16 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.19 could not be run in the game here. Checked here: the new network library asked
+  the real GitHub through this workspace's HTTPS-scanning proxy and got v1.9.18 with its zip
+  and songs (the 1.9.18 library failed the same request: "invalid peer certificate:
+  UnknownIssuer"); the release pages gave the same answer; how the newest release is picked
+  from a list; the library's own tests, the local P2P network test and the world list
+  tests. Not checked: the Windows build of the library (its certificate store is read
+  through Windows' own functions, which only run on Windows); the button on screen; the
+  song count changing in Options; the GitHub box holding still; pausing with a real
+  controller. Test 9 checks the update check in the game; test 10 presses Menu, Options and
+  Start on a virtual controller in a match and checks each opens and closes the pause menu.
 * 1.9.18's pictures and name tags could not be seen here (no Windows, no game window).
   Checked outside the game: pictures pass through the match server unchanged (at join both
   ways, when changed, when removed, to a later joiner, and 12 players with the largest

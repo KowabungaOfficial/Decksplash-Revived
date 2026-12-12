@@ -1115,6 +1115,17 @@ namespace DeckSplashRevival
         }
     }
 
+    /// <summary>1.9.19: keeps a menu box where it is, after its animation has moved it (each frame, before it is drawn).</summary>
+    public class HoldPosition : MonoBehaviour
+    {
+        public Vector2 Spot;
+        void LateUpdate()
+        {
+            RectTransform rt = transform as RectTransform;
+            if (rt != null && rt.anchoredPosition != Spot) rt.anchoredPosition = Spot;
+        }
+    }
+
     /// <summary>"Decksplash Revived - GitHub" on the main menu (top right), made from the game's own news panel so it
     /// looks like the rest of the menu. Mouse click, or select it with a controller / arrow keys and press A / Enter.</summary>
     public static class GitHubLink
@@ -1132,8 +1143,8 @@ namespace DeckSplashRevival
         }
 
         public const string CornerName = "DSR GitHub Corner";
-        // the panel's own button animation puts it at (-297, 0) from its anchor (-305, 8 when highlighted)
-        static readonly Vector2 AnimatedSpot = new Vector2(-297f, 0f);
+        // the panel's own button animation puts it at (-297, 0) from its anchor (-305, 8 when highlighted; 1.9.19: held at -297, 0)
+        public static readonly Vector2 AnimatedSpot = new Vector2(-297f, 0f);
         static readonly Vector2 Margin = new Vector2(16f, 14f);   // the top right corner, like the player card in the top left
 
         /// <summary>The panel goes into a holder in the top right corner of the screen. Its own highlight animation keeps
@@ -1197,6 +1208,12 @@ namespace DeckSplashRevival
             }
             Navigation nav = b.navigation; nav.mode = Navigation.Mode.Automatic; b.navigation = nav;
             b.interactable = true;
+            // 1.9.19: the highlight animation moved the box 8 units up and left; with the mouse near its bottom or right
+            // edge that took the box away from the mouse, which un-highlighted it, which moved it back - it kept jumping.
+            // It now stays where it is (it still lights up). The UPDATE NOW copy below gets the same.
+            HoldPosition hold = panel.GetComponent<HoldPosition>();
+            if (hold == null) hold = panel.gameObject.AddComponent<HoldPosition>();
+            hold.Spot = AnimatedSpot;
             panel.gameObject.SetActive(true);
             Updater.Attach(panel, crt.anchoredPosition);   // 1.9.16: UPDATE NOW below it, when there is an update
         }

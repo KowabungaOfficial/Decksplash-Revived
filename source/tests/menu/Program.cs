@@ -561,6 +561,107 @@ static class P
               "the closing-time helper moves the changed copy over the file (paths quoted), retrying about once a second for a minute");
 
 
+
+
+        // ---- 1.9.19: pause from any controller (the game only knew the Xbox 360's Start)
+        // every controller profile in the game: the button it calls Start / Menu / Options must be one the menu's Start
+        // answers, and its Back / View / Share / Select one the menu's Back answers
+        bool profilesOk = false, menuPatched = false; string profileWhy = "";
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var startOk = new HashSet<int> { (int)InControl.InputControlType.Start };
+            foreach (var t in DeckSplashRevival.Controllers.StartButtons) startOk.Add((int)t);
+            var backOk = new HashSet<int> { (int)InControl.InputControlType.Back, (int)InControl.InputControlType.Share };
+            foreach (var t in DeckSplashRevival.Controllers.BackButtons) backOk.Add((int)t);
+            var startNames = new HashSet<string> { "Start", "Menu", "Options" };
+            var backNames = new HashSet<string> { "Back", "View", "Share", "Select" };
+            int profiles = 0, buttons = 0; var bad = new List<string>();
+            foreach (var type in asm.MainModule.GetTypes().Where(x => x.Namespace.StartsWith("InControl") && x.Name.EndsWith("Profile") && x.BaseType != null && x.BaseType.Name.EndsWith("DeviceProfile")))
+            {
+                var ctor = type.Methods.FirstOrDefault(m => m.IsConstructor && !m.IsStatic && m.HasBody);
+                if (ctor == null) continue;
+                profiles++;
+                var ins = ctor.Body.Instructions;
+                for (int i = 0; i < ins.Count; i++)
+                {
+                    string name = ins[i].OpCode.Code == Mono.Cecil.Cil.Code.Ldstr ? (string)ins[i].Operand : null;
+                    if (name == null || !(startNames.Contains(name) || backNames.Contains(name))) continue;
+                    if (i + 1 >= ins.Count || !((ins[i + 1].Operand as Mono.Cecil.FieldReference)?.Name == "Handle" || (ins[i + 1].Operand as Mono.Cecil.MethodReference)?.Name == "set_Handle")) continue;
+                    for (int j = i + 1; j < ins.Count && j < i + 12; j++)
+                    {
+                        bool isTarget = (ins[j].Operand as Mono.Cecil.FieldReference)?.Name == "Target" || (ins[j].Operand as Mono.Cecil.MethodReference)?.Name == "set_Target";
+                        if (!isTarget) continue;
+                        var ld = ins[j - 1];
+                        int v = ld.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_S ? (sbyte)ld.Operand : ld.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 ? (int)ld.Operand : -1;
+                        buttons++;
+                        if (!(startNames.Contains(name) ? startOk : backOk).Contains(v)) bad.Add(type.Name + " " + name + "=" + v);
+                        break;
+                    }
+                }
+            }
+            profilesOk = profiles > 20 && buttons > 40 && bad.Count == 0;
+            profileWhy = profiles + " profiles, " + buttons + " buttons" + (bad.Count > 0 ? "; not covered: " + string.Join(", ", bad.Take(8).ToArray()) : "");
+            var mctor = asm.MainModule.GetType("MainMenuInputBindings").Methods.First(m => m.IsConstructor && !m.IsStatic);
+            menuPatched = mctor.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::MenuButtons") == true);
+        }
+        catch (Exception e) { profileWhy = e.Message; }
+        Check(profilesOk, "controllers: every controller profile's Start/Menu/Options button pauses and its Back/View/Share/Select goes back (" + profileWhy + ")");
+        Check(menuPatched, "controllers: the installed game adds those buttons to its menu input");
+
+        // ---- 1.9.19: the update check picks from the release list, has a way without the API, and the song count follows
+        Func<string, string, bool, bool, string, string> relJson = (tag, assets, draft, pre, extra) =>
+            "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false") + ",\"prerelease\":" + (pre ? "true" : "false")
+            + ",\"html_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/tag/" + tag + "\",\"assets\":[" + assets + "]" + extra + "}";
+        Func<string, string, string> asset = (tag, name) => "{\"name\":\"" + name + "\",\"size\":100,\"browser_download_url\":\"https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/" + tag + "/" + name + "\"}";
+        string list1 = "[" + string.Join(",", new[] {
+            relJson("v1.9.20", asset("v1.9.20", "Decksplash-Revived-1.9.20.zip"), false, true, ""),          // pre-release
+            relJson("v1.9.19", asset("v1.9.19", "Decksplash-Revived-1.9.19.zip"), true, false, ""),          // draft
+            relJson("v1.9.18", asset("v1.9.18", "notes.txt"), false, false, ""),                              // no zip
+            relJson("v1.9.10", asset("v1.9.10", "Decksplash-Revived-1.9.10.zip"), false, false, ""),
+            relJson("v1.9.17", asset("v1.9.17", "other.zip") + "," + asset("v1.9.17", "Decksplash-Revived-1.9.17.zip") + "," + asset("v1.9.17", "addedmusic.zip"), false, false, ""),
+            relJson("Pre-Release", asset("Pre-Release", "DeckSplash.Revived.Preview.zip"), false, false, "") }) + "]";
+        Updater.Release pick1 = Updater.ParseList(list1);
+        Check(pick1 != null && pick1.Version == "1.9.17" && pick1.ZipName == "Decksplash-Revived-1.9.17.zip" && pick1.MusicZip != null && pick1.MusicZip.EndsWith("/v1.9.17/addedmusic.zip"),
+              "updates: from the list of releases, the newest version with a Decksplash-Revived zip (drafts, pre-releases, releases without the zip and non-version tags skipped; list order doesn't matter)");
+        string list2 = "[" + relJson("v1.9.20", asset("v1.9.20", "addedmusic.zip"), false, false, "") + "," + relJson("v1.9.21", asset("v1.9.21", "Decksplash Revived 1.9.21.zip"), false, false, "") + "]";
+        Updater.Release pick2 = Updater.ParseList(list2);
+        Check(pick2 != null && pick2.Version == "1.9.21" && pick2.MusicZip != null && pick2.MusicZip.EndsWith("/v1.9.20/addedmusic.zip"),
+              "updates: if the newest release has no addedmusic.zip, the songs come from the newest release that has it");
+        Check(Updater.ParseList("[]") == null && Updater.ParseList("{\"message\":\"API rate limit exceeded\"}") == null && Updater.ParseList("nope") == null,
+              "updates: an empty list, GitHub's rate-limit message or a broken answer give nothing (then the release pages are tried)");
+        Check(Updater.ZipScore("Decksplash-Revived-1.9.19.zip") == 2 && Updater.ZipScore("Decksplash Revived.zip") == 2 && Updater.ZipScore("decksplash_revived.zip") == 2
+              && Updater.ZipScore("DeckSplash.Revived.Preview.zip") == 1 && Updater.ZipScore("addedmusic.zip") == 0,
+              "updates: zips named like Decksplash-Revived come first, then other Decksplash zips, then anything else");
+        Check(Updater.ListUrl == "https://api.github.com/repos/KowabungaOfficial/Decksplash-Revived/releases?per_page=20" && Updater.WebLatestUrl == "https://github.com/KowabungaOfficial/Decksplash-Revived/releases/latest",
+              "updates: asks for the list of releases, and has GitHub's release pages as the way without the API");
+        Check(Updater.TagFromLatestPage("https://github.com/KowabungaOfficial/Decksplash-Revived/releases/tag/v1.9.18") == "v1.9.18"
+              && Updater.TagFromLatestPage("https://github.com/kowabungaofficial/decksplash-revived/releases/tag/v2.0") == "v2.0"
+              && Updater.TagFromLatestPage("https://github.com/KowabungaOfficial/Decksplash-Revived/releases") == null
+              && Updater.TagFromLatestPage("https://evil.example/KowabungaOfficial/Decksplash-Revived/releases/tag/v9.9") == null
+              && Updater.TagFromLatestPage("https://github.com/KowabungaOfficial/Decksplash-Revived/releases/tag/Pre-Release") == null && Updater.TagFromLatestPage(null) == null,
+              "updates (no API): the version comes from where GitHub sends .../releases/latest, only on this repo");
+        string fakeHtml = "<a href=\"/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/addedmusic.zip\">x</a>"
+                        + "<a href=\"/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/Decksplash-Revived-1.9.30.zip\" rel=\"nofollow\">y</a>"
+                        + "<a href=\"/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/Decksplash-Revived-1.9.30.zip\">again</a>"
+                        + "<a href=\"/KowabungaOfficial/Decksplash-Revived/archive/refs/tags/v1.9.30.zip\">Source code</a>"
+                        + "<a href=\"https://evil.example/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/Decksplash-Revived-evil.zip\">z</a>";
+        Updater.Release web1 = Updater.ParseAssetsPage(fakeHtml, "v1.9.30");
+        Check(web1 != null && web1.Version == "1.9.30" && web1.Zip == "https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/Decksplash-Revived-1.9.30.zip"
+              && web1.MusicZip == "https://github.com/KowabungaOfficial/Decksplash-Revived/releases/download/v1.9.30/addedmusic.zip" && web1.ZipSize == -1,
+              "updates (no API): the release's files are read from its file list page (the mod zip and addedmusic.zip; not the source code or other sites)");
+        string ghList = Environment.GetEnvironmentVariable("DSR_GH_LIST"), ghAssets = Environment.GetEnvironmentVariable("DSR_GH_ASSETS");
+        if (!string.IsNullOrEmpty(ghList) && System.IO.File.Exists(ghList) && !string.IsNullOrEmpty(ghAssets) && System.IO.File.Exists(ghAssets))
+        {
+            Updater.Release live = Updater.ParseList(System.IO.File.ReadAllText(ghList));
+            Updater.Release liveWeb = Updater.ParseAssetsPage(System.IO.File.ReadAllText(ghAssets), live != null ? live.Tag : "");
+            Check(live != null && liveWeb != null && live.Tag == liveWeb.Tag && live.Zip == liveWeb.Zip && live.MusicZip == liveWeb.MusicZip && Updater.IsNewer("1.9.17", live.Version),
+                  "updates: GitHub's real release list and real release page agree: " + (live != null ? live.Tag + " " + live.ZipName + " + " + (live.MusicZip != null ? "addedmusic.zip" : "no songs") : "-") + ", newer than 1.9.17");
+        }
+        else Console.WriteLine("   (skipped the real GitHub answers: set DSR_GH_LIST and DSR_GH_ASSETS)");
+        Check(OptionsExtras.PlayLabel(0) == "Play My Music (no MP3s yet)" && OptionsExtras.PlayLabel(1) == "Play My Music (1 song)" && OptionsExtras.PlayLabel(13) == "Play My Music (13 songs)",
+              "music: the Play My Music label (its count is refreshed while Options is open)");
+
         // ---- 1.9.18: profile pictures, names and boards for everyone
         byte[] jpg8 = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDVooor8iP1o//Z");
         byte[] png16x12 = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAYAAABr5z2BAAAAHElEQVR4XmPkEpFrYKAAMFGgFwxGDRgNg8GRDgBh/gDUQHj3fgAAAABJRU5ErkJggg==");

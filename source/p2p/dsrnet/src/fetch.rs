@@ -10,6 +10,7 @@
 //!   int dsr_fetch_status(int id, char* buf, int cap)  the job as UTF-8 JSON: its length; 0 = no such job;
 //!                                                     -n = the buffer needs n bytes
 //!       {"state": "running"|"done"|"failed", "received": n, "total": n (-1 = unknown), "status": 200,
+//!        "url": "...",          (1.9.19) where the answer came from, after redirects
 //!        "body": "...", "files": n (unpacked), "error": "..."}
 //!   void dsr_fetch_forget(int id)                     drop the job (a running one stops at its next step)
 use std::collections::HashMap;
@@ -30,6 +31,7 @@ pub struct Job {
     pub files: AtomicI64,
     pub cancel: AtomicBool,
     pub result: Mutex<Option<Result<String, String>>>,   // Ok(body text, "" for files) / Err(message)
+    pub final_url: Mutex<String>,                         // after redirects
 }
 
 impl Job {
@@ -40,6 +42,7 @@ impl Job {
             "total": self.total.load(Ordering::SeqCst),
             "status": self.status.load(Ordering::SeqCst),
             "files": self.files.load(Ordering::SeqCst),
+            "url": self.final_url.lock().unwrap().clone(),
         });
         match &*r {
             None => { v["state"] = json!("running"); }
@@ -103,8 +106,19 @@ pub fn forget(id: i32) {
     if let Some(j) = JOBS.lock().unwrap().as_mut().and_then(|m| m.remove(&id)) { j.cancel.store(true, Ordering::SeqCst); }
 }
 
-fn tls(extra: Option<&str>) -> Result<rustls::ClientConfig, String> {
+/// The certificates to trust: Mozilla's list, plus (1.9.19) the ones this computer trusts. Antivirus programs that scan
+/// HTTPS, and company proxies, put their own certificate in the computer's list; with Mozilla's alone, every connection
+/// through them failed ("invalid peer certificate: UnknownIssuer").
+pub fn trusted_roots() -> rustls::RootCertStore {
+    static NATIVE: OnceLock<Vec<rustls::pki_types::CertificateDer<'static>>> = OnceLock::new();
     let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+    let native = NATIVE.get_or_init(|| rustls_native_certs::load_native_certs().certs);
+    let _ = roots.add_parsable_certificates(native.iter().cloned());
+    roots
+}
+
+fn tls(extra: Option<&str>) -> Result<rustls::ClientConfig, String> {
+    let mut roots = trusted_roots();
     if let Some(pem) = extra {
         for c in rustls_pemfile_certs(pem)? { roots.add(c).map_err(|e| e.to_string())?; }
     }
@@ -151,6 +165,7 @@ async fn run(job: &Job, req: &Request) -> Result<String, String> {
     let mut rb = c.get(&req.url);
     if let Some(a) = &req.accept { rb = rb.header("Accept", a.as_str()); }
     let mut resp = rb.send().await.map_err(|e| describe(&e))?;
+    *job.final_url.lock().unwrap() = resp.url().to_string();
     let status = resp.status().as_u16();
     job.status.store(status as i32, Ordering::SeqCst);
     if let Some(n) = resp.content_length() { job.total.store(n as i64, Ordering::SeqCst); }

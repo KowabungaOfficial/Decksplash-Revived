@@ -29,7 +29,8 @@ namespace DeckSplashRevival
             InputControlType.DPadUp, InputControlType.DPadDown, InputControlType.DPadLeft, InputControlType.DPadRight,
             InputControlType.LeftTrigger, InputControlType.RightTrigger, InputControlType.LeftBumper, InputControlType.RightBumper,
             InputControlType.Action1, InputControlType.Action2, InputControlType.Action3, InputControlType.Action4,
-            InputControlType.Start, InputControlType.Back, InputControlType.Select, InputControlType.Command
+            InputControlType.Start, InputControlType.Back, InputControlType.Select, InputControlType.Command,
+            InputControlType.Menu, InputControlType.Options, InputControlType.View, InputControlType.Share   // 1.9.19: Xbox One / PlayStation names
         };
         readonly Dictionary<InputControlType, float> _values = new Dictionary<InputControlType, float>();
 
@@ -289,6 +290,26 @@ namespace DeckSplashRevival
                 PlayerControls after = me.Input.Controls;
                 Check(SplitScreen.Rigs.All(r => r.Controls.Enabled) && !ReferenceEquals(after, mine) && keysOnly(after),
                       "closing it: everyone skates again, and Player 1's new controls (the game makes new ones) are keyboard-only again");
+                // 1.9.19: each kind of controller's own pause button opens the pause menu, and closes it again
+                object pauseScreen = null;
+                try { pauseScreen = R.Get<object>(playing, "_pauseScreen"); } catch { }
+                Func<bool> showing = () => { try { return pauseScreen != null && R.Get<bool>(pauseScreen, "IsShowing"); } catch { return false; } };
+                TestPad pad = _pads.Count > 0 ? _pads[0] : null;
+                if (pad == null || pauseScreen == null) Say("note: the controller pause buttons weren't tried (no controller or pause screen)");
+                else
+                    foreach (KeyValuePair<InputControlType, string> btn in new[] {
+                        new KeyValuePair<InputControlType, string>(InputControlType.Menu, "Menu (Xbox One / Series)"),
+                        new KeyValuePair<InputControlType, string>(InputControlType.Options, "Options (PlayStation)"),
+                        new KeyValuePair<InputControlType, string>(InputControlType.Start, "Start (Xbox 360)") })
+                    {
+                        pad.Set(btn.Key, 1f); yield return Seconds(0.2f); pad.Set(btn.Key, 0f); yield return Seconds(1.5f);
+                        bool opened = showing();
+                        Check(opened, "pressing " + btn.Value + " on a controller opens the pause menu");
+                        if (opened) Shot("split 2 paused by " + btn.Key);
+                        pad.Set(btn.Key, 1f); yield return Seconds(0.2f); pad.Set(btn.Key, 0f); yield return Seconds(1.5f);
+                        if (opened) Check(!showing(), "...and pressing it again closes it");
+                        else if (showing()) R.Call(playing, "HidePauseScreen");
+                    }
             }
         }
     }
