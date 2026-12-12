@@ -350,31 +350,29 @@ static class P
         catch (Exception e) { Console.WriteLine("   " + e.Message); }
         Check(tabHooks, "the installed game's LB / RB (NextTab / PreviousTab) go through the mod's tab order, and every tab change tells it (SetTab)");
 
-        // 1.9.14: anti-aliasing rows, TAA default, MSAA, field of view
+        // 1.9.14: anti-aliasing rows, TAA default, field of view; 1.9.24: SMAA and Render Scale in MSAA's place
         Check(OptionsExtras.AntiAliasingFrom(true, 0) == 6 && OptionsExtras.AntiAliasingFrom(true, 3) == 6 && OptionsExtras.AntiAliasingFrom(false, 0) == 0
               && OptionsExtras.AntiAliasingFrom(false, 4) == 4 && OptionsExtras.FxaaEntry(6) == 0 && OptionsExtras.FxaaEntry(0) == 0 && OptionsExtras.FxaaEntry(5) == 5,
               "TAA switch + FXAA list <-> the game's Anti Aliasing number: TAA = 6, FXAA levels 1-5, both off = 0; the FXAA list shows Off while TAA is on");
-        Check(OptionsExtras.FxaaNames.SequenceEqual(new[] { "Off", "Very Low", "Low", "Medium", "High", "Very High" }) && OptionsExtras.MsaaChoices.SequenceEqual(new[] { 0, 2, 4, 8 }),
-              "FXAA: Off, Very Low .. Very High; MSAA: Off, 2x, 4x, 8x");
+        Check(OptionsExtras.FxaaNames.SequenceEqual(new[] { "Off", "Very Low", "Low", "Medium", "High", "Very High" }) && Smaa.Names.SequenceEqual(new[] { "Off", "Low", "Medium", "High", "Ultra" }),
+              "FXAA: Off, Very Low .. Very High; SMAA: Off, Low, Medium, High, Ultra");
         Check(OptionsExtras.SharpnessFromSlider(0f) == 0f && Math.Abs(OptionsExtras.SharpnessFromSlider(OptionsExtras.SliderFromSharpness(0.3f)) - 0.3f) < 0.001f
               && OptionsExtras.SharpnessFromSlider(1f) == 3f && Math.Abs(OptionsExtras.SharpnessFromSlider(0.51f) - 1.5f) < 0.001f,
               "TAA Sharpness slider: 0 to 3 in steps of 0.1 (0.3 = the game's)");
         var sharpTaa = PostFx.Want(6, true, true, true, true, new[] { true, true }, 2.5f);
         var sharpClamp = PostFx.Want(6, true, true, true, true, new[] { true, true }, 9f);
         Check(sharpTaa.Taa && Math.Abs(sharpTaa.Sharpen - 2.5f) < 0.001f && sharpClamp.Sharpen == 3f, "TAA's sharpen comes from the slider (kept within 0-3)");
-        Check(Config.MsaaSamples(0) == 0 && Config.MsaaSamples(1) == 0 && Config.MsaaSamples(2) == 2 && Config.MsaaSamples(3) == 2 && Config.MsaaSamples(6) == 4 && Config.MsaaSamples(16) == 8,
-              "MSAA setting: 0, 2, 4 or 8 (anything else rounds down to one of them)");
+        Check(RenderScale.Clamp(100) == 100 && RenderScale.Clamp(50) == 100 && RenderScale.Clamp(144) == 140 && RenderScale.Clamp(146) == 150 && RenderScale.Clamp(200) == 200 && RenderScale.Clamp(400) == 200,
+              "Render Scale: 100% - 200% in steps of 10 (anything else to the nearest step inside)");
+        Check(Config.SmaaFromOldMsaa(0, 8, false) == 3 && Config.SmaaFromOldMsaa(0, 2, false) == 3 && Config.SmaaFromOldMsaa(0, 0, false) == 0 && Config.SmaaFromOldMsaa(1, 8, true) == 1,
+              "an ini with MSAA on (1.9.22 and older) gets SMAA High once; one with an SMAA line keeps it");
+        Check(OptionsExtras.FxaaShown(6, 4) == 4 && OptionsExtras.FxaaShown(3, 0) == 3 && OptionsExtras.FxaaShown(0, 5) == 0 && OptionsExtras.FxaaShown(6, 9) == 5,
+              "FXAA's row: the game's FXAA level, or with TAA on the level kept for on top of it (TAA, FXAA and SMAA go together)");
         Check(Config.OlderThan("", "1.9.14") && Config.OlderThan("1.9.13", "1.9.14") && Config.OlderThan("1.9.9", "1.9.14") && !Config.OlderThan("1.9.14", "1.9.14")
               && !Config.OlderThan("1.10.0", "1.9.14") && !Config.OlderThan("2.0", "1.9.14"),
               "settings versions compare as numbers (1.9.9 < 1.9.13 < 1.9.14 < 1.10.0)");
         Check(Config.FovMin == 45f && Config.FovMax == 120f && Smooth.AdjustFov(null, 60f) == Config.FieldOfView && Smooth.AdjustFov(null, 75f) <= 170f,
               "Field of View 45-120; the game's own speed widening still adds on top");
-        int[] h0 = new int[256]; h0[0] = 5000; h0[255] = 3000;
-        int[] h2 = (int[])h0.Clone(); h2[188] = 40;
-        int[] h8 = (int[])h0.Clone(); foreach (int v in new[] { 99, 137, 166, 188, 209, 225, 240 }) h8[v] = 30;
-        int[] hNoise = (int[])h0.Clone(); h8[150] += 0; hNoise[100] = 1; hNoise[200] = 2;
-        Check(TestDriver.GreySteps(h0) == 0 && TestDriver.GreySteps(h2) == 1 && TestDriver.GreySteps(h8) == 7 && TestDriver.GreySteps(hNoise) == 0,
-              "test 8's edge measure: hard edges 0 grey steps, 2x MSAA 1, 8x MSAA 7, a stray pixel or two ignored");
         bool defaultsHook = false;
         try
         {
@@ -826,30 +824,26 @@ static class P
             Check(menuSame && modOnly, "pause deck: the main menu's Customise Deck is untouched and only the pause menu's own copy is made see-through (" + why + ")");
         }
 
-        // ---- 1.9.20 / 1.9.22: ambient occlusion with MSAA (the picture came out white, then black)
+        // ---- 1.9.24: MSAA is gone, and its ambient occlusion patches with it; SMAA and render scale come after the post-processing
         {
-            bool aoOk = false, ppOk = false, passOk = false; string why = "";
+            bool aoOk = false, ppOk = false, taaOk = false; string why = "";
             try
             {
                 var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
-                var pop = asm.MainModule.GetType("UnityEngine.PostProcessing.AmbientOcclusionComponent").Methods.Single(m => m.Name == "PopulateCommandBuffer");
-                var calls = pop.Body.Instructions.Select(i => i.Operand as Mono.Cecil.MethodReference).Where(m => m != null).ToList();
-                int hookedBlits = calls.Count(m => m.FullName.Contains("Hooks::AoBlit")), hookedReleases = calls.Count(m => m.FullName.Contains("Hooks::AoRelease"));
-                bool directCopy = calls.Any(m => m.Name == "Blit" && m.DeclaringType.Name == "CommandBuffer" && m.Parameters.Count == 4 && m.Parameters[0].ParameterType.Name == "RenderTargetIdentifier");
-                aoOk = hookedBlits == 5 && hookedReleases == 0 && !directCopy;
-                var img = asm.MainModule.GetType("UnityEngine.PostProcessing.PostProcessingBehaviour").Methods.Single(m => m.Name == "OnRenderImage");
-                ppOk = !img.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::") == true);
-                // the game's own "ambient only" multiply draws the quad with pass 7 (the pass this fix draws with)
-                var draw = pop.Body.Instructions.First(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "DrawMesh");
-                var p = draw.Previous;
-                passOk = p != null && p.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_7;
-                why = hookedBlits + " blits through the mod, " + hookedReleases + " releases";
+                Func<string, string, bool> untouched = (type, method) =>
+                {
+                    var m = asm.MainModule.GetType(type).Methods.Single(x => x.Name == method);
+                    return !m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("DeckSplashRevival") == true);
+                };
+                aoOk = untouched("UnityEngine.PostProcessing.AmbientOcclusionComponent", "PopulateCommandBuffer");
+                ppOk = untouched("UnityEngine.PostProcessing.PostProcessingBehaviour", "OnRenderImage");
+                taaOk = untouched("UnityEngine.PostProcessing.TaaComponent", "Render");
             }
-            catch (Exception e) { why = e.Message; }
-            Check(aoOk, "MSAA + ambient occlusion: the occlusion's copy-and-multiply of the camera picture goes through the mod (" + why + ")");
-            Check(ppOk, "MSAA + ambient occlusion: the post-processing's own picture step is the game's again (1.9.20's way there made the screen black)");
-            Check(passOk && MsaaAo.CompositeForwardPass == 6 && MsaaAo.CompositeMultiplyPass == 7 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
-                  "MSAA + ambient occlusion: the shader names, the forward multiply pass (6) and the blended multiply pass (7, the game's own ambient-only draw) match the game's post-processing");
+            catch (Exception e) { why = " (" + e.Message + ")"; }
+            Check(aoOk && ppOk && taaOk, "the game's ambient occlusion, post-processing and TAA run as made again (no MSAA patches in them)" + why);
+            Check(typeof(CameraFinish).GetMethod("OnRenderImage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance) != null
+                  && typeof(Smaa).GetField("Slots").GetValue(null).Equals(8),
+                  "SMAA and render scale: the mod's last image effect (CameraFinish) and the plugin's 8 camera slots are there");
         }
 
         // ---- 1.9.21: Customise Deck from the pause menu kept its name; menu boards out of the world; turning; Free Skate grid
@@ -1214,6 +1208,23 @@ static class P
             bool steam = Gamepads.SteamHas("0x054C/0x0CE6,0x057E/0x2009", 0x054C, 0x0CE6) && Gamepads.SteamHas("0x054c/0x09cc", 0x054C, 0x09CC) && Gamepads.SteamHas(" 0x045E/0x028E , 0x057E/0x2009", 0x057E, 0x2009)
                          && !Gamepads.SteamHas("0x054C/0x0CE6", 0x054C, 0x05C4) && !Gamepads.SteamHas("", 0x054C, 0x0CE6) && !Gamepads.SteamHas(null, 0x054C, 0x0CE6) && !Gamepads.SteamHas("garbage,0x/,/", 0x054C, 0x0CE6);
             Check(steam, "controllers: a pad Steam Input has turned into a virtual one (SDL_GAMECONTROLLER_IGNORE_DEVICES) is not read a second time");
+
+            // a pad that was found and opened but hasn't joined gets one log line saying why, instead of nothing
+            string w0 = PadReports.Waiting(PadKind.DualSense, true, 0, 0, -1), w1 = PadReports.Waiting(PadKind.DualShock4, false, 40, 0, 0x05),
+                   w2 = PadReports.Waiting(PadKind.DualSenseEdge, true, 40, 40, -1);
+            bool waitText = PadReports.WaitingSeconds == 5
+                            && w0.StartsWith("Controllers: DualSense Wireless Controller (Bluetooth) found, but nothing has come from it in 5 seconds") && w0.Contains("pair it again")
+                            && w1.StartsWith("Controllers: DUALSHOCK 4 Wireless Controller (USB) found and sending") && w1.Contains("none of its 40 reports could be read (last report id 0x05)") && !w1.Contains("pair")
+                            && w2.StartsWith("Controllers: DualSense Edge Wireless Controller (Bluetooth)") && w2.Contains("sticks haven't been seen in the middle");
+            bool waitWired = false;
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(Gamepads).Assembly.Location);
+                waitWired = asm.MainModule.GetTypes().First(t => t.Name == "Gamepads").Methods.Where(m => m.Name == "Tick" && m.HasBody)
+                    .Any(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "Waiting" && (i.Operand as Mono.Cecil.MethodReference)?.DeclaringType.Name == "PadReports"));
+            }
+            catch (Exception e) { Console.WriteLine("   (" + e.Message + ")"); }
+            Check(waitText && waitWired, "controllers: a pad found but not joined after 5 seconds is logged once, saying why (nothing sent; nothing readable, with the report id; sticks never in the middle)");
 
             // wired in: every frame, on quit, setting (on by default)
             bool wired = false;
