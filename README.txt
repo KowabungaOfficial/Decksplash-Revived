@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.22
+DECKSPLASH REVIVED 1.9.23
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -26,9 +26,37 @@ Makes the old Decksplash build playable again:
     a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game; everyone in the match sees both
   * Customise Deck from the pause menu in any match - the match stays visible behind it
-  * DualSense (PS5) controller support
+  * Controllers: Xbox, DualShock 4, DualSense / DualSense Edge and Switch Pro, over USB or
+    Bluetooth (PlayStation and Switch pads are read straight from Windows)
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.23
+-------------
+* CONTROLLERS READ STRAIGHT FROM WINDOWS - for a DualSense or DualShock 4 that stopped
+  working. On Bluetooth these pads stop sending what DirectInput (and so the game) can read
+  once Steam, DS4Windows, a web browser or another game has switched them to their extended
+  mode - the game then sees a controller that never moves, until the pad is turned off.
+  PlayStation controllers (DualShock 4, DualSense, DualSense Edge) and Switch Pro
+  controllers are now also read straight from Windows, over USB or Bluetooth, in either
+  mode (not yet tried with real controllers - see NOT TESTED IN THE GAME below):
+  - Switch Pro controllers are supported: over USB the reader sends them the handshake a
+    Switch gives them (they send nothing until then), and on Bluetooth they have their own
+    buttons (B A Y X by position, - is Back, + is Start). The game didn't know them at all.
+  - One pad is never two players: its DirectInput copy is taken out of the game.
+  - Pads that Steam Input, DS4Windows, DualSenseX or BetterJoy turn into a virtual Xbox
+    controller are left to them. A pad another program holds to itself is left to the
+    game's own controller support, as before. Xbox controllers are unchanged (XInput).
+  - Off switch: ReadControllersDirectly=false in DeckSplashRevival.ini.
+  - The log (Decksplash_Data\output_log.txt) now lists the controllers Windows reports
+    and how the game reads each one, whenever that changes.
+* Test 10 ("Test Online Play.bat", press 0) now starts with the controllers read straight
+  from Windows: it lists the PlayStation / Switch pads plugged in, then makes a stand-in
+  DualSense and a stand-in USB Switch Pro (Windows named pipes the reader opens like a
+  controller), presses their buttons and sticks, checks the Switch handshake, and unplugs
+  them.
+* Online: 1.9.23 plays with 1.9.23.
 
 
 NEW IN 1.9.22
@@ -699,6 +727,20 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.23's controller reading could not be run here: no Windows and no controllers. Checked
+  outside the game: every report layout it reads (DualSense / Edge on USB, Bluetooth simple
+  and extended; DualShock 4 on USB / Bluetooth simple and extended; Switch Pro simple and
+  full) with made-up reports - sticks, triggers, every button and d-pad direction; that a
+  pad only joins once seen with its sticks in the middle, and a button held when it joins
+  counts once let go; the pads' InControl controls (the same buttons the game's menus and
+  matches use); the Switch Pro's DirectInput profile; which DirectInput copy is taken out;
+  Steam Input's list of pads it has taken over. Not checked: the Windows calls themselves
+  (finding, opening and reading a real controller, unplugging it), a real DualSense,
+  DualShock 4 or Switch Pro in the game, the Switch Pro USB handshake on a real pad, the
+  Bluetooth Switch Pro's DirectInput button numbers, and that DS4Windows / DualSenseX /
+  BetterJoy are spotted. Test 10 now runs the Windows calls in the game with stand-in pads
+  (named pipes, not real controllers) - please run it, and play with your controller; if
+  one doesn't work, send the "[DSR] Controllers:" lines from Decksplash_Data\output_log.txt.
 * 1.9.22's finished maps (The Strip, Prism, Trinity) could not be played here (no Windows,
   no game window). Checked outside the game: each map is built by the same code the game
   runs and checked - 8 spawns a team on solid ground, boosts on the ground, every grind,
@@ -1264,11 +1306,19 @@ Friends you joined over the internet are remembered, and Quick Match asks them t
 
 CONTROLLERS
 -----------
-Xbox (One / Series), DualShock 4 and DualSense / DualSense Edge are recognised
-automatically. Plug the controller in (or pair it) before starting the game.
-Switch Pro controllers get Switch button prompts when Windows reports them as one.
-Other pads (8BitDo...) work best through Steam's controller support set to act as an
-Xbox controller. The button prompts follow the controller you last used (see 1.4 above).
+Xbox (360 / One / Series), DualShock 4, DualSense / DualSense Edge and Switch Pro
+controllers are supported over USB or Bluetooth. Plug the controller in (or pair it) before
+starting the game; PlayStation and Switch Pro pads are also picked up while it runs.
+Xbox pads go through XInput as in the original game. PlayStation and Switch Pro pads are
+read straight from Windows (1.9.23), so they keep working after Steam or another program
+has switched them to a mode DirectInput can't read; pads that Steam Input or DS4Windows /
+DualSenseX / BetterJoy turn into a virtual Xbox pad are left to them. 8BitDo pads in
+Switch mode show up as a Switch Pro controller, in X-input mode as an Xbox controller.
+Other pads work through Steam Input set to act as an Xbox controller.
+The button prompts follow the controller you last used (see 1.4 above).
+If a controller does nothing: look in Decksplash_Data\output_log.txt for the lines
+starting "[DSR] Controllers:" - they list every controller Windows reports and how the
+game reads it ("UNKNOWN - no buttons" means no profile matched its name).
 
 
 MATCH SETTINGS (main menu)

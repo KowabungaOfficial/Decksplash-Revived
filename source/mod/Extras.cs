@@ -56,8 +56,9 @@ namespace DeckSplashRevival
             try
             {
                 Add(ref InControl.UnityInputDeviceProfileList.Profiles, typeof(DualSenseWinProfile).AssemblyQualifiedName);
+                Add(ref InControl.UnityInputDeviceProfileList.Profiles, typeof(SwitchProWinProfile).AssemblyQualifiedName);
                 Add(ref InControl.NativeInputDeviceProfileList.Profiles, typeof(DualSenseWindowsNativeProfile).AssemblyQualifiedName);
-                Log.Info("Controller support: DualSense and DualSense Edge added (DualShock 4 and Xbox controllers were already supported)");
+                Log.Info("Controller support: DualSense, DualSense Edge and Switch Pro (Bluetooth) profiles added (DualShock 4 and Xbox controllers were already supported); PlayStation and Switch Pro pads are also read directly (Gamepads)");
             }
             catch (Exception e) { Log.Exception("Controllers.Register", e); }
         }

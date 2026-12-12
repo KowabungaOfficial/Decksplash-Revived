@@ -24,7 +24,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), ten new maps (three of them the developers' unfinished ones, finished),
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.22** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.23** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -285,16 +285,18 @@ Tricks & Tips pages, moved here from the main menu).
 CONTROLLERS AND BUTTON PROMPTS
 =================================
 
-Xbox One, Xbox Series, DualShock 4, DualSense and DualSense Edge controllers
-are automatically recognized. Connect or pair your controller before launching
-the game. DualSense and DualSense Edge support USB and Bluetooth.
+Xbox One, Xbox Series, DualShock 4, DualSense, DualSense Edge and Switch Pro
+controllers are automatically recognized, over USB or Bluetooth. Connect or pair
+your controller before launching the game. Since 1.9.23, PlayStation and Switch Pro
+controllers are also read directly from Windows, so they keep working after Steam
+or another app has switched them to a mode DirectInput can't read.
 
 The pause button pauses on every controller: Start (Xbox 360), Menu (Xbox One /
 Series) and Options (PlayStation). View and Share work as Back.
 
-Nintendo Switch Pro prompts are supported when Windows identifies the device
-as a Switch controller. Other controllers, including 8BitDo models, work best
-through Steam Input configured to emulate an Xbox controller.
+Switch Pro controllers get Nintendo prompts. 8BitDo controllers in Switch mode
+count as a Switch Pro controller; other controllers work best through Steam Input
+configured to emulate an Xbox controller.
 
 Button prompts automatically follow the most recently used input device:
 
