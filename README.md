@@ -21,7 +21,7 @@ Decksplash is back. Now with modern features including FOV slider, Better Contro
 DeckSplash Revival restores the original Decksplash build, making it playable
 again without Easy Anti-Cheat, a Steam login, or the discontinued Bossa/PlayFab
 servers. It preserves the game's original graphics, menus and gameplay while
-adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), seven new maps,
+adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), ten new maps (three of them the developers' unfinished ones, finished),
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
 Current version: **1.9.21** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
@@ -155,7 +155,7 @@ selection. Match settings are also available in DeckSplashRevival.ini.
 MAPS
 =======
 
-Seven new arenas supplement the original maps. Each uses assets from an existing
+Ten new arenas supplement the original maps. Each uses assets from an existing
 arena, custom textures styled to match the game's brush-stroke visuals, and a
 Splatoon-inspired layout with mirrored halves, opposing team bases and a
 central contested area.
@@ -197,7 +197,27 @@ central contested area.
   ramps, pipeline rails, a lunar lander and a rover, under a black sky with Earth
   over the horizon.
 
-All seven maps support offline play, online multiplayer, bots and Free Skate.
+The game also had three maps its developers never finished (their loading pictures
+said "under construction"). They are now finished:
+
+  THE STRIP (Plaza)
+  The developers' own layout, kept as they built it: two long lanes that dip and
+  climb, raised walkways, wall rides under glass, sky grinds and glass-roofed end
+  bowls as team bases. It was a bare grey test level floating in the sky; now it has
+  real materials and stands on the Punchbowl Plaza island.
+  Landing zone: the raised centre.
+
+  PRISM (Plaza)
+  Built from its loading picture: a raised green triangle with team bases in two
+  corners, wall-ride panels, billboards behind pillars and a round bowl deck.
+  Landing zone: the pyramid in the middle.
+
+  TRINITY (Beach)
+  Built from its loading picture: a round red arena with three raised bowl
+  platforms (yellow, blue and green walls) and wall-ride panels.
+  Landing zone: the drum in the middle.
+
+All ten maps support offline play, online multiplayer, bots and Free Skate.
 Painting, minimaps, spawns, out-of-bounds detection and mid-match landing zones
 are supported. The map name appears during loading.
 
@@ -369,7 +389,6 @@ KNOWN LIMITATIONS
 - Steam party invites are not supported. Friends join through Play Online.
 - Bots and split-screen players 2-4 have no profile picture, only their name.
 - Unfinished power-up pickups remain unchanged from the original build.
-- New maps use the loading artwork of their original base arenas.
 
 
 MUSIC CREDITS

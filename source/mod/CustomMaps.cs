@@ -20,7 +20,8 @@ namespace DeckSplashRevival
     {
         public static MapDef Active;
         public static readonly List<Vector3> BotPoints = new List<Vector3>();
-        public static readonly string[] OriginalMaps = { "Beach", "Observatory", "Quadrant", "Plaza", "The Strip" };
+        // 1.9.21: The Strip is no longer the developers' whitebox scene but a finished map of ours (Designs.Strip)
+        public static readonly string[] OriginalMaps = { "Beach", "Observatory", "Quadrant", "Plaza" };
         static readonly List<UnityEngine.Object> _generated = new List<UnityEngine.Object>();
         static Dictionary<string, Material> _matIndex;
         static Mesh _postMesh;
@@ -28,6 +29,8 @@ namespace DeckSplashRevival
         static List<MapInfo> _registeredList;
         static int _registeredCount = -1, _buildCount;
         public static int BuildCount { get { return _buildCount; } }
+        /// <summary>Props laid on a slope in the last build (The Strip's boosts).</summary>
+        public static int Tilted;
 
         public static List<string> Names { get { return Designs.All.Select(m => m.Name).ToList(); } }
 
@@ -45,8 +48,20 @@ namespace DeckSplashRevival
                 _registeredList = turf;
                 foreach (MapDef d in Designs.All)
                 {
-                    if (turf.Any(mi => mi != null && mi.MapName == d.Name)) continue;
                     MapInfo baseInfo = turf.FirstOrDefault(mi => mi != null && mi.MapName == d.Base);
+                    MapInfo existing = turf.FirstOrDefault(mi => mi != null && mi.MapName == d.Name);
+                    if (existing != null)
+                    {
+                        // a map the developers left unfinished (The Strip): it now loads the base scene and gets built there
+                        if (baseInfo != null && !existing.SubScenes.SequenceEqual(baseInfo.SubScenes))
+                        {
+                            Log.Info("Map " + d.Name + ": the unfinished scene (" + string.Join(", ", existing.SubScenes.ToArray()) + ") is replaced by the finished map on the " + d.Base + " scene");
+                            R.Set(existing, "_subScenes", new List<string>(baseInfo.SubScenes));
+                            R.Set(existing, "_logicScene", baseInfo.LogicScene);
+                            R.Set(existing, "_mapType", baseInfo.MapType);
+                        }
+                        continue;
+                    }
                     if (baseInfo == null) { Log.Warn("Custom map " + d.Name + ": base map " + d.Base + " is missing"); continue; }
                     MapInfo info = new MapInfo();
                     R.Set(info, "_mapName", d.Name);
@@ -244,6 +259,7 @@ namespace DeckSplashRevival
             if (g.Blockers.T.Count > 0) AddBlockers(root.transform, g.Blockers);
 
             // rails, boosts, props
+            Tilted = 0;
             int rails = 0;
             foreach (RailDef r in g.Rails) { try { AddRail(d, root.transform, r, rails); rails++; } catch (Exception e) { Log.Exception("rail", e); } }
             int props = 0;
@@ -366,8 +382,9 @@ namespace DeckSplashRevival
         {
             SlotDef sd;
             d.Slots.TryGetValue(slot, out sd);
-            Material m = sd != null && sd.Plain ? MapTextures.Plain(sd, _generated) : sd != null ? FindMaterial(sd.Material) : null;
-            if (m != null && sd != null && !sd.Plain && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
+            Material m = sd != null && sd.Glass > 0 ? MapTextures.Glass(sd, _generated)
+                       : sd != null && sd.Plain ? MapTextures.Plain(sd, _generated) : sd != null ? FindMaterial(sd.Material) : null;
+            if (m != null && sd != null && !sd.Plain && sd.Glass <= 0 && !Util.Blank(sd.Tex)) m = MapTextures.Retextured(m, sd, _generated);
             if (m == null)
             {
                 Log.Warn("Custom map " + d.Name + ": material for slot '" + slot + "' (" + (sd != null ? sd.Material : "?") + ") not loaded, using a plain one");
@@ -408,7 +425,7 @@ namespace DeckSplashRevival
                 mr.receiveShadows = true;
                 SlotDef sdef;
                 bool noShadow = d.Slots.TryGetValue(slot, out sdef) && sdef != null && (sdef.NoShadow || sdef.Plain);
-                mr.shadowCastingMode = solid && !noShadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.shadowCastingMode = (solid || d.DecorShadows) && !noShadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (sdef != null && sdef.Plain) { mr.receiveShadows = false; mr.useLightProbes = false; mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off; }
                 if (solid) go.AddComponent<MeshCollider>().sharedMesh = mesh;
                 made++;
@@ -618,7 +635,9 @@ namespace DeckSplashRevival
             go.name = "DSR_" + tpl.name;
             go.transform.SetParent(root, false);
             go.transform.position = U(p.Pos);
-            go.transform.rotation = Quaternion.Euler(0, p.Yaw, 0) * tpl.rotation;
+            Quaternion rot = Quaternion.Euler(0, p.Yaw, 0) * tpl.rotation;
+            if (p.Tilted && Vector3.Angle(Vector3.up, U(p.Up)) > 1f) { rot = Quaternion.FromToRotation(Vector3.up, U(p.Up).normalized) * rot; Tilted++; }   // 1.9.21: lying on a slope
+            go.transform.rotation = rot;
             go.transform.localScale = tpl.lossyScale * p.Scale;
             go.SetActive(true);
         }
@@ -945,6 +964,41 @@ namespace DeckSplashRevival
                 return m;
             }
             catch (Exception e) { Log.Exception("sky texture " + sd.Tex, e); return null; }
+        }
+
+        /// <summary>1.9.21: see-through glass: the Standard shader in its Transparent mode (the variant the game's own
+        /// glass and balloons use: _ALPHAPREMULTIPLY_ON with _EMISSION, so it is in the build).</summary>
+        public static Material Glass(SlotDef sd, List<UnityEngine.Object> generated)
+        {
+            try
+            {
+                string key = "glass|" + sd.Glass + "|" + TintKey(sd);
+                Material cached;
+                if (_mats.TryGetValue(key, out cached) && cached != null) return cached;
+                Shader sh = Standard();
+                if (sh == null) { Log.Warn("no Standard shader for glass"); return null; }
+                Material m = new Material(sh);
+                m.name = "DSR glass";
+                Color c = TintOf(sd); c.a = Mathf.Clamp01(sd.Glass);
+                m.SetColor("_Color", c);
+                m.SetFloat("_Mode", 3f);
+                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetInt("_ZWrite", 0);
+                m.DisableKeyword("_ALPHATEST_ON");
+                m.DisableKeyword("_ALPHABLEND_ON");
+                m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", Color.black);
+                m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.9f);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                m.renderQueue = 3000;
+                generated.Add(m);
+                _mats[key] = m;
+                return m;
+            }
+            catch (Exception e) { Log.Exception("glass material", e); return null; }
         }
 
         static void SetTex(Material m, string prop, Texture t)

@@ -71,7 +71,8 @@ echo  - The game starts in a window. Options ^> Video ^> Window Mode: Fullscreen
 echo    Borderless Window or Windowed.
 echo  - Options ^> Video has a switch for each screen effect the game uses; Help
 echo    ^(Tricks ^& Tips^) is now the last tab in Options.
-echo  - 7 new maps are in the rotation (Match Settings ^> Maps to choose).
+echo  - 10 new maps are in the rotation, the developers' unfinished The Strip, Prism and
+echo    Trinity finished among them (Match Settings ^> Maps to choose).
 echo  - Music: Options ^> Audio ^> Included Music downloads the 13 songs by Melodic In Fusion
 echo    (CC BY 4.0) into the Music folder - or unzip addedmusic.zip from the release page there.
 echo    Add your own MP3s named "Artist - Song.mp3" to skate to your own music.

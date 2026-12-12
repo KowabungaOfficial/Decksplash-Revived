@@ -62,6 +62,15 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           Extras.cs (Controllers.AddMenuButtons, patched onto MainMenuInputBindings' constructor)
           gives the menu's Start the Menu / Options / Pause / Command buttons and its Back View /
           Select, so Xbox One / Series and PlayStation pads can pause.
+          1.9.20: PauseDeck.cs (Customise Deck from the pause menu, BoardSync for the other
+          players' boards), MsaaAo in Extras.cs (ambient occlusion with MSAA).
+          1.9.21: BoardSpin.cs (turning the board in Customise Deck), FreeSkateMaps.cs (Free
+          Skate's map grid), BoardLayer in Extras.cs (no level camera draws the menu boards),
+          Faded in PauseDeck.cs. MapDesigns2.cs: the developers' unfinished maps, finished -
+          The Strip (their whitebox layout, read from res/map_strip.bin, made by
+          tools/strip), Prism and Trinity (built from their "under construction" pictures);
+          CustomMaps.cs points the game's own "The Strip" entry at the finished map, and
+          gained see-through glass and boosts tilted onto slopes.
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -98,6 +107,7 @@ tests/updater (1.9.19) UPDATE NOW end to end outside the game: the mod's real Up
           it is at the top of updater-tests.csproj.
 tests/maps    Geometry checks for every custom map (spawns on the ground, landing zone on a surface,
           nothing rideable out of bounds, paint area inside the game's paint grid):  dotnet run
+tools/strip   1.9.21: how The Strip's whitebox (level8) became res/map_strip.bin (see its README.txt).
 tests/boards  Checks the 1.9 board items against the INSTALLED mod (the item list, ids, names,
           rarities, piece and thumbnail paths, every embedded picture, and that the embedded
           pictures are the files in res/). Coverage.cs reads the patched Assembly-CSharp.dll and

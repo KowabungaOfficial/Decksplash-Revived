@@ -33,6 +33,9 @@ namespace DeckSplashRevival.MapGen
             return Tinted(Convert.ToInt32(hex.Substring(0, 2), 16) / 255f, Convert.ToInt32(hex.Substring(2, 2), 16) / 255f, Convert.ToInt32(hex.Substring(4, 2), 16) / 255f);
         }
         public SlotDef Unshadowed() { NoShadow = true; return this; }
+        /// <summary>1.9.21: see-through glass (Standard shader, transparent mode): Tint is its colour, the value its opacity.</summary>
+        public float Glass;
+        public static SlotDef GlassOf(string hex, float opacity) { SlotDef s = new SlotDef("glass", 4f).Tinted(hex); s.Glass = opacity; s.NoShadow = true; return s; }
         public SlotDef Sky(float glow) { Plain = true; Glow = glow; return this; }
     }
 
@@ -56,6 +59,7 @@ namespace DeckSplashRevival.MapGen
         public float SunIntensity = -1f;
         public bool NoFog;
         public bool NoSkybox;                   // a sky of our own (the star dome): no scene sky in reflections
+        public bool DecorShadows;               // 1.9.21: render-only batches cast shadows too (imported buildings)
         Geo _geo;
 
         public Geo Geometry
@@ -78,7 +82,7 @@ namespace DeckSplashRevival.MapGen
         public string Team(int side) { return side == 0 ? "team1" : "team2"; }
     }
 
-    public static class Designs
+    public static partial class Designs
     {
         static List<MapDef> _all;
         public static List<MapDef> All { get { if (_all == null) _all = Create(); return _all; } }
@@ -92,7 +96,7 @@ namespace DeckSplashRevival.MapGen
 
         static List<MapDef> Create()
         {
-            return new List<MapDef> { Lagoon(), Sandcastle(), Courtyard(), Orrery(), Gearworks(), Bedroom(), Moon() };
+            return new List<MapDef> { Lagoon(), Sandcastle(), Courtyard(), Orrery(), Gearworks(), Bedroom(), Moon(), Strip(), Prism(), Trinity() };
         }
 
         // shorthand
