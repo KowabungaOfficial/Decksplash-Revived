@@ -62,6 +62,30 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("Controllers.Register", e); }
         }
 
+        // 1.9.19: the game's menu buttons were set up for Xbox 360 pads only. Its Start (which pauses a match and Free
+        // Skate, and closes the pause menu) was the 360's Start; Xbox One / Series pads call that button Menu,
+        // PlayStation pads (DualShock 4, DualSense) Options - so pressing it did nothing. Back had the 360's Back and
+        // PlayStation's Share, but not the Xbox One's View. Now each also takes the other pads' button in the same place.
+        public static readonly InControl.InputControlType[] StartButtons =
+            { InControl.InputControlType.Menu, InControl.InputControlType.Options, InControl.InputControlType.Pause, InControl.InputControlType.Command };
+        public static readonly InControl.InputControlType[] BackButtons = { InControl.InputControlType.View, InControl.InputControlType.Select };
+
+        /// <summary>MainMenuInputBindings' constructor (postfix): every pad's start and back buttons.</summary>
+        public static void AddMenuButtons(object bindingsObj)
+        {
+            try
+            {
+                MainMenuInputBindings b = bindingsObj as MainMenuInputBindings;
+                if (b == null || b.MenuInput == null) return;
+                foreach (InControl.InputControlType t in StartButtons) b.MenuInput.Start.AddDefaultBinding(t);
+                foreach (InControl.InputControlType t in BackButtons) b.MenuInput.Back.AddDefaultBinding(t);
+                if (!_menuLogged) { _menuLogged = true; Log.Info("Controllers: Start also on Menu / Options / Pause, Back also on View / Select (Xbox One, Series and PlayStation pads)"); }
+            }
+            catch (Exception e) { Log.Exception("controller menu buttons", e); }
+        }
+
+        static bool _menuLogged;
+
         static void Add(ref string[] list, string typeName)
         {
             if (list == null || Array.IndexOf(list, typeName) >= 0) return;

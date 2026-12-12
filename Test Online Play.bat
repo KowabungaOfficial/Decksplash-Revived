@@ -61,7 +61,8 @@ echo       also the Options ^> Audio ^> Included Music button. (1 window, 2-8 mi
 echo   0 = Split-screen (no network): plays 2-, 3- and 4-player split-screen matches with
 echo       virtual controllers: joining, teams, names (also over the skaters, with Player 1's
 echo       picture), each player's part of the screen, camera and HUD, each controller
-echo       driving only its own skater, the pause menu.
+echo       driving only its own skater, the pause menu (also opened with each controller's
+echo       pause button: Xbox Menu, PlayStation Options, Xbox 360 Start).
 echo       (1 window, about 5-8 minutes)
 echo.
 choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "

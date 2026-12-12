@@ -504,6 +504,8 @@ static class Patcher
         CameraGuards();
         IsLocalRedirects();
         foreach (var s in new[] { "PreMatchScreen", "GameStatsScreen", "VictoryScreen", "DefeatScreen" }) PatchScreenCtor("UI.Screens.Multiplayer." + s);
+        Console.WriteLine("== 1.9.19 pause from any controller's Start / Menu / Options button");
+        Postfix(MethWhere("MainMenuInputBindings", m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 0), H("MenuButtons"));
         Console.WriteLine("== 1.9.18 profile pictures and name tags");
         foreach (var s in new[] { "PreMatchScreen", "GameStatsScreen", "VictoryScreen", "DefeatScreen" })   // after the game filled the names
             Postfix(MethWhere("UI.Screens.Multiplayer." + s, m => m.IsConstructor && !m.IsStatic && m.Parameters.Count >= 2 && m.Parameters[1].ParameterType.FullName.Contains("IGrouping")),

@@ -313,6 +313,9 @@ namespace DeckSplashRevival
         public static void SplitPaused(object self) { SplitScreen.OnPaused(); }
         public static void SplitResumed(object self) { SplitScreen.OnResumed(self); }
 
+        // ---------- 1.9.19: the menu buttons of every controller ----------
+        public static void MenuButtons(object bindings) { Controllers.AddMenuButtons(bindings); }
+
         // ---------- 1.9.18: everyone's profile picture and name ----------
         public static void PreMatchPictures(object screen, object data, object groups) { ProfilePictures.OnPreMatch(data, groups); }
         public static void StatsPictures(object screen, object data, object groups, object tracker) { ProfilePictures.OnStats(data, groups); }

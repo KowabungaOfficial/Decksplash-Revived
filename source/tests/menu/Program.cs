@@ -562,6 +562,53 @@ static class P
 
 
 
+
+        // ---- 1.9.19: pause from any controller (the game only knew the Xbox 360's Start)
+        // every controller profile in the game: the button it calls Start / Menu / Options must be one the menu's Start
+        // answers, and its Back / View / Share / Select one the menu's Back answers
+        bool profilesOk = false, menuPatched = false; string profileWhy = "";
+        try
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+            var startOk = new HashSet<int> { (int)InControl.InputControlType.Start };
+            foreach (var t in DeckSplashRevival.Controllers.StartButtons) startOk.Add((int)t);
+            var backOk = new HashSet<int> { (int)InControl.InputControlType.Back, (int)InControl.InputControlType.Share };
+            foreach (var t in DeckSplashRevival.Controllers.BackButtons) backOk.Add((int)t);
+            var startNames = new HashSet<string> { "Start", "Menu", "Options" };
+            var backNames = new HashSet<string> { "Back", "View", "Share", "Select" };
+            int profiles = 0, buttons = 0; var bad = new List<string>();
+            foreach (var type in asm.MainModule.GetTypes().Where(x => x.Namespace.StartsWith("InControl") && x.Name.EndsWith("Profile") && x.BaseType != null && x.BaseType.Name.EndsWith("DeviceProfile")))
+            {
+                var ctor = type.Methods.FirstOrDefault(m => m.IsConstructor && !m.IsStatic && m.HasBody);
+                if (ctor == null) continue;
+                profiles++;
+                var ins = ctor.Body.Instructions;
+                for (int i = 0; i < ins.Count; i++)
+                {
+                    string name = ins[i].OpCode.Code == Mono.Cecil.Cil.Code.Ldstr ? (string)ins[i].Operand : null;
+                    if (name == null || !(startNames.Contains(name) || backNames.Contains(name))) continue;
+                    if (i + 1 >= ins.Count || !((ins[i + 1].Operand as Mono.Cecil.FieldReference)?.Name == "Handle" || (ins[i + 1].Operand as Mono.Cecil.MethodReference)?.Name == "set_Handle")) continue;
+                    for (int j = i + 1; j < ins.Count && j < i + 12; j++)
+                    {
+                        bool isTarget = (ins[j].Operand as Mono.Cecil.FieldReference)?.Name == "Target" || (ins[j].Operand as Mono.Cecil.MethodReference)?.Name == "set_Target";
+                        if (!isTarget) continue;
+                        var ld = ins[j - 1];
+                        int v = ld.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4_S ? (sbyte)ld.Operand : ld.OpCode.Code == Mono.Cecil.Cil.Code.Ldc_I4 ? (int)ld.Operand : -1;
+                        buttons++;
+                        if (!(startNames.Contains(name) ? startOk : backOk).Contains(v)) bad.Add(type.Name + " " + name + "=" + v);
+                        break;
+                    }
+                }
+            }
+            profilesOk = profiles > 20 && buttons > 40 && bad.Count == 0;
+            profileWhy = profiles + " profiles, " + buttons + " buttons" + (bad.Count > 0 ? "; not covered: " + string.Join(", ", bad.Take(8).ToArray()) : "");
+            var mctor = asm.MainModule.GetType("MainMenuInputBindings").Methods.First(m => m.IsConstructor && !m.IsStatic);
+            menuPatched = mctor.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::MenuButtons") == true);
+        }
+        catch (Exception e) { profileWhy = e.Message; }
+        Check(profilesOk, "controllers: every controller profile's Start/Menu/Options button pauses and its Back/View/Share/Select goes back (" + profileWhy + ")");
+        Check(menuPatched, "controllers: the installed game adds those buttons to its menu input");
+
         // ---- 1.9.19: the update check picks from the release list, has a way without the API, and the song count follows
         Func<string, string, bool, bool, string, string> relJson = (tag, assets, draft, pre, extra) =>
             "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false") + ",\"prerelease\":" + (pre ? "true" : "false")

@@ -251,6 +251,9 @@ Xbox One, Xbox Series, DualShock 4, DualSense and DualSense Edge controllers
 are automatically recognized. Connect or pair your controller before launching
 the game. DualSense and DualSense Edge support USB and Bluetooth.
 
+The pause button pauses on every controller: Start (Xbox 360), Menu (Xbox One /
+Series) and Options (PlayStation). View and Share work as Back.
+
 Nintendo Switch Pro prompts are supported when Windows identifies the device
 as a Switch controller. Other controllers, including 8BitDo models, work best
 through Steam Input configured to emulate an Xbox controller.
