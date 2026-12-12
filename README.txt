@@ -39,9 +39,12 @@ NEW IN 1.9.19
   The check is also sturdier:
   - It reads GitHub's list of releases and takes the newest version that has a
     "Decksplash-Revived...zip" (drafts, pre-releases and releases without that zip are
-    skipped), not only the release marked Latest.
+    skipped), not only the release marked Latest. Only a file whose name starts with
+    Decksplash is ever downloaded as the mod (with several, the highest version number in
+    the name). So when publishing, name the mod's zip Decksplash-Revived-x.y.z.zip.
   - If GitHub's API can't be used (it allows 60 questions an hour per internet address,
-    which shared connections can use up), it reads the release pages instead.
+    which shared connections can use up), it goes to the latest release's page instead and
+    takes the file there that starts with Decksplash-Revived.
   - If GitHub can't be reached at all (no internet yet when the game starts), it tries
     again after 1, 5 and 15 minutes.
   - Options > Audio > Included Music downloads addedmusic.zip from the newest release that
@@ -551,15 +554,22 @@ NEW IN 1.9.2
 
 NOT TESTED IN THE GAME - please read
 * 1.9.19 could not be run in the game here. Checked here: the new network library asked
-  the real GitHub through this workspace's HTTPS-scanning proxy and got v1.9.18 with its zip
-  and songs (the 1.9.18 library failed the same request: "invalid peer certificate:
-  UnknownIssuer"); the release pages gave the same answer; how the newest release is picked
-  from a list; the library's own tests, the local P2P network test and the world list
-  tests. Not checked: the Windows build of the library (its certificate store is read
-  through Windows' own functions, which only run on Windows); the button on screen; the
-  song count changing in Options; the GitHub box holding still; pausing with a real
-  controller. Test 9 checks the update check in the game; test 10 presses Menu, Options and
-  Start on a virtual controller in a match and checks each opens and closes the pause menu.
+  the real GitHub through this workspace's HTTPS-scanning proxy and got v1.9.18 with its
+  zip and songs (the 1.9.18 library failed the same request: "invalid peer certificate:
+  UnknownIssuer"). The whole UPDATE NOW run with the mod's own update code (outside the
+  game, on stand-ins for the game's buttons): 1.9.17 finds 1.9.18, the button appears and
+  stays, pressing it downloads and unpacks the zip and the 13 songs ("Downloading 1.9.18 -
+  N%", "Downloading music - N%"), then "INSTALL 1.9.18 AND RESTART" writes the script that
+  runs the new installer. Up to date: no button. GitHub's API refusing (a real "rate limit
+  exceeded"): the release page is used instead. No internet at start: it asks again a
+  minute later and the button appears. Also how the newest release is picked from a list,
+  the library's own tests, the local P2P network test and the world list tests.
+  Not checked: running the installer at the end (a Windows batch file); the Windows build
+  of the library (it reads Windows' certificate store, which only exists on Windows); the
+  button, the song count in Options and the GitHub box on screen; pausing with a real
+  controller. Test 9 checks UPDATE NOW in the game, up to installing into a stand-in game
+  folder; test 10 presses Menu, Options and Start on a virtual controller in a match and
+  checks each opens and closes the pause menu.
 * 1.9.18's pictures and name tags could not be seen here (no Windows, no game window).
   Checked outside the game: pictures pass through the match server unchanged (at join both
   ways, when changed, when removed, to a later joiner, and 12 players with the largest

@@ -628,6 +628,10 @@ static class P
         Updater.Release pick2 = Updater.ParseList(list2);
         Check(pick2 != null && pick2.Version == "1.9.21" && pick2.MusicZip != null && pick2.MusicZip.EndsWith("/v1.9.20/addedmusic.zip"),
               "updates: if the newest release has no addedmusic.zip, the songs come from the newest release that has it");
+        Updater.Release multi = Updater.Parse(relJson("v1.9.30", asset("v1.9.30", "Decksplash.zip") + "," + asset("v1.9.30", "Decksplash-Revived-1.9.29.zip") + "," + asset("v1.9.30", "Decksplash-Revived-1.9.30.zip") + "," + asset("v1.9.30", "Decksplash-Revived-1.9.4.zip"), false, false, ""));
+        Updater.Release noMod = Updater.Parse(relJson("v1.9.31", asset("v1.9.31", "source.zip") + "," + asset("v1.9.31", "addedmusic.zip"), false, false, ""));
+        Check(multi != null && multi.ZipName == "Decksplash-Revived-1.9.30.zip" && noMod != null && noMod.Zip == null && noMod.MusicZip != null && Updater.VersionInName("Decksplash-Revived-1.9.30.zip") == "1.9.30",
+              "updates: the mod is the file starting with Decksplash-Revived (the highest version if there are several); a zip named otherwise is never taken for it (the release page opens instead)");
         Check(Updater.ParseList("[]") == null && Updater.ParseList("{\"message\":\"API rate limit exceeded\"}") == null && Updater.ParseList("nope") == null,
               "updates: an empty list, GitHub's rate-limit message or a broken answer give nothing (then the release pages are tried)");
         Check(Updater.ZipScore("Decksplash-Revived-1.9.19.zip") == 2 && Updater.ZipScore("Decksplash Revived.zip") == 2 && Updater.ZipScore("decksplash_revived.zip") == 2
