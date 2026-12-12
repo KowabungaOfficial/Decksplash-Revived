@@ -495,6 +495,40 @@ namespace DeckSplashRevival
         }
     }
 
+    /// <summary>1.9.21: the 3D boards of the menus (Customise Deck, the pre-match and results screens, loot boxes) are on
+    /// layer 29 and drawn by the board camera(s) that see only that layer. The match and Free Skate cameras saw it too, so
+    /// with Customise Deck open over a match its board also showed up huge in the level. No level has anything on layer 29,
+    /// so every camera that draws the world leaves it out.</summary>
+    public static class BoardLayer
+    {
+        public const int Layer = 29;
+        static bool _hooked;
+        public static int Stripped;
+
+        public static void Ensure()
+        {
+            if (_hooked) return;
+            _hooked = true;
+            Camera.onPreCull += OnPreCull;
+            Log.Info("Menu boards (layer " + Layer + ") are left out of the world cameras");
+        }
+
+        public static bool DrawsWorldAndBoards(int mask) { int bit = 1 << Layer; return (mask & bit) != 0 && mask != bit; }
+
+        static void OnPreCull(Camera cam)
+        {
+            try
+            {
+                if (cam == null) return;
+                int m = cam.cullingMask;
+                if (!DrawsWorldAndBoards(m)) return;
+                cam.cullingMask = m & ~(1 << Layer);
+                Stripped++;
+            }
+            catch { }
+        }
+    }
+
     // ---------------- profile picture ----------------
     public static class Avatars
     {

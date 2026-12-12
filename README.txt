@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.20
+DECKSPLASH REVIVED 1.9.21
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -28,6 +28,30 @@ Makes the old Decksplash build playable again:
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.21
+-------------
+* FREE SKATE: PICK A MAP BY ITS PICTURE. Play > Free Skate now shows "SELECT A MAP": a tile
+  for every map with its picture and name (the game's maps with their arena pictures, the
+  new maps with theirs), a Random tile on the left, and the picked map's name and
+  description at the bottom. Made from the game's own parts: the Customise Deck screen's
+  blue panel and rounded boxes, its orange for the picked tile, the menu's brush font.
+  D-pad / stick / arrow keys move around it, A / Enter / a click starts Free Skate there,
+  B / Esc goes back; LB / RB turn the page if there are ever more maps than fit (12).
+* TURN THE BOARD IN CUSTOMISE DECK, on the main menu and in the pause menu (online,
+  offline, split-screen, Free Skate): drag it with the mouse (left button anywhere outside
+  the list, or the right button anywhere), or push a controller's right stick. Switching
+  tab (Decks / Trucks / Wheels) shows the board the game's way for that tab again.
+* FIXED: in a match's pause menu, "Customise Deck" lost its name after you'd used it once
+  (only its highlighted look was left, so it seemed to disappear). The pause menu was
+  switched off under Customise Deck while the button was still pressed, which froze its
+  text off for good. It is now faded out instead, as the game does for Options.
+* FIXED: with Customise Deck open in a match, its 3D board also showed up huge in the
+  level behind it. The menus' 3D boards (Customise Deck, the pre-match and results
+  screens, loot boxes) are drawn by a camera of their own; the match and Free Skate cameras
+  drew them too. Now no camera that draws the level draws them (no level uses their layer).
+* Online: 1.9.21 plays with 1.9.21.
 
 
 NEW IN 1.9.20
@@ -583,6 +607,21 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.21 could not be run in the game here (no Windows, no game window). Checked outside
+  the game: the map grid's layout (every tile fits; the panel fits 1920 x 1080 between the
+  top bar and the button prompts), its arrows (rows, Random on the left, a shorter last
+  row, pages), the picture cut from each loading picture, the turning maths (direction,
+  stick dead zone, speed), that the world cameras lose the menu-board layer and the board
+  camera keeps it, that the pause menu under Customise Deck is faded and never switched
+  off, and that the installed game hands every Customise Deck screen and Free Skate's map
+  screen to the mod. A picture of the grid was drawn outside the game from the game's own
+  fonts, colours and map pictures; the real screen was not seen. Test 10 now also: opens
+  the main menu's Customise Deck and turns the board with the right stick; opens Play >
+  Free Skate, checks every tile has its picture and name, moves around the grid with the
+  D-pad and starts Punchbowl Plaza with A; then in Free Skate's pause menu opens Customise
+  Deck (with the controller), turns the board, equips trucks, goes back, and checks the
+  button still reads Customise Deck. Tests 1 and 10 also check no level camera draws the
+  menu board. Please run test 10 and test 1 and send the results and pictures.
 * 1.9.20's Customise Deck in the pause menu could not be run here (no Windows, no game
   window). Checked outside the game: the pause menus get the button in the right place
   (matches, online matches with Vote to Kick, and Free Skate); the installed game passes

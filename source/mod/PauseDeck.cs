@@ -57,6 +57,36 @@ namespace DeckSplashRevival
         }
     }
 
+    /// <summary>A part of a menu faded out with a CanvasGroup of its own (and put back exactly as it was).</summary>
+    public sealed class Faded
+    {
+        CanvasGroup _group;
+        bool _added;
+        float _alpha;
+        bool _interactable, _blocks;
+        public GameObject Target;
+
+        public static Faded Out(GameObject go)
+        {
+            Faded f = new Faded { Target = go };
+            f._group = go.GetComponent<CanvasGroup>();
+            if (f._group == null) { f._group = go.AddComponent<CanvasGroup>(); f._added = true; }
+            f._alpha = f._group.alpha; f._interactable = f._group.interactable; f._blocks = f._group.blocksRaycasts;
+            f._group.alpha = 0f; f._group.interactable = false; f._group.blocksRaycasts = false;
+            return f;
+        }
+
+        public bool Hidden { get { return _group != null && _group.alpha == 0f; } }
+
+        public void Back()
+        {
+            if (_group == null) return;
+            if (_added) { _group.alpha = 1f; _group.interactable = true; _group.blocksRaycasts = true; UnityEngine.Object.Destroy(_group); }
+            else { _group.alpha = _alpha; _group.interactable = _interactable; _group.blocksRaycasts = _blocks; }
+            _group = null;
+        }
+    }
+
     public static class PauseDeck
     {
         public const string ButtonText = "Customise Deck";
@@ -77,7 +107,7 @@ namespace DeckSplashRevival
         static CustomiseDeckScreenData _data;
         static UIButton _button;
         static Action _cancel, _savedCancel;
-        static readonly List<GameObject> _hidden = new List<GameObject>();
+        static readonly List<Faded> _hidden = new List<Faded>();
         static object _lock;                 // in the pause menu's _promiseLock while we are open: Start / Esc can't close it
         static bool _closing, _closeWhenShown, _forced, _unlockPending;
         static IPauseScreen _unlockPause;
@@ -149,9 +179,10 @@ namespace DeckSplashRevival
                 _screen.OnEntryClick = (Action<CustomisationDataDefinition, bool>)Delegate.Combine(_screen.OnEntryClick, new Action<CustomisationDataDefinition, bool>(OnEntryClick));
 
                 // the pause menu (its buttons, the music player, the controls picture) steps aside so the match shows through
+                // (faded out, not switched off: a button switched off mid-press loses its text for good - 1.9.21 fix)
                 _hidden.Clear();
                 foreach (Transform ch in data.transform)
-                    if (ch.gameObject.activeSelf) { _hidden.Add(ch.gameObject); ch.gameObject.SetActive(false); }
+                    if (ch.gameObject.activeSelf) _hidden.Add(Faded.Out(ch.gameObject));
                 Selectable cur = mi.CurrentSelectable;
                 if (cur) cur.OnDeselect(new BaseEventData(EventSystem.current));
                 _savedCancel = mi.OnCancel;
@@ -294,7 +325,7 @@ namespace DeckSplashRevival
         /// <summary>The pause menu's own parts back, Cancel back to Resume, and the Customise Deck button selected.</summary>
         static void RestorePause(bool forced)
         {
-            foreach (GameObject g in _hidden) if (g) g.SetActive(true);
+            foreach (Faded f in _hidden) f.Back();
             _hidden.Clear();
             if (_mi != null)
             {
@@ -330,7 +361,7 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("customise deck: tabs", e); }
             try
             {
-                foreach (GameObject g in _hidden) if (g) g.SetActive(true);
+                foreach (Faded f in _hidden) f.Back();
                 _hidden.Clear();
                 if (_mi != null && _cancel != null) _mi.OnCancel = (Action)Delegate.Remove(_mi.OnCancel, _cancel);
                 if (_mi != null && _savedCancel != null && _mi.OnCancel == null && _pause != null && _pause.IsShowing) _mi.OnCancel = _savedCancel;
