@@ -236,7 +236,10 @@ namespace DeckSplashRevival
         public static object LoadingScreenShown(object promise, object loadingScreen, object screenType) { LoadingArt.OnShow(loadingScreen, screenType); return promise; }
         public static object MatchFoundPicture(object screenElements, object definition) { return LoadingArt.MatchFound(definition); }
         public static void OnPhotonEvent(object peer, object ev) { try { NetLink.OnEvent(peer, ev); } catch (Exception e) { Log.Exception("event", e); } }
-        public static object PauseButtons(object data, string[] texts) { return VoteUi.PauseButtons(data, texts); }
+        public static object PauseButtons(object data, string[] texts) { return PauseButtonsExtra.Build(data, texts); }
+        // 1.9.20: Customise Deck from the pause menu
+        public static void PauseHide(object screen, object menuInput) { try { PauseDeck.OnPauseHide(screen); } catch (Exception e) { Log.Exception("pause hide", e); } }
+        public static object BoardUnload() { return PauseDeck.BoardUnload(); }
         public static void OnInGameEnter(object self) { NetLink.OnInGameEnter(self); }
 
         // ---------- bots: identity / teams ----------
@@ -470,6 +473,7 @@ namespace DeckSplashRevival
         public static void PauseShow(object screen, object menuInput)
         {
             try { VoteUi.OnPauseShow(screen, menuInput); } catch (Exception e) { Log.Exception("vote pause", e); }
+            try { PauseDeck.OnPauseShow(screen, menuInput); } catch (Exception e) { Log.Exception("pause deck", e); }
             PauseMusic.OnPauseShow(screen, menuInput);
         }
 

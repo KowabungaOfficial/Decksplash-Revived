@@ -1005,6 +1005,7 @@ namespace DeckSplashRevival
                 Screen.SetResolution(960, 540, false);
                 Application.logMessageReceived += OnLog;
                 Say("Decksplash Revived " + Runtime.Version + " self-test started (" + _role + ", " + _scenario + "), network version " + Runtime.NetVersion + ", this PC " + NetAddresses.LanAddress());
+                if (_scenario == "basic") { try { File.Delete(Path.Combine(_dir, DeckDoneFile)); } catch { } }   // 1.9.20: left from an earlier run
             }
             if (_done) return;
             TakeDueShot();
@@ -1087,9 +1088,9 @@ namespace DeckSplashRevival
                     else if (InStep > 150f) { Fail("the match didn't start in 150 s"); Finish(); }
                     break;
                 case 8:
-                    if (InStep > 12f)
+                    if (InStep > 6f && !_matchShareChecked) CheckMatchShowsEveryone();   // 1.9.18: names, boards and pictures
+                    if (InStep > 6f && HostDeckChecks())   // 1.9.20: the joiner changes their board from the pause menu
                     {
-                        CheckMatchShowsEveryone();   // 1.9.18: names, boards and pictures
                         Check(GetVote("_voteButton") != null, "the pause menu has a Vote to Kick button");
                         CallVote("OpenPanel");
                         System.Collections.IList buttons = GetVote("_buttons") as System.Collections.IList;
@@ -1181,6 +1182,7 @@ namespace DeckSplashRevival
                     break;
                 case 7:
                     if (_playing && InStep > 5f && Util.Blank(NetLink.LostReason)) CheckMatchShowsEveryone();
+                    if (_playing && InStep > 8f && !_deckRunStarted && Util.Blank(NetLink.LostReason)) { _deckRunStarted = true; TestRunner.Run(PauseDeckOnline()); }   // 1.9.20
                     if (!Util.Blank(NetLink.LostReason)) Next("the host ended our connection: " + NetLink.LostReason);
                     else if (InStep > 120f) { Fail("wasn't removed by the vote"); Finish(); }
                     break;

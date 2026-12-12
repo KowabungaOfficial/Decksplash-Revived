@@ -24,6 +24,7 @@ Makes the old Decksplash build playable again:
   * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play,
     a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game; everyone in the match sees both
+  * Customise Deck from the pause menu in any match - the match stays visible behind it
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
@@ -31,6 +32,19 @@ Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
 
 NEW IN 1.9.20
 -------------
+* CUSTOMISE DECK FROM THE PAUSE MENU, in any match: online, offline against bots,
+  split-screen and Free Skate. Pause, pick Customise Deck (it sits above Options), and the
+  game's own Customise Deck screen opens over the match. Its background is half
+  see-through, so you can watch the match carry on behind it (online, it doesn't stop).
+  Decks, Trucks and Wheels tabs as on the main menu: click or press A to equip, LB / RB for
+  the tabs, Back / Esc / B to go back to the pause menu.
+  - What you equip goes on your skater straight away, and everyone else in the match sees
+    it on your skater too (players who join later as well). It is saved, so the main menu
+    and your next matches use it.
+  - The main menu's Customise Deck looks exactly as before: its background stays solid.
+  - In split-screen it changes Player 1's board (the other players' boards are picked by
+    the match).
+  - While the screen is open, the pause button doesn't close the pause menu under it.
 * YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
   saw the name you log in to Windows with. Now you get a made-up skater name instead (like
   "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
@@ -563,6 +577,19 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.20's Customise Deck in the pause menu could not be run here (no Windows, no game
+  window). Checked outside the game: the pause menus get the button in the right place
+  (matches, online matches with Vote to Kick, and Free Skate); the installed game passes
+  both pause menus, the pause menu closing, and the board clear-out to the mod; the main
+  menu's Customise Deck code is byte-for-byte the game's own, and only the pause menu's
+  copy of the screen is made see-through; a board changed mid-match reaches everyone
+  through the match server in one go, keeps the player's name, picture and level, and a
+  later joiner gets it. Not seen: the screen over a match (how see-through looks, the 3D
+  board on the right in the match's lighting), your skater's board changing, and Free Skate.
+  Test 1 (the joining window opens Customise Deck from the pause menu, equips a deck and
+  wheels and goes back; the host window checks the joiner's skater got the new board) and
+  test 10 (the same with a virtual controller: D-pad, A, RB, B, and the pause button not
+  closing it) check it in the game and save pictures; please run them and send the results.
 * 1.9.20's made-up names were checked outside the game (which names get replaced, what the
   made-up ones look like); not seen in the game.
 * 1.9.19 could not be run in the game here. Checked here: the new network library asked

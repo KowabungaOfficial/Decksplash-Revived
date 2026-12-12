@@ -107,6 +107,11 @@ Play > Quick Match joins a match if there is one, or hosts one.
 Everyone in a match sees each player's name, board and profile picture: on the
 pre-match screen, on the results screens and over each skater.
 
+Customise Deck is also in the pause menu of every match (online, offline, split-screen and
+Free Skate). It opens over the match with a see-through background, and the board you equip
+goes on your skater straight away, for everyone in the match. The main menu's Customise
+Deck is unchanged.
+
 Network (in Play Online):
 
   Internet (default)   Your router is asked to open the match ports (UPnP) so players

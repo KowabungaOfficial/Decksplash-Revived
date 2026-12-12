@@ -712,6 +712,7 @@ namespace DeckSplashRevival
             try { SkipIntro.Tick(); } catch (Exception e) { Log.Exception("SkipIntro.Tick", e); }
             try { MenuCamera.Tick(); } catch (Exception e) { Log.Exception("MenuCamera.Tick", e); }
             try { PauseConfirm.Tick(); } catch (Exception e) { Log.Exception("PauseConfirm.Tick", e); }
+            try { PauseDeck.Tick(); } catch (Exception e) { Log.Exception("PauseDeck.Tick", e); }
             try { WorldLink.Tick(); } catch (Exception e) { Log.Exception("WorldLink.Tick", e); }
             try { Prompts.Tick(); } catch (Exception e) { Log.Exception("Prompts.Tick", e); }
             try { MusicDirector.Tick(); } catch (Exception e) { Log.Exception("Music.Tick", e); }
