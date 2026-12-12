@@ -660,6 +660,7 @@ namespace DeckSplashRevival
         public static object CurrentContainer;   // GameStateMachine.MainMenuContainerState
         public static object CurrentMainMenu;    // GameStateMachine.MainMenuState
         public static object CurrentSinglePlayer; // 1.9.21: the last Free Skate / challenge state (self-test)
+        public static object CurrentPreSingle;    // 1.9.25: the last Free Skate loading state (its "press A to start" screen; self-test)
         public static bool LastErrorIsOurs;
 
         public static void ShowError(string title, string message)
@@ -693,7 +694,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.24";
+        public const string Version = "1.9.25";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }

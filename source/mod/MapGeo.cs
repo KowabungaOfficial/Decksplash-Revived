@@ -130,6 +130,7 @@ namespace DeckSplashRevival.MapGen
         public Xf X = Xf.Identity;
         public bool PaintOn = true;
         public bool DecorMode;      // route geometry to render-only batches (flat floor art, trims)
+        public bool Bottoms;        // 1.9.25: every block gets an underside too (free-standing props, seen from below)
 
         Batch Get(string slot, bool solid)
         {
@@ -347,6 +348,13 @@ namespace DeckSplashRevival.MapGen
                 List<V3> bot = new List<V3>();
                 for (int i = 0; i < n; i++) bot.Add(new V3(poly[i], y0));
                 Poly(top, bot, new V3(0, -1, 0), false);
+            }
+            else if ((Bottoms || y0 > 0.2f) && (top ?? side) != null && y1 - y0 > 1e-3f)
+            {
+                // 1.9.25: a block off the ground (or a prop's) is seen from below too: give it an underside (render only)
+                List<V3> bot = new List<V3>();
+                for (int i = 0; i < n; i++) bot.Add(new V3(poly[i], y0));
+                Poly(top ?? side, bot, new V3(0, -1, 0), false, false);
             }
             if (!walls || side == null || y1 - y0 < 1e-3f) return;
             bool ccw = Area(poly) > 0;
@@ -596,13 +604,16 @@ namespace DeckSplashRevival.MapGen
             cen = cen / n;
             if (face != null) { Poly(face, front, -dn, paint); Poly(face, back, dn, paint); }
             if (side == null) return;
+            // 1.9.25: which way is out comes from the outline's winding, so hollow outlines (arches) face the right way
+            bool ccw = Area(outline) > 0;
             for (int i = 0; i < n; i++)
             {
                 V3 a = front[i], b = front[(i + 1) % n];
                 V3 e = b - a;
                 if (e.Len < 1e-4f) continue;
-                V3 outw = V3.Cross(e, dn).Norm;
-                if (V3.Dot(outw, (a + b) * 0.5f - cen) < 0) outw = -outw;
+                V2 e2 = outline[(i + 1) % n] - outline[i];
+                V2 o2 = ccw ? new V2(e2.y, -e2.x) : new V2(-e2.y, e2.x);
+                V3 outw = (u * o2.x + v * o2.y).Norm;
                 Quad(side, a, b, b + d, a + d, outw, false);
             }
         }
@@ -700,9 +711,33 @@ namespace DeckSplashRevival.MapGen
         /// <summary>1.9.22: a flat shape seen from both sides (flags, leaves, fins).</summary>
         public void TwoSided(string slot, IList<V3> pts, V3 normal)
         {
+            // 1.9.25: the back is the front's own triangles turned over (a bent outline triangulated twice could differ,
+            // and a sliver of the front's back showed through)
+            Batch b = Get(slot, true);
+            int t0 = b.T.Count;
             Poly(slot, pts, normal, false);
-            List<V3> rev = new List<V3>(pts); rev.Reverse();
-            Poly(slot, rev, -normal, false);
+            V3 face = X.D(normal).Norm * -1;
+            for (int t = t0, t1 = b.T.Count; t < t1; t += 3)
+            {
+                int[] j = new int[3];
+                for (int k = 0; k < 3; k++) { int i = b.T[t + k]; j[k] = b.Add(b.P[i], b.N[i] * -1, BoxUV(b.P[i], face)); }
+                b.Tri(j[0], j[2], j[1]);
+            }
+        }
+
+        /// <summary>1.9.25: gives the surfaces 'build' adds to 'slot' a back side too (thin shells seen from both sides:
+        /// dishes, lamp shades, shells).</summary>
+        public void BothSides(string slot, Action build)
+        {
+            Batch b = Get(slot, true);
+            int t0 = b.T.Count;
+            build();
+            for (int t = t0, t1 = b.T.Count; t < t1; t += 3)
+            {
+                int[] j = new int[3];
+                for (int k = 0; k < 3; k++) { int i = b.T[t + k]; j[k] = b.Add(b.P[i], b.N[i] * -1, b.UV[i]); }
+                b.Tri(j[0], j[2], j[1]);
+            }
         }
 
         /// <summary>1.9.22: a ring sector block around the local origin (merlons, crowns), outer/inner walls, top and ends.</summary>

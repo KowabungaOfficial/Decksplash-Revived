@@ -232,7 +232,7 @@ namespace DeckSplashRevival
             try { LoadingArt.Note(Networking.Setup.PhotonRoomCustomPropertiesExtensions.GetMap()); } catch { LoadingArt.Note(null); }
             return screen;
         }
-        public static object FreeSkateLoadingScreen(object screen, object state) { LoadingArt.Note(LoadingArt.FreeSkateLevel(state)); return screen; }
+        public static object FreeSkateLoadingScreen(object screen, object state) { Session.CurrentPreSingle = state; LoadingArt.Note(LoadingArt.FreeSkateLevel(state)); return screen; }
         public static object LoadingScreenShown(object promise, object loadingScreen, object screenType) { LoadingArt.OnShow(loadingScreen, screenType); return promise; }
         public static object MatchFoundPicture(object screenElements, object definition) { return LoadingArt.MatchFound(definition); }
         public static void OnPhotonEvent(object peer, object ev) { try { NetLink.OnEvent(peer, ev); } catch (Exception e) { Log.Exception("event", e); } }

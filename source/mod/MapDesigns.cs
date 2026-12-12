@@ -307,6 +307,7 @@ namespace DeckSplashRevival.MapGen
             Geo board = Kit.Surfboard("surf"), board2 = Kit.Surfboard("surf2");
             Geo torch = Kit.TikiTorch("bamboo", "bamboo", "flame", 2.1f), buoy = Kit.Lifebuoy("buoy");
             Geo tower = Kit.LifeguardTower("deck", "hut", "canvas", "rail");
+            Geo pole = Kit.BambooPole("bamboo", "deck", 4.6f);
             for (int side = 0; side < 2; side++)
             {
                 m.SetHalf(g, side);
@@ -327,6 +328,8 @@ namespace DeckSplashRevival.MapGen
                 g.Append(buoy, P(-51.75f, H + 2.85f, 1.9f), M3.Euler(90, 90), 1f, false);
                 // bunting across the base entrance, palm to palm
                 Kit.Bunting(g, new[] { "canvas", "buoy", "canvas2", "starfish", "team1", "team2" }, P(-36.8f, H + 4.6f, 12.6f), P(-36.8f, H + 4.6f, -12.6f), 0.9f, 20, 0.32f, "bamboo");
+                // 1.9.25: a bamboo pole at each end of it, so it hangs from something (render only, like the torches)
+                foreach (float z in new[] { 12.6f, -12.6f }) g.Append(pole, P(-36.8f, H, z), M3.Euler(z * 7), 1f, false);
                 // beach club on the sand beyond the long sides
                 foreach (float sz in new[] { 1f, -1f })
                 {
@@ -571,7 +574,7 @@ namespace DeckSplashRevival.MapGen
             foreach (float a in new[] { 45f, 135f, 225f, 315f })
             {
                 V2 d = V2.Dir(a);
-                g.Sweep("ramp", "wall", d * 10.2f, a + 180, 4, Geo.ProfBank(3.0f, 1.6f, 1.2f, 4), 1.4f, true, true, false);
+                g.Sweep("ramp", "wall", d * 10.2f, a + 180, 4, Geo.ProfBank(3.0f, 1.6f, 1.2f, 4), 1.4f, true, true, true);   // 1.9.25: closed back (gaps at the round wall)
             }
             foreach (float a in new[] { 0f, 90f, 180f, 270f }) g.Rail(Geo.ArcPts(Q(0, 0), 7.25f, a - 26, a + 26, 3.04f, 6), "coping", false);
             // tower top (y 4.6) with a palm and coping
@@ -589,7 +592,7 @@ namespace DeckSplashRevival.MapGen
                 g.Sweep("sand", "wall", Q(-29.2f, 0), 270, 16, Geo.ProfBank(6.3f, H, 2.2f, 5), 0, true, true, false, 4);
                 Spawns8(g, side, -46, -42, 6, H);
                 // bank up to the tower from tier 2
-                g.Sweep("ramp", "wall", Q(-6.2f, 0), 90, 3, Geo.ProfBank(3.0f, 1.6f, 1.2f, 4), 3.0f, true, true, false);
+                g.Sweep("ramp", "wall", Q(-6.2f, 0), 90, 3, Geo.ProfBank(3.0f, 1.6f, 1.2f, 4), 3.0f, true, true, true);
                 // turrets with coping rings
                 foreach (V2 c in new[] { Q(-25, 21), Q(-25, -21) })
                 {
@@ -1443,7 +1446,7 @@ namespace DeckSplashRevival.MapGen
             g.Box("trim", "trim", -X, -Z, -X + 1.2f, Z, Ceil - 1.6f, Ceil, false);
             g.Box("trim", "trim", X - 1.2f, -Z, X, Z, Ceil - 1.6f, Ceil, false);
             g.Cylinder("metal", null, P(0, Ceil, 0), P(0, 41, 0), 0.12f, 0.12f, 6);
-            g.Cylinder("shade", "shade", P(0, 41.5f, 0), P(0, 37.0f, 0), 2.0f, 5.5f, 28, false, 0, true, false);
+            g.BothSides("shade", () => g.Cylinder("shade", "shade", P(0, 41.5f, 0), P(0, 37.0f, 0), 2.0f, 5.5f, 28, false, 0, true, false));   // 1.9.25: its inside
             g.Sphere("glow", P(0, 37.6f, 0), 1.3f, 14, 8);
             g.DecorMode = false;
             // a door in the east wall, near the south corner
@@ -1537,7 +1540,7 @@ namespace DeckSplashRevival.MapGen
             g.Cylinder("darkcover", "darkcover", P(43, t2, Z + 5), P(43, t2 + 0.5f, Z + 5), 2.0f, 2.0f, 18);
             g.Beam("darkcover", P(43, t2 + 0.5f, Z + 5), P(41, t2 + 9, Z + 7), 0.6f, 0.6f);
             g.Beam("darkcover", P(41, t2 + 9, Z + 7), P(35, t2 + 12, Z + 9), 0.6f, 0.6f);
-            g.Cylinder("darkcover", null, P(35, t2 + 12.4f, Z + 9), P(34.2f, t2 + 9.4f, Z + 10), 1.0f, 3.0f, 18);
+            g.BothSides("darkcover", () => g.Cylinder("darkcover", null, P(35, t2 + 12.4f, Z + 9), P(34.2f, t2 + 9.4f, Z + 10), 1.0f, 3.0f, 18));   // 1.9.25: its inside
             g.DecorMode = true;
             g.Sphere("glow", P(34.3f, t2 + 9.8f, Z + 9.9f), 1.0f, 10, 6);
             g.DecorMode = false;
@@ -1636,7 +1639,7 @@ namespace DeckSplashRevival.MapGen
                 }
             // a lamp on top
             g.Cylinder("terracotta", "terracotta", P(RoomX - 5.5f, 18, 10), P(RoomX - 5.5f, 25, 10), 2.6f, 1.6f, 18);
-            g.Cylinder("shade", null, P(RoomX - 5.5f, 25.5f, 10), P(RoomX - 5.5f, 31.5f, 10), 5.0f, 3.2f, 24);
+            g.BothSides("shade", () => g.Cylinder("shade", null, P(RoomX - 5.5f, 25.5f, 10), P(RoomX - 5.5f, 31.5f, 10), 5.0f, 3.2f, 24));   // 1.9.25: its inside
         }
 
 
@@ -1734,9 +1737,9 @@ namespace DeckSplashRevival.MapGen
             V2 f = V2.Dir(yaw);
             const float R = 1.7f, L = 3.8f;
             V3 a = new V3(c.x - f.x * L / 2, R, c.z - f.y * L / 2), b = new V3(c.x + f.x * L / 2, R, c.z + f.y * L / 2);
-            g.Cylinder("metal", "metal", a, b, R, R, 24, false, 0, true, false);
+            g.BothSides("metal", () => g.Cylinder("metal", "metal", a, b, R, R, 24, false, 0, true, false));   // 1.9.25: its inside round the paint
             V3 fw = new V3(f.x, 0, f.y);
-            g.Cylinder(paintSlot, paintSlot, b - fw * 0.35f, b - fw * 0.3f, R * 0.96f, R * 0.96f, 24, false, 0, false, true);
+            g.Cylinder(paintSlot, paintSlot, b - fw * 0.35f, b - fw * 0.3f, R * 0.96f, R * 0.96f, 24, false, 0, true, true);   // 1.9.25: closed both sides (seen from inside the tin)
             g.DecorMode = true;
             List<V2> puddle = new List<V2>();
             V2 o = new V2(b.x, b.z) + f * 2.6f;
@@ -2005,7 +2008,7 @@ namespace DeckSplashRevival.MapGen
             g.Cylinder("metal", null, P(-76, 0, -9), P(-76, 11, -9), 0.3f, 0.3f, 8);
             List<V2> dish = new List<V2>();
             for (int i = 0; i <= 8; i++) { float t = i / 8f; dish.Add(Q(3.2f * t, 11 + 1.1f * t * t)); }
-            g.Revolve("metal", Q(-76, -9), dish, 0, 360, 24, false, true);
+            g.BothSides("metal", () => g.Revolve("metal", Q(-76, -9), dish, 0, 360, 24, false, true));   // 1.9.25: and its back
             // 1.9.22: a supply dump beside the module - striped cargo crates, foil-wrapped tanks
             g.Box("crate", "crate", -63, 10, -60, 13, 0, 3, false);
             g.Box("crate", "crate", -63.4f, 13.3f, -60.6f, 16.1f, 0, 2.4f, false);
@@ -2057,7 +2060,7 @@ namespace DeckSplashRevival.MapGen
             g.Cylinder("metal", null, new V3(c.x - 1.3f, 1.0f, c.y), new V3(c.x - 1.3f, 2.6f, c.y), 0.05f, 0.05f, 6);
             List<V2> dish = new List<V2>();
             for (int i = 0; i <= 6; i++) { float t = i / 6f; dish.Add(Q(0.7f * t, 2.6f + 0.25f * t * t)); }
-            g.Revolve("metal", Q(c.x - 1.3f, c.y), dish, 0, 360, 16, false, true);
+            g.BothSides("metal", () => g.Revolve("metal", Q(c.x - 1.3f, c.y), dish, 0, 360, 16, false, true));
         }
     }
 }

@@ -307,6 +307,7 @@ namespace DeckSplashRevival
                     mi.PreviousTab = (Action)Delegate.Combine(mi.PreviousTab, new Action(v.PreviousPage));
                 }
                 _view = v;
+                FreeSkatePause.OnGridBuilt();
                 Log.Info("Free Skate: map grid with " + maps.Count + " maps (" + string.Join(", ", maps.Select(m => m.ReadableName).ToArray()) + ")");
             }
             catch (Exception e) { Log.Exception("Free Skate map grid", e); }

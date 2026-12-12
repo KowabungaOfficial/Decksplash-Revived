@@ -9,6 +9,8 @@ namespace DeckSplashRevival.MapGen
     public static class Kit
     {
         static V3 P(float x, float y, float z) { return new V3(x, y, z); }
+        /// <summary>1.9.25: props stand on their own and can be seen from below, so their blocks get undersides.</summary>
+        static Geo NewProp() { return new Geo { Bottoms = true }; }
         static V2 Q(float x, float y) { return new V2(x, y); }
 
         /// <summary>Deterministic randomness so a map is the same every time it is built.</summary>
@@ -36,7 +38,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Staghorn coral: tapering branches that fork upward, rounded tips.</summary>
         public static Geo Staghorn(string slot, string tip, int seed, float size = 1f)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
+            Geo g = NewProp(); Rng r = new Rng(seed);
             int trunks = 3 + (int)(r.F() * 3);
             for (int i = 0; i < trunks; i++)
             {
@@ -67,7 +69,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Brain coral: a squashed, lumpy dome.</summary>
         public static Geo BrainCoral(string slot, float rad, int seed)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Sphere(slot, P(0, -rad * 0.15f, 0), rad, 22, 12, false, false, 0.62f, rad * 0.05f, seed, -20f);
             return g;
         }
@@ -75,7 +77,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Sea fan: a lacy lattice of thin branches spreading in one plane.</summary>
         public static Geo SeaFan(string slot, float h, int seed)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
+            Geo g = NewProp(); Rng r = new Rng(seed);
             FanBranch(g, slot, r, P(0, 0, 0), new V3(0, 1, 0), h * 0.3f, h * 0.035f, 5);
             return g;
         }
@@ -97,7 +99,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Tube sponges: a cluster of hollow-looking upright tubes with dark mouths.</summary>
         public static Geo TubeSponges(string slot, string mouth, int seed, float h = 1f)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
+            Geo g = NewProp(); Rng r = new Rng(seed);
             int n = 4 + (int)(r.F() * 4);
             for (int i = 0; i < n; i++)
             {
@@ -113,14 +115,14 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Giant clam, slightly open, with a pearl.</summary>
         public static Geo Clam(string shell, string inner, string pearl, float rad)
         {
-            Geo g = new Geo();
-            Geo lower = new Geo();
-            lower.Sphere(shell, P(0, 0, 0), rad, 20, 7, false, false, 0.38f, 0, 0, 0f);
-            lower.Sphere(inner, P(0, 0.005f, 0), rad * 0.94f, 20, 7, true, false, 0.32f, 0, 0, 0f);
+            Geo g = NewProp();
+            Geo lower = NewProp();
+            lower.BothSides(shell, () => lower.Sphere(shell, P(0, 0, 0), rad, 20, 7, false, false, 0.38f, 0, 0, 0f));   // 1.9.25: the rim showed through
+            lower.BothSides(inner, () => lower.Sphere(inner, P(0, 0.005f, 0), rad * 0.94f, 20, 7, true, false, 0.32f, 0, 0, 0f));
             g.Append(lower, P(0, rad * 0.38f, 0), M3.Euler(0, 180, 0), 1f, true);
-            Geo upper = new Geo();
-            upper.Sphere(shell, P(0, 0, rad), rad, 20, 7, false, false, 0.38f, 0, 0, 0f);
-            upper.Sphere(inner, P(0, -0.005f, rad), rad * 0.94f, 20, 7, true, false, 0.32f, 0, 0, 0f);
+            Geo upper = NewProp();
+            upper.BothSides(shell, () => upper.Sphere(shell, P(0, 0, rad), rad, 20, 7, false, false, 0.38f, 0, 0, 0f));
+            upper.BothSides(inner, () => upper.Sphere(inner, P(0, -0.005f, rad), rad * 0.94f, 20, 7, true, false, 0.32f, 0, 0, 0f));
             g.Append(upper, P(0, rad * 0.38f, -rad), M3.Euler(0, -62, 0), 1f, true);
             g.Sphere(pearl, P(0, rad * 0.42f, rad * 0.1f), rad * 0.17f, 14, 8);
             return g;
@@ -129,7 +131,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Starfish lying flat: five tapering arms with a raised middle.</summary>
         public static Geo Starfish(string slot, float rad, float seed = 0)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             List<V2> o = new List<V2>();
             for (int i = 0; i < 10; i++)
             {
@@ -145,7 +147,7 @@ namespace DeckSplashRevival.MapGen
         // ------------------------------------------------------------------ beach furniture
         public static Geo Lifebuoy(string slot, float R = 0.42f, float r = 0.1f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Torus(slot, P(0, 0, 0), R, r, 24, 10, 1f);
             return g;
         }
@@ -153,7 +155,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Beach umbrella: striped canvas canopy (inside and out), pole and finial.</summary>
         public static Geo Umbrella(string canvas, string pole, float rad = 1.6f, float h = 2.5f, int ribs = 10)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(pole, pole, P(0, -0.3f, 0), P(0, h + 0.15f, 0), 0.035f, 0.03f, 8);
             List<V2> prof = new List<V2>();
             for (int i = 0; i <= 6; i++)
@@ -179,7 +181,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Sun lounger: frame, slats and a cushion; the back rest is raised at -z.</summary>
         public static Geo Lounger(string frame, string slats, string cushion)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float L = 1.9f, W = 0.62f, y = 0.32f;
             foreach (float x in new[] { -W / 2, W / 2 })
             {
@@ -195,7 +197,7 @@ namespace DeckSplashRevival.MapGen
             // cushion on the flat part, raised back rest
             g.Box(cushion, cushion, -W / 2 + 0.03f, -L / 2 + 0.66f, W / 2 - 0.03f, L / 2 - 0.02f, y + 0.05f, y + 0.12f, false);
             V3 b0 = P(0, y + 0.05f, -L / 2 + 0.66f), b1 = b0 + P(0, 0.55f, -0.5f);
-            Geo back = new Geo();
+            Geo back = NewProp();
             back.Box(cushion, cushion, -W / 2 + 0.03f, 0, W / 2 - 0.03f, 0.74f, 0, 0.07f, false);
             g.Append(back, b0, M3.Euler(180, -48, 0), 1f, true);
             return g;
@@ -204,7 +206,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Surfboard standing on its tail (u across the deck in 0..1 for the stripe texture, mpr = width).</summary>
         public static Geo Surfboard(string slot, float len = 2.3f, float w = 0.56f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             List<V2> o = new List<V2>();
             int n = 12;
             for (int i = 0; i <= n; i++)       // right rail, tail to nose
@@ -227,7 +229,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Tiki torch: bamboo pole, woven bowl and a glowing flame.</summary>
         public static Geo TikiTorch(string pole, string bowl, string flame, float h = 2.0f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(pole, pole, P(0, -0.3f, 0), P(0, h, 0), 0.05f, 0.045f, 8);
             for (int i = 1; i < 4; i++) g.Torus(pole, P(0, h * i / 4f, 0), 0.052f, 0.012f, 8, 4);
             g.Lathe(bowl, P(0, h - 0.05f, 0), new List<V2> { Q(0.05f, 0), Q(0.12f, 0.08f), Q(0.14f, 0.24f), Q(0.12f, 0.26f) }, 10);
@@ -235,10 +237,23 @@ namespace DeckSplashRevival.MapGen
             return g;
         }
 
+        /// <summary>1.9.25: a bamboo pole for bunting to hang from: knuckled cane, a rope lashing where the line is tied
+        /// (tie metres up) and a palm-fibre cap.</summary>
+        public static Geo BambooPole(string cane, string rope, float tie, float r = 0.085f)
+        {
+            Geo g = NewProp();
+            float h = tie + 0.45f;
+            g.Cylinder(cane, cane, P(0, -0.3f, 0), P(0, h, 0), r, r * 0.85f, 10);
+            for (float y = 0.55f; y < h - 0.1f; y += 0.62f) g.Torus(cane, P(0, y, 0), r * 1.02f, r * 0.2f, 10, 4);
+            for (int i = 0; i < 4; i++) g.Torus(rope, P(0, tie - 0.12f + i * 0.07f, 0), r * 1.05f, 0.022f, 10, 4);
+            g.Lathe(cane, P(0, h, 0), new List<V2> { Q(r * 0.85f, 0), Q(r * 1.25f, 0.05f), Q(r * 0.9f, 0.14f), Q(0.0f, 0.2f) }, 10);
+            return g;
+        }
+
         /// <summary>Lifeguard tower on stilts with a ramp, railings, a cabin and a pitched roof (faces +z).</summary>
         public static Geo LifeguardTower(string wood, string cabin, string roof, string trim)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float fy = 2.2f, hw = 1.5f, hd = 1.3f;
             foreach (float x in new[] { -hw + 0.15f, hw - 0.15f })
                 foreach (float z in new[] { -hd + 0.15f, hd - 0.15f })
@@ -267,15 +282,29 @@ namespace DeckSplashRevival.MapGen
             g.Box(trim, trim, -hw - 0.4f, -hd - 0.4f, hw + 0.4f, hd + 0.4f, ry - 0.06f, ry + 0.02f, false);
             // ramp down the side (-x) and railings
             V3 top = P(-hw - 0.6f, fy + 0.12f, hd + 0.3f), bot = P(-hw - 3.6f, -0.1f, hd + 0.3f);
-            Geo ramp = new Geo();
+            Geo ramp = NewProp();
             float rl = (top - bot).Len;
             for (int i = 0; i < 12; i++) ramp.Box(wood, wood, -0.45f, i * rl / 12, 0.45f, i * rl / 12 + rl / 12 - 0.03f, -0.06f, 0f, false);
             float pitch = (float)(Math.Atan2(top.y - bot.y, Math.Abs(top.x - bot.x)) * 180 / Math.PI);
             g.Append(ramp, bot, M3.Euler(90, -pitch, 0), 1f, true);
             foreach (float zz in new[] { hd + 0.3f - 0.45f, hd + 0.3f + 0.45f })
+            {
                 g.Beam(trim, P(bot.x, 0.9f, zz), P(top.x, fy + 1.0f, zz), 0.05f, 0.05f);
+                // 1.9.25: the posts that hold the ramp's handrails up, standing on the ramp
+                for (int i = 0; i <= 4; i++)
+                {
+                    float t = i / 4f, x = bot.x + (top.x - bot.x) * t;
+                    float y0 = bot.y + (top.y - bot.y) * t - 0.02f, y1 = 0.9f + (fy + 0.1f) * t;
+                    g.Beam(trim, P(x, y0, zz), P(x, y1, zz), 0.06f, 0.06f);
+                }
+            }
             foreach (float x in new[] { -hw - 0.6f, hw })
                 g.Beam(trim, P(x, fy + 1.0f, -hd), P(x, fy + 1.0f, hd + 0.6f), 0.05f, 0.05f);
+            // 1.9.25: and the deck's side rails' posts (the ramp's top posts hold the open end on the ramp side)
+            foreach (float z in new[] { -hd, -0.1f, hd + 0.3f - 0.5f })
+                g.Beam(trim, P(-hw - 0.6f, fy + 0.12f, z), P(-hw - 0.6f, fy + 1.03f, z), 0.06f, 0.06f);
+            foreach (float z in new[] { -hd, 0.3f })
+                g.Beam(trim, P(hw, fy + 0.12f, z), P(hw, fy + 1.03f, z), 0.06f, 0.06f);
             g.Beam(trim, P(-hw + 0.3f, fy + 1.0f, hd + 0.6f), P(hw, fy + 1.0f, hd + 0.6f), 0.05f, 0.05f);
             for (int i = 0; i <= 6; i++)
             {
@@ -290,13 +319,15 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Toy bucket (open top, rolled rim, handle). upsideDown: a moulded sand turret shape is what it left.</summary>
         public static Geo Bucket(string slot, float h = 0.45f, float r = 0.22f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             var outside = new List<V2> { Q(r * 0.78f, 0), Q(r, h), Q(r * 1.06f, h + 0.01f), Q(r * 1.06f, h + 0.04f) };
             g.Lathe(slot, P(0, 0, 0), outside, 18);
             var inside = new List<V2> { Q(r * 0.72f, 0.02f), Q(r * 0.94f, h + 0.04f) };
             g.Lathe(slot, P(0, 0, 0), inside, 18, true);
             g.Lathe(slot, P(0, 0, 0), new List<V2> { Q(0, 0.02f), Q(r * 0.72f, 0.02f) }, 18, true);
             g.Lathe(slot, P(0, 0, 0), new List<V2> { Q(r * 0.78f, 0), Q(0, 0) }, 18);
+            // 1.9.25: the top of the rim between its outside and inside (it was open)
+            g.BothSides(slot, () => g.Lathe(slot, P(0, 0, 0), new List<V2> { Q(r * 0.94f, h + 0.04f), Q(r * 1.06f, h + 0.04f) }, 18));
             g.Torus(slot, P(0, h + 0.25f * r, 0), r * 0.95f, 0.008f, 16, 4, -1, -88, 88);
             return g;
         }
@@ -304,7 +335,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Toy spade: a scoop blade and a T handle (lies along +z).</summary>
         public static Geo Spade(string blade, string handle, float len = 0.7f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(handle, handle, P(0, 0.03f, 0), P(0, 0.03f, len * 0.62f), 0.018f, 0.018f, 6);
             g.Cylinder(handle, handle, P(-0.07f, 0.03f, 0), P(0.07f, 0.03f, 0), 0.02f, 0.02f, 6);
             var o = new List<V2> { Q(-0.08f, 0), Q(0.08f, 0), Q(0.1f, 0.18f), Q(0.0f, 0.28f), Q(-0.1f, 0.18f) };
@@ -315,7 +346,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Scallop shell lying on its back: a ribbed fan dome (u = the ribs).</summary>
         public static Geo Scallop(string slot, float r = 0.3f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             var prof = new List<V2>();
             for (int i = 0; i <= 6; i++) { float t = i / 6f; prof.Add(Q(r * (1 - t), r * 0.28f * (float)Math.Sin(t * Math.PI / 2))); }
             g.Lathe(slot, P(0, 0, -r * 0.45f), prof, 14, false, 1f, -65, 65);
@@ -326,7 +357,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Crab: domed shell, eight legs, two claws raised (faces +z).</summary>
         public static Geo Crab(string slot, float s = 1f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Sphere(slot, P(0, 0.12f * s, 0), 0.22f * s, 14, 8, false, false, 0.45f);
             for (int side = -1; side <= 1; side += 2)
                 for (int k = 0; k < 4; k++)
@@ -350,7 +381,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Beach ball (texture: uv 0..1 round and pole to pole).</summary>
         public static Geo BeachBall(string slot, float r = 0.35f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Sphere(slot, P(0, r, 0), r, 24, 14, false, true);
             return g;
         }
@@ -358,7 +389,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Sandcastle tower: a round keep with a corbelled crown of merlons, arrow slits, a cone roof and a flag.</summary>
         public static Geo CastleTower(string wall, string crown, string roof, string flag, string pole, float r = 2.2f, float h = 7f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(wall, null, P(0, -0.5f, 0), P(0, h, 0), r * 1.08f, r, 24);
             g.Cylinder(crown, crown, P(0, h, 0), P(0, h + 0.5f, 0), r, r * 1.15f, 24);
             int merl = 12;
@@ -385,7 +416,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Windbreak: striped fabric panels between wooden poles (along +x, 'len' long).</summary>
         public static Geo Windbreak(string cloth, string pole, float len = 6f, float h = 1.4f, int panels = 4)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             for (int i = 0; i <= panels; i++)
             {
                 float x = len * i / panels;
@@ -401,7 +432,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>A bleached driftwood log with a stub branch.</summary>
         public static Geo Driftwood(string slot, float len = 3f, int seed = 0)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
+            Geo g = NewProp(); Rng r = new Rng(seed);
             V3 a = P(-len / 2, 0.12f, 0), m = P(0, 0.2f, r.R(-0.2f, 0.2f)), b = P(len / 2, 0.14f, r.R(-0.3f, 0.3f));
             g.Cylinder(slot, slot, a, m, 0.17f, 0.2f, 9);
             g.Cylinder(slot, slot, m, b, 0.2f, 0.12f, 9);
@@ -414,7 +445,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Pool ladder: two bent steel tubes over the coping and three treads (faces +z = into the pool, top at y 0).</summary>
         public static Geo PoolLadder(string steel, float depth = 1.6f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             foreach (float x in new[] { -0.28f, 0.28f })
             {
                 List<V3> pts = new List<V3>();
@@ -434,8 +465,8 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Agave in a terracotta pot: a rosette of thick pointed leaves.</summary>
         public static Geo PottedAgave(string pot, string leaf, string soil, float s = 1f, int seed = 0)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
-            g.Lathe(pot, P(0, 0, 0), new List<V2> { Q(0.28f * s, 0), Q(0.4f * s, 0.55f * s), Q(0.45f * s, 0.6f * s), Q(0.45f * s, 0.68f * s), Q(0.4f * s, 0.68f * s) }, 16);
+            Geo g = NewProp(); Rng r = new Rng(seed);
+            g.BothSides(pot, () => g.Lathe(pot, P(0, 0, 0), new List<V2> { Q(0.28f * s, 0), Q(0.4f * s, 0.55f * s), Q(0.45f * s, 0.6f * s), Q(0.45f * s, 0.68f * s), Q(0.4f * s, 0.68f * s) }, 16));   // 1.9.25: the inside above the soil
             g.Lathe(soil, P(0, 0.62f * s, 0), new List<V2> { Q(0.4f * s, 0), Q(0, 0) }, 16);
             int n = 16;
             for (int i = 0; i < n; i++)
@@ -457,7 +488,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Italian cypress: a tall narrow evergreen flame on a short trunk.</summary>
         public static Geo Cypress(string foliage, string trunk, float h = 9f, int seed = 0)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(trunk, null, P(0, -0.3f, 0), P(0, 1.2f, 0), 0.22f, 0.18f, 8);
             var prof = new List<V2>();
             float w = h * 0.12f;
@@ -470,7 +501,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Square market parasol: a four-sided canvas canopy with a vented top and a valance.</summary>
         public static Geo MarketParasol(string canvas, string pole, float half = 1.5f, float h = 2.6f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Cylinder(pole, pole, P(0, -0.3f, 0), P(0, h + 0.45f, 0), 0.04f, 0.035f, 8);
             V3 top = P(0, h + 0.35f, 0);
             V3[] c = { P(-half, h - 0.25f, -half), P(half, h - 0.25f, -half), P(half, h - 0.25f, half), P(-half, h - 0.25f, half) };
@@ -482,14 +513,14 @@ namespace DeckSplashRevival.MapGen
                 V3 o = new V3(((a + b) * 0.5f).XZ, 0).Norm;
                 g.TwoSided(canvas, new List<V3> { a, b, b - P(0, 0.18f, 0), a - P(0, 0.18f, 0) }, o);
             }
-            g.Lathe(canvas, top + P(0, 0.02f, 0), new List<V2> { Q(0.32f, 0), Q(0.0f, 0.16f) }, 8);
+            g.BothSides(canvas, () => g.Lathe(canvas, top + P(0, 0.02f, 0), new List<V2> { Q(0.32f, 0), Q(0.0f, 0.16f) }, 8));   // 1.9.25: seen from below
             return g;
         }
 
         /// <summary>Arcade (loggia front): 'bays' round arches on square piers with a tiled lean-to roof. Runs along +x, faces +z.</summary>
         public static Geo Loggia(string wall, string roof, string floor, int bays = 4, float bay = 3.2f, float pier = 0.5f, float springY = 2.4f, float depth = 2.6f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float L = bays * bay + pier, top = springY + (bay - pier) / 2 + 0.6f;
             for (int i = 0; i <= bays; i++)
             {
@@ -516,7 +547,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Pergola: four posts, beams and rafters with flowering creeper clumps (x0..x1, z0..z1, on y 0).</summary>
         public static Geo Pergola(string post, string beam, string flowers, float x0, float z0, float x1, float z1, float h = 3.4f, int seed = 0)
         {
-            Geo g = new Geo(); Rng r = new Rng(seed);
+            Geo g = NewProp(); Rng r = new Rng(seed);
             foreach (float x in new[] { x0, x1 }) foreach (float z in new[] { z0, z1 }) g.Box(post, post, x - 0.18f, z - 0.18f, x + 0.18f, z + 0.18f, -0.3f, h, false);
             foreach (float z in new[] { z0, z1 }) g.Box(beam, beam, x0 - 0.5f, z - 0.12f, x1 + 0.5f, z + 0.12f, h, h + 0.3f, false);
             int nr = (int)((z1 - z0) / 0.9f);
@@ -541,12 +572,12 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Armillary sphere on a turned pedestal: meridian, equator, ecliptic and colure rings round a small globe.</summary>
         public static Geo Armillary(string ring, string ball, string stand, float R = 0.8f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float cy = 1.2f + R;
             g.Lathe(stand, P(0, 0, 0), new List<V2> { Q(0.45f, 0), Q(0.42f, 0.12f), Q(0.16f, 0.2f), Q(0.12f, 0.6f), Q(0.2f, 0.75f), Q(0.1f, 0.9f), Q(0.08f, cy - R + 0.02f) }, 16);
-            Geo rings = new Geo();
+            Geo rings = NewProp();
             rings.Torus(ring, P(0, 0, 0), R, 0.035f, 40, 6);
-            Geo meridian = new Geo(); meridian.Torus(ring, P(0, 0, 0), R * 1.08f, 0.04f, 40, 6);
+            Geo meridian = NewProp(); meridian.Torus(ring, P(0, 0, 0), R * 1.08f, 0.04f, 40, 6);
             g.Append(meridian, P(0, cy, 0), M3.Euler(0, 90, 0), 1f, true);
             g.Append(rings, P(0, cy, 0), M3.Identity, 1f, true);
             g.Append(rings, P(0, cy, 0), M3.Euler(0, 0, 23.4f), 0.97f, true);
@@ -561,15 +592,15 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Brass refracting telescope on a wooden tripod, aimed up at 'elev' degrees toward +z.</summary>
         public static Geo Telescope(string brass, string wood, float elev = 38f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             V3 head = P(0, 1.35f, 0);
             for (int k = 0; k < 3; k++)
             {
                 V2 d = V2.Dir(60 + 120 * k);
                 g.Beam(wood, new V3(d * 0.75f, -0.05f), head, 0.06f, 0.06f);
             }
-            Geo tube = new Geo();
-            tube.Lathe(brass, P(0, -0.7f, 0), new List<V2> { Q(0.05f, 0), Q(0.07f, 0.05f), Q(0.07f, 0.3f), Q(0.09f, 0.32f), Q(0.09f, 1.3f), Q(0.12f, 1.35f), Q(0.12f, 1.75f), Q(0.1f, 1.78f) }, 16);
+            Geo tube = NewProp();
+            tube.BothSides(brass, () => tube.Lathe(brass, P(0, -0.7f, 0), new List<V2> { Q(0.05f, 0), Q(0.07f, 0.05f), Q(0.07f, 0.3f), Q(0.09f, 0.32f), Q(0.09f, 1.3f), Q(0.12f, 1.35f), Q(0.12f, 1.75f), Q(0.1f, 1.78f) }, 16));   // 1.9.25: the open end
             tube.Lathe(brass, P(0, -0.7f, 0), new List<V2> { Q(0.02f, -0.15f), Q(0.035f, 0.0f) }, 8);
             g.Append(tube, head + P(0, 0.12f, 0), M3.Euler(0, 90 - elev, 0), 1f, true);
             g.Sphere(brass, head + P(0, 0.06f, 0), 0.09f, 10, 6);
@@ -579,16 +610,16 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Globe in a brass meridian ring on a wooden stand.</summary>
         public static Geo GlobeStand(string globe, string brass, string wood, float R = 0.45f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float cy = 0.85f + R;
             for (int k = 0; k < 4; k++)
             {
                 V2 d = V2.Dir(45 + 90 * k);
                 g.Beam(wood, new V3(d * 0.5f, 0), new V3(d * 0.32f, 0.85f), 0.05f, 0.05f);
             }
-            g.Lathe(wood, P(0, 0.82f, 0), new List<V2> { Q(R * 1.25f, 0), Q(R * 1.25f, 0.06f), Q(R * 1.1f, 0.06f) }, 24);
+            g.BothSides(wood, () => g.Lathe(wood, P(0, 0.82f, 0), new List<V2> { Q(R * 1.25f, 0), Q(R * 1.25f, 0.06f), Q(R * 1.1f, 0.06f) }, 24));   // 1.9.25: seen from below
             g.Sphere(globe, P(0, cy, 0), R, 28, 16, false, true);
-            Geo mer = new Geo(); mer.Torus(brass, P(0, 0, 0), R * 1.07f, 0.02f, 36, 5);
+            Geo mer = NewProp(); mer.Torus(brass, P(0, 0, 0), R * 1.07f, 0.02f, 36, 5);
             g.Append(mer, P(0, cy, 0), M3.Euler(0, 90, 23.4f), 1f, true);
             return g;
         }
@@ -596,7 +627,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Brass lamp post with a glowing glass globe.</summary>
         public static Geo LampPost(string brass, string glass, float h = 2.8f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Lathe(brass, P(0, 0, 0), new List<V2> { Q(0.22f, 0), Q(0.2f, 0.1f), Q(0.08f, 0.18f), Q(0.06f, 0.5f), Q(0.09f, 0.56f), Q(0.05f, 0.62f), Q(0.045f, h - 0.1f), Q(0.12f, h) }, 12);
             g.Sphere(glass, P(0, h + 0.2f, 0), 0.22f, 14, 9);
             g.Lathe(brass, P(0, h + 0.36f, 0), new List<V2> { Q(0.12f, 0), Q(0.05f, 0.1f), Q(0.0f, 0.2f) }, 10);
@@ -608,7 +639,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Spur gear lying flat (axis y): toothed rim, spokes and a hub; 'thick' high, centred on y = 0.</summary>
         public static Geo GearWheel(string slot, string hub, float R, int teeth, float thick = 0.3f, int spokes = 6, float rim = 0.18f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             float td = Math.Min(0.35f * R * 6.2832f / teeth, R * 0.12f), rIn = R - td - R * rim;
             int n = teeth * 4;
             List<V2> outer = new List<V2>(), inner = new List<V2>();
@@ -648,10 +679,10 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Clock pendulum: a long rod with a lens bob, hung from y = 0 down to -len.</summary>
         public static Geo Pendulum(string rod, string bob, float len = 9f, float bobR = 1.1f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Beam(rod, P(-0.07f, 0, 0), P(-0.07f, -len, 0), 0.06f, 0.12f);
             g.Beam(rod, P(0.07f, 0, 0), P(0.07f, -len, 0), 0.06f, 0.12f);
-            Geo lens = new Geo();
+            Geo lens = NewProp();
             lens.Lathe(bob, P(0, 0, 0), new List<V2> { Q(0, -0.22f), Q(bobR * 0.7f, -0.14f), Q(bobR, 0), Q(bobR * 0.7f, 0.14f), Q(0, 0.22f) }, 28);
             g.Append(lens, P(0, -len, 0), M3.Euler(0, 90, 0), 1f, true);
             return g;
@@ -673,7 +704,7 @@ namespace DeckSplashRevival.MapGen
                 V3 a = pts[0], b = pts[1], m = V3.Lerp(a, b, 0.5f), d = (b - a).Norm;
                 V3 up = Math.Abs(d.y) > 0.9f ? new V3(1, 0, 0) : V3.Up;
                 g.Cylinder(flange, flange, m, m + up * (r + 0.45f), 0.05f, 0.05f, 6);
-                Geo wheel = new Geo(); wheel.Torus(flange, P(0, 0, 0), 0.32f, 0.035f, 20, 5);
+                Geo wheel = NewProp(); wheel.Torus(flange, P(0, 0, 0), 0.32f, 0.035f, 20, 5);
                 for (int k = 0; k < 4; k++) wheel.Beam(flange, P(0, 0, 0), new V3(V2.Dir(45 + 90 * k) * 0.31f, 0), 0.03f, 0.03f);
                 g.Append(wheel, m + up * (r + 0.45f), M3.UpYaw(up, 0), 1f, true);
             }
@@ -690,7 +721,7 @@ namespace DeckSplashRevival.MapGen
                 float t = i / (float)n;
                 V3 p = V3.Lerp(a, b, t) - new V3(0, sag * 4 * t * (1 - t), 0);
                 V3 mid = V3.Lerp(prev, p, 0.5f), d = (p - prev).Norm;
-                Geo l = new Geo(); l.Torus(slot, P(0, 0, 0), link * 0.32f, link * 0.08f, 10, 4);
+                Geo l = NewProp(); l.Torus(slot, P(0, 0, 0), link * 0.32f, link * 0.08f, 10, 4);
                 V3 pp = Kit.Perp(d), q = V3.Cross(d, pp).Norm;
                 V3 axis = i % 2 == 0 ? pp : q;
                 g.Append(l, mid, new M3(d, axis, V3.Cross(d, axis).Norm), 1f, true);
@@ -701,7 +732,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Flat clock hand (spade tip) lying on y = 0 pointing +z from the origin.</summary>
         public static Geo ClockHand(string slot, float len, float w)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             var o = new List<V2> { Q(-w * 0.5f, -len * 0.18f), Q(w * 0.5f, -len * 0.18f), Q(w * 0.35f, len * 0.7f), Q(w * 1.2f, len * 0.8f), Q(0, len), Q(-w * 1.2f, len * 0.8f), Q(-w * 0.35f, len * 0.7f) };
             g.Extrude(slot, slot, o, P(0, 0, 0), P(1, 0, 0), P(0, 0, 1), P(0, 0.03f, 0));
             g.Cylinder(slot, slot, P(0, 0, 0), P(0, 0.06f, 0), w * 1.4f, w * 1.4f, 16);
@@ -716,7 +747,7 @@ namespace DeckSplashRevival.MapGen
             V3 d = (b - a); float len = d.Len; V3 t = d * (1f / len);
             V3 p = Perp(t), q = V3.Cross(t, p).Norm;
             V3[] c = { p * (w / 2) + q * (w / 2), p * (-w / 2) + q * (w / 2), p * (-w / 2) + q * (-w / 2), p * (w / 2) + q * (-w / 2) };
-            foreach (V3 o in c) g.Cylinder(slot, null, a + o, b + o, chord, chord, 6);
+            foreach (V3 o in c) g.Cylinder(slot, slot, a + o, b + o, chord, chord, 6);   // 1.9.25: capped (open tube ends showed through)
             int n = Math.Max(1, (int)(len / w));
             for (int i = 0; i < n; i++)
             {
@@ -732,7 +763,7 @@ namespace DeckSplashRevival.MapGen
         /// <summary>Stage spotlight: a can on a yoke, lens glowing, aimed along local -y.</summary>
         public static Geo Spotlight(string body, string lens, float s = 1f)
         {
-            Geo g = new Geo();
+            Geo g = NewProp();
             g.Lathe(body, P(0, 0, 0), new List<V2> { Q(0.28f * s, -0.55f * s), Q(0.3f * s, -0.4f * s), Q(0.26f * s, 0.2f * s), Q(0.12f * s, 0.32f * s), Q(0, 0.34f * s) }, 14);
             g.Lathe(lens, P(0, -0.55f * s, 0), new List<V2> { Q(0.27f * s, 0), Q(0, -0.03f * s) }, 14, true);
             g.Box(body, body, -0.34f * s, -0.04f * s, -0.3f * s, 0.04f * s, -0.1f * s, 0.5f * s, false);
@@ -751,6 +782,8 @@ namespace DeckSplashRevival.MapGen
             g.Lathe(trim, new V3(c, 0), new List<V2> { Q(r0 - 0.15f, y0 + 1.2f), Q(r0 + 0.25f, y0 + 1.25f) }, segs, true, -1f, a0, a1);
             g.Lathe(wall, new V3(c, 0), new List<V2> { Q(r1, y0 - 0.3f), Q(r1, y1 + 2.5f) }, segs, false, -1f, a0, a1);
             g.Lathe(wall, new V3(c, 0), new List<V2> { Q(r1, y1 + 2.5f), Q(r1 - 0.6f, y1 + 2.5f) }, segs, false, -1f, a0, a1);
+            // 1.9.25: the back wall's inside above the top row (from the arena it showed its back)
+            g.Lathe(wall, new V3(c, 0), new List<V2> { Q(r1 - 0.6f, y1 - 0.6f), Q(r1 - 0.6f, y1 + 2.5f) }, segs, true, -1f, a0, a1);
             foreach (float a in new[] { a0, a1 })
             {
                 V2 d = V2.Dir(a);
