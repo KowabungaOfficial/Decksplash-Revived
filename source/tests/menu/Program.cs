@@ -34,6 +34,8 @@ static class P
         return found && string.Join("\n", keep.Select(f)) == string.Join("\n", a.Body.Instructions.Select(f));
     }
 
+    static bool Near(float a, float b) { return Math.Abs(a - b) < 0.02f; }
+    static void Put16(byte[] r, int at, int v) { r[at] = (byte)(v & 0xFF); r[at + 1] = (byte)(v >> 8); }
     static void Check(bool ok, string what) { if (ok) passes++; else fails++; Console.WriteLine((ok ? "PASS " : "FAIL ") + what); }
 
     static int Main()
@@ -1074,6 +1076,159 @@ static class P
                            && Math.Abs(Corners.Coverage(50 - 18 + 18 * 0.7071f, 50 - 18 + 18 * 0.7071f, 50, 18) - 0.5f) < 0.02f;
             Check(corners && MapGridLayout.TileRadius == 18 && MapGridLayout.OutlineWidth == 5,
                   "map grid: tiles, pictures and the selection outline share one rounded corner (radius 18, outline 5): full inside, half on the curved edge, empty past it");
+        }
+
+        // ---------------- 1.9.22: controllers read straight from Windows (PlayStation and Switch Pro pads) ----------------
+        {
+            bool kinds = PadReports.KindOf(0x054C, 0x05C4) == PadKind.DualShock4 && PadReports.KindOf(0x054C, 0x09CC) == PadKind.DualShock4
+                         && PadReports.KindOf(0x054C, 0x0BA0) == PadKind.DualShock4 && PadReports.KindOf(0x054C, 0x0CE6) == PadKind.DualSense
+                         && PadReports.KindOf(0x054C, 0x0DF2) == PadKind.DualSenseEdge && PadReports.KindOf(0x057E, 0x2009) == PadKind.SwitchPro
+                         && PadReports.KindOf(0x045E, 0x0B13) == PadKind.None && PadReports.KindOf(0x054C, 0x0268) == PadKind.None && PadReports.KindOf(0x057E, 0x2006) == PadKind.None;
+            Check(kinds, "controllers: DualShock 4 (v1, v2, wireless adaptor), DualSense, DualSense Edge and Switch Pro are recognised by vendor and product id; Xbox pads (XInput), PS3 pads and single Joy-Cons are left to the game");
+
+            PadState s;
+            // DualSense, USB: LX right, LY up, L2 full, Cross, d-pad right, Options, PS
+            byte[] r = new byte[64]; r[0] = 0x01; r[1] = 255; r[2] = 0; r[3] = 128; r[4] = 128; r[5] = 255; r[6] = 0; r[8] = 0x20 | 0x02; r[9] = 0x20; r[10] = 0x01;
+            bool dsUsb = PadReports.Read(PadKind.DualSense, r, 64, 64, null, out s) && Near(s.LX, 1) && Near(s.LY, 1) && Near(s.RX, 0) && Near(s.RY, 0) && Near(s.LT, 1) && Near(s.RT, 0)
+                         && s.South && !s.East && s.Right && !s.Up && !s.Down && s.Start && s.Home && !s.Back && !s.Touch;
+            // DualSense, Bluetooth extended (0x31): everything one byte later
+            r = new byte[78]; r[0] = 0x31; r[1] = 0x10; r[2] = 0; r[3] = 255; r[4] = 128; r[5] = 128; r[6] = 0; r[7] = 255; r[9] = 0x40 | 0x08; r[10] = 0x10; r[11] = 0x02;
+            bool dsBt = PadReports.Read(PadKind.DualSenseEdge, r, 78, 78, null, out s) && Near(s.LX, -1) && Near(s.LY, -1) && Near(s.RT, 1) && Near(s.LT, 0)
+                        && s.East && !s.South && !s.Up && !s.Right && !s.Down && !s.Left && s.Back && s.Touch && !s.Start;
+            // DualSense, Bluetooth simple (0x01 on a device whose reports are 78 bytes): the DualShock 4 layout
+            r = new byte[78]; r[0] = 0x01; r[1] = r[2] = r[3] = r[4] = 128; r[5] = 0x80 | 0x04; r[6] = 0x01 | 0x80; r[8] = 255;
+            bool dsSimple = PadReports.Read(PadKind.DualSense, r, 78, 78, null, out s) && s.North && s.Down && !s.Left && s.LB && s.RS && !s.RB && Near(s.LT, 1) && Near(s.LX, 0) && s.AtRest;
+            Check(dsUsb && dsBt && dsSimple, "controllers: DualSense / Edge reports read - USB, Bluetooth extended (what Steam switches it to) and Bluetooth simple: sticks (+Y up), triggers, face buttons, d-pad, Create, Options, PS, touch pad");
+
+            // DualShock 4: USB / Bluetooth simple (0x01) and Bluetooth extended (0x11, two bytes later)
+            r = new byte[64]; r[0] = 0x01; r[1] = r[2] = r[3] = r[4] = 128; r[3] = 255; r[5] = 0x10 | 0x06; r[6] = 0x02 | 0x40; r[7] = 0x01; r[9] = 128;
+            bool ds4 = PadReports.Read(PadKind.DualShock4, r, 64, 64, null, out s) && s.West && s.Left && !s.Up && s.RB && s.LS && s.Home && Near(s.RX, 1) && Math.Abs(s.RT - 128 / 255f) < 0.01f;
+            r = new byte[547]; r[0] = 0x11; r[1] = 0xC0; r[3] = r[4] = r[5] = r[6] = 128; r[7] = 0x20; r[8] = 0x20; r[10] = 255;
+            bool ds4Bt = PadReports.Read(PadKind.DualShock4, r, 547, 547, null, out s) && s.South && s.Up && !s.Right && s.Start && Near(s.LT, 1) && s.AtRest;
+            // every hat position
+            bool hats = true;
+            string[] want = { "U", "UR", "R", "DR", "D", "DL", "L", "UL", "", "", "", "", "", "", "", "" };
+            for (int h = 0; h < 16; h++)
+            {
+                r = new byte[64]; r[0] = 0x01; r[1] = r[2] = r[3] = r[4] = 128; r[5] = (byte)h;
+                PadReports.Read(PadKind.DualShock4, r, 64, 64, null, out s);
+                string got = (s.Up ? "U" : "") + (s.Down ? "D" : "") + (s.Right ? "R" : "") + (s.Left ? "L" : "");
+                if (got != want[h]) hats = false;
+            }
+            Check(ds4 && ds4Bt && hats, "controllers: DualShock 4 reports read - USB / Bluetooth simple and Bluetooth extended (0x11), all eight d-pad directions and the middle");
+
+            // Switch Pro, Bluetooth simple (0x3F): 16-bit axes, larger Y = down; ZL / ZR are buttons
+            var range = new StickRange();
+            r = new byte[49]; r[0] = 0x3F; r[1] = 0x01 | 0x40; r[2] = 0x02 | 0x10; r[3] = 2;
+            Put16(r, 4, 32768 + 16000); Put16(r, 6, 32768 - 16000); Put16(r, 8, 32768); Put16(r, 10, 32768);
+            bool nxSimple = PadReports.Read(PadKind.SwitchPro, r, 49, 49, range, out s) && s.South && !s.East && Near(s.LT, 1) && Near(s.RT, 0) && s.Start && s.Home && !s.Back
+                            && s.Right && !s.Up && Near(s.LX, 1) && Near(s.LY, 1) && Near(s.RX, 0) && Near(s.RY, 0);
+            Put16(r, 4, 32768 + 20000); PadReports.Read(PadKind.SwitchPro, r, 49, 49, range, out s);
+            bool grows = Near(s.LX, 1);
+            Put16(r, 4, 32768 + 16000); PadReports.Read(PadKind.SwitchPro, r, 49, 49, range, out s);
+            grows = grows && Near(s.LX, 0.8f);
+            // Switch Pro, full report (0x30 - USB after the handshake, or Bluetooth once Steam has switched it): 12-bit sticks, larger Y = up
+            r = new byte[64]; r[0] = 0x30; r[3] = 0x08; r[4] = 0x01; r[5] = 0x02 | 0x40;
+            int x = 2048 + 1000, y = 2048 + 1000;
+            r[6] = (byte)(x & 0xFF); r[7] = (byte)(((x >> 8) & 0x0F) | ((y & 0x0F) << 4)); r[8] = (byte)(y >> 4); r[9] = 0x00; r[10] = 0x08; r[11] = 0x80;
+            bool nxFull = PadReports.Read(PadKind.SwitchPro, r, 64, 64, new StickRange(), out s) && s.East && !s.South && s.Back && s.Up && s.LB && Near(s.LX, 1) && Near(s.LY, 1) && Near(s.RX, 0) && Near(s.RY, 0);
+            Check(nxSimple && grows && nxFull, "controllers: Switch Pro reports read - Bluetooth simple (0x3F) and full (0x30): buttons by position (B = Cross's place), ZL / ZR, + / - / Home, d-pad, sticks that learn how far they go");
+
+            // what is not input, and a pad that only sends zeros (a wireless adaptor with no pad) is never used
+            r = new byte[64]; r[0] = 0x31;
+            bool rejects = !PadReports.Read(PadKind.DualShock4, r, 64, 64, null, out s) && !PadReports.Read(PadKind.SwitchPro, new byte[] { 0x81, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, 12, 64, null, out s)
+                           && !PadReports.Read(PadKind.DualSense, new byte[] { 0x01, 128, 128, 128, 128 }, 5, 64, null, out s) && !PadReports.Read(PadKind.None, new byte[64], 64, 64, null, out s)
+                           && !PadReports.Read(PadKind.DualSense, new byte[4], 9, 64, null, out s);
+            r = new byte[64]; r[0] = 0x01;
+            bool zeros = PadReports.Read(PadKind.DualShock4, r, 64, 64, null, out s) && !s.AtRest;
+            Check(rejects && zeros, "controllers: replies, unknown and short reports are not read as input; an all-zero report (sticks in a corner) never makes a pad ready");
+
+            // the pads in InControl: the same control types as the game's DualShock 4 profile, which its menus and matches answer
+            string padWhy = "";
+            bool padOk = false;
+            try
+            {
+                // InControl's Commit needs Unity's engine, so this reads what Update hands it (each control's next raw value)
+                var next = typeof(InControl.InputControl).GetProperty("NextRawValue", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+                Func<InControl.InputDevice, InControl.InputControlType, float> raw = (d, t) => d.GetControl(t) == InControl.InputControl.Null ? float.NaN : (float)next.GetValue(d.GetControl(t), null);
+                var pad = new HidPad(PadKind.DualSense, true);
+                pad.Latch.Apply(new PadState());   // joined with nothing held
+                pad.Feed(new PadState { South = true, Start = true, LX = 1f, LY = -1f, RT = 1f, Up = true });
+                pad.Update(5, 0.016f);
+                bool on = raw(pad, InControl.InputControlType.Action1) == 1f && raw(pad, InControl.InputControlType.Options) == 1f && raw(pad, InControl.InputControlType.Action2) == 0f
+                          && raw(pad, InControl.InputControlType.LeftStickRight) == 1f && raw(pad, InControl.InputControlType.LeftStickLeft) == 0f && raw(pad, InControl.InputControlType.LeftStickDown) == 1f
+                          && raw(pad, InControl.InputControlType.LeftStickUp) == 0f && raw(pad, InControl.InputControlType.RightTrigger) == 1f && raw(pad, InControl.InputControlType.DPadUp) == 1f
+                          && raw(pad, InControl.InputControlType.Share) == 0f && raw(pad, InControl.InputControlType.TouchPadButton) == 0f
+                          && pad.DeviceStyle == InControl.InputDeviceStyle.PlayStation4 && pad.DeviceClass == InControl.InputDeviceClass.Controller && pad.IsKnown && pad.Name == "DualSense Wireless Controller";
+                // the press that wakes a Switch Pro pad reached the game through DirectInput already: held at join, it waits for a let-go
+                var latch = new HeldLatch();
+                bool latched = !latch.Apply(new PadState { East = true, RT = 1f }).East && latch.Apply(new PadState { East = true, RT = 1f }).RT == 0f
+                               && latch.Apply(new PadState { East = true, Back = true }).Back && !latch.Apply(new PadState { East = true }).East
+                               && latch.Apply(new PadState { RT = 1f }).RT == 1f && !latch.Apply(new PadState()).East && latch.Apply(new PadState { East = true }).East;
+                var nx = new HidPad(PadKind.SwitchPro, false);
+                nx.Latch.Apply(new PadState());
+                nx.Feed(new PadState { Back = true, East = true, Home = true, RY = 0.5f }); nx.Update(7, 0.016f);
+                bool nxOn = raw(nx, InControl.InputControlType.Back) == 1f && raw(nx, InControl.InputControlType.Action2) == 1f && raw(nx, InControl.InputControlType.Home) == 1f
+                            && raw(nx, InControl.InputControlType.Start) == 0f && raw(nx, InControl.InputControlType.RightStickUp) == 0.5f && float.IsNaN(raw(nx, InControl.InputControlType.TouchPadButton))
+                            && nx.DeviceStyle == InControl.InputDeviceStyle.NintendoSwitch && nx.Name == "Nintendo Switch Pro Controller";
+                var startOk = new HashSet<InControl.InputControlType>(DeckSplashRevival.Controllers.StartButtons) { InControl.InputControlType.Start };
+                var backOk = new HashSet<InControl.InputControlType>(DeckSplashRevival.Controllers.BackButtons) { InControl.InputControlType.Back, InControl.InputControlType.Share };
+                bool menus = startOk.Contains(InControl.InputControlType.Options) && backOk.Contains(InControl.InputControlType.Share) && startOk.Contains(InControl.InputControlType.Start) && backOk.Contains(InControl.InputControlType.Back);
+                padOk = on && nxOn && latched && menus;
+                padWhy = on + "/" + nxOn + "/" + latched + "/" + menus;
+            }
+            catch (Exception e) { padWhy = e.GetType().Name + ": " + e.Message; Console.WriteLine(e.StackTrace); }
+            Check(padOk, "controllers: a directly read pad is an InControl device - what it reads goes to the right controls (Cross / B, sticks with +Y up, triggers, d-pad, Options / Share (PlayStation) and + / - / Home (Switch) on the buttons the game's menus answer, PlayStation / Nintendo button prompts; a button already held when the pad joins counts once let go; checked up to InControl's Commit, which needs the engine (" + padWhy + ")");
+
+            // the Switch Pro's DirectInput profile (when it can't be read directly) and the profile list
+            string profWhy = "";
+            bool profOk = false;
+            try
+            {
+                var p = new SwitchProWinProfile();
+                var bm = p.ButtonMappings.ToDictionary(m => m.Target, m => (object)m.Source);
+                Func<string, object> src = n => typeof(InControl.UnityInputDeviceProfile).GetField(n, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static).GetValue(null);
+                bool buttons = Equals(bm[InControl.InputControlType.Action1], src("Button0")) && Equals(bm[InControl.InputControlType.Action2], src("Button1")) && !Equals(src("Button0"), src("Button1"))
+                               && Equals(bm[InControl.InputControlType.Start], src("Button9")) && Equals(bm[InControl.InputControlType.Back], src("Button8"));
+                bool names = p.HasJoystickName("Wireless Gamepad") && p.HasJoystickName("pro controller") && !p.HasJoystickName("Wireless Controller");
+                // Register (run by the game before InControl reads its list) adds the profile by its assembly-qualified name
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(Gamepads).Assembly.Location);
+                var reg = asm.MainModule.GetTypes().First(t => t.Name == "Controllers").Methods.First(m => m.Name == "Register");
+                bool listed = reg.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.TypeReference)?.Name == "SwitchProWinProfile")
+                              && Type.GetType(typeof(SwitchProWinProfile).AssemblyQualifiedName) == typeof(SwitchProWinProfile);
+                profOk = buttons && names && listed && p.AnalogMappings.Length == 16;
+                profWhy = buttons + "/" + names + "/" + listed + "/" + p.AnalogMappings.Length;
+            }
+            catch (Exception e) { profWhy = e.GetType().Name + ": " + e.Message; Console.WriteLine(e.StackTrace); }
+            Check(profOk, "controllers: Switch Pro over Bluetooth also has a DirectInput profile (B A Y X by position, - / +, both right-stick axis pairs), added to InControl's profile list by Register (" + profWhy + ")");
+
+            // DirectInput twins: the ones that have been still longest go; the pick never takes more than asked
+            var t1 = Gamepads.PickTwins(new ulong[] { 50, 0, 90 }, 1);
+            var t2 = Gamepads.PickTwins(new ulong[] { 50, 0, 90 }, 2);
+            var t5 = Gamepads.PickTwins(new ulong[] { 50, 0, 90 }, 5);
+            var t0 = Gamepads.PickTwins(new ulong[] { 50, 0 }, 0);
+            Check(t1.SequenceEqual(new[] { 1 }) && t2.SequenceEqual(new[] { 1, 0 }) && t5.Count == 3 && t0.Count == 0,
+                  "controllers: a pad read directly takes out one DirectInput twin each - the stillest first (a pad Steam switched over never moves in DirectInput)");
+
+            // pads Steam Input or a mapper program (DS4Windows, DualSenseX, BetterJoy...) has made into virtual Xbox pads are left alone
+            bool steam = Gamepads.SteamHas("0x054C/0x0CE6,0x057E/0x2009", 0x054C, 0x0CE6) && Gamepads.SteamHas("0x054c/0x09cc", 0x054C, 0x09CC) && Gamepads.SteamHas(" 0x045E/0x028E , 0x057E/0x2009", 0x057E, 0x2009)
+                         && !Gamepads.SteamHas("0x054C/0x0CE6", 0x054C, 0x05C4) && !Gamepads.SteamHas("", 0x054C, 0x0CE6) && !Gamepads.SteamHas(null, 0x054C, 0x0CE6) && !Gamepads.SteamHas("garbage,0x/,/", 0x054C, 0x0CE6);
+            Check(steam, "controllers: a pad Steam Input has turned into a virtual one (SDL_GAMECONTROLLER_IGNORE_DEVICES) is not read a second time");
+
+            // wired in: every frame, on quit, setting (on by default)
+            bool wired = false;
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(Gamepads).Assembly.Location);
+                Func<string, string, string, bool> calls = (type, method, callee) => asm.MainModule.GetTypes().Where(t => t.Name == type).SelectMany(t => t.Methods).Where(m => m.Name == method && m.HasBody)
+                    .Any(m => m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == callee && (i.Operand as Mono.Cecil.MethodReference)?.DeclaringType.Name == "Gamepads"));
+                var hid = asm.MainModule.GetTypes().First(t => t.Name == "Hid");
+                bool imports = hid.Methods.Where(m => m.IsPInvokeImpl).All(m => new[] { "hid.dll", "setupapi.dll", "kernel32.dll" }.Contains(m.PInvokeInfo.Module.Name))
+                               && hid.Methods.Count(m => m.IsPInvokeImpl) == 18;
+                wired = calls("Runtime", "Tick", "Tick") && calls("NetLifetime", "OnApplicationQuit", "Shutdown") && imports && Config.ReadControllersDirectly;
+            }
+            catch (Exception e) { Console.WriteLine("   (" + e.Message + ")"); }
+            Check(wired, "controllers: the reader runs every frame, stops on quit, is on by default (ReadControllersDirectly) and only calls hid.dll / setupapi.dll / kernel32.dll");
         }
 
         Console.WriteLine(passes + " passed, " + fails + " failed");

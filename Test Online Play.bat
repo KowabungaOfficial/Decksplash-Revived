@@ -66,9 +66,11 @@ echo       virtual controllers: joining, teams, names (also over the skaters, wi
 echo       picture), each player's part of the screen, camera and HUD, each controller
 echo       driving only its own skater, the pause menu (also opened with each controller's
 echo       pause button: Xbox Menu, PlayStation Options, Xbox 360 Start), and Customise
-echo       Deck from the pause menu with a controller. First: the main menu's Customise
-echo       Deck (turning the board), Free Skate (map grid, then its pause menu), and a
-echo       skate on each finished map: The Strip, Prism and Trinity.
+echo       Deck from the pause menu with a controller. First: controllers read straight from
+echo       Windows (a stand-in DualSense and USB Switch Pro on named pipes, and the list of
+echo       PlayStation / Switch pads plugged in), the main menu's Customise Deck (turning the
+echo       board), Free Skate (map grid, then its pause menu), and a skate on each finished
+echo       map: The Strip, Prism and Trinity.
 echo       (1 window, about 10-15 minutes)
 echo.
 choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "

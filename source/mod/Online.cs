@@ -510,6 +510,7 @@ namespace DeckSplashRevival
         {
             Display.OnQuit();   // first: the next start opens its window the way the game wants it
             StartupLogo.OnQuit();
+            try { Gamepads.Shutdown(); } catch { }
             NetLink.OnApplicationQuit();
         }
     }

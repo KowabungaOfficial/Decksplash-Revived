@@ -76,6 +76,9 @@ namespace DeckSplashRevival
             Config.Maps = "Plaza";   // the quickest map to load (put back afterwards)
             try
             {
+                // 1.9.23: the controllers read straight from Windows, with stand-in pads on named pipes
+                IEnumerator direct = DirectPadsRun();
+                while (direct.MoveNext()) yield return direct.Current;
                 for (int i = 0; i < 3; i++) { TestPad p = new TestPad("DSR Test Pad " + (i + 1)); InputManager.AttachDevice(p); _pads.Add(p); }
                 Check(_pads.All(p => p.IsAttached && InputManager.Devices.Contains(p)), "three virtual controllers plugged in");
                 // 1.9.20: the main menu's Customise Deck (turning the board) and Free Skate (map grid, pause > Customise Deck)

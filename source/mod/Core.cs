@@ -146,6 +146,7 @@ namespace DeckSplashRevival
         public static float TaaSharpness = 0.3f;     // 1.9.14: TAA's sharpen, 0-3 (0.3 = the game's)
         public static int FrameRateLimit = -1;     // 0 = unlimited; -1 = not chosen yet (set on first start)
         public static string ButtonPrompts = "Auto";
+        public static bool ReadControllersDirectly = true;   // 1.9.22: PlayStation / Switch Pro pads read straight from Windows (HID)
         public static bool PlayMyMusic = true;
         public static float MyMusicVolume = 0.8f;
         public static bool ShowSongNames = true;
@@ -237,6 +238,7 @@ namespace DeckSplashRevival
                 case "chromaticaberration": break;   // 1.1 - 1.9.12: nothing in the game uses chromatic aberration
                 case "frameratelimit": FrameRateLimit = Util.Blank(val) ? -1 : ParseInt(val, FrameRateLimit); break;
                 case "buttonprompts": ButtonPrompts = val; break;
+                case "readcontrollersdirectly": ReadControllersDirectly = ParseBool(val, ReadControllersDirectly); break;
                 case "playmymusic": PlayMyMusic = ParseBool(val, PlayMyMusic); break;
                 case "mymusicvolume": MyMusicVolume = ParseInt(val.TrimEnd('%'), Mathf.RoundToInt(MyMusicVolume * 100)) / 100f; break;
                 case "showsongnames": ShowSongNames = ParseBool(val, ShowSongNames); break;
@@ -421,6 +423,9 @@ namespace DeckSplashRevival
                 sb.AppendLine();
                 sb.AppendLine("; Button prompts: Auto (follow the keyboard or controller you use), Keyboard, Xbox, PlayStation or Nintendo.");
                 sb.AppendLine("ButtonPrompts=" + ButtonPrompts);
+                sb.AppendLine("; Read DualShock 4, DualSense (Edge) and Switch Pro controllers straight from Windows, over USB or Bluetooth, even after");
+                sb.AppendLine("; Steam or another program has switched them to the mode DirectInput can't read. false = only the game's own controller support.");
+                sb.AppendLine("ReadControllersDirectly=" + B(ReadControllersDirectly));
                 sb.AppendLine();
                 sb.AppendLine("[Music]");
                 sb.AppendLine("; MP3s in the Music folder (next to Decksplash.exe) play during matches, Free Skate and challenges.");
@@ -674,7 +679,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.22";
+        public const string Version = "1.9.23";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }
@@ -716,6 +721,7 @@ namespace DeckSplashRevival
             try { PauseConfirm.Tick(); } catch (Exception e) { Log.Exception("PauseConfirm.Tick", e); }
             try { PauseDeck.Tick(); } catch (Exception e) { Log.Exception("PauseDeck.Tick", e); }
             try { WorldLink.Tick(); } catch (Exception e) { Log.Exception("WorldLink.Tick", e); }
+            try { Gamepads.Tick(); } catch (Exception e) { Log.Exception("Gamepads.Tick", e); }
             try { Prompts.Tick(); } catch (Exception e) { Log.Exception("Prompts.Tick", e); }
             try { MusicDirector.Tick(); } catch (Exception e) { Log.Exception("Music.Tick", e); }
             try { Config.FlushSoon(); } catch (Exception e) { Log.Exception("Config.FlushSoon", e); }

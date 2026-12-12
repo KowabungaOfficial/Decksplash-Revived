@@ -71,6 +71,13 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           tools/strip), Prism and Trinity (built from their "under construction" pictures);
           CustomMaps.cs points the game's own "The Strip" entry at the finished map, and
           gained see-through glass and boosts tilted onto slopes.
+          1.9.23: Gamepads.cs reads PlayStation (DualShock 4, DualSense, DualSense Edge) and
+          Switch Pro controllers straight from Windows: Hid finds them (setupapi.dll, hid.dll),
+          HidLink reads each on a background thread (CreateFile, overlapped ReadFile; the USB
+          Switch Pro handshake), PadReports turns reports into a PadState (pure), HidPad is the
+          InControl device, Gamepads attaches the pads and takes out their DirectInput twins;
+          SwitchProWinProfile is the Bluetooth Switch Pro's DirectInput profile. TestPads.cs is
+          test 10's first part (stand-in pads on Windows named pipes).
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -164,6 +171,12 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           expanded_assets page> it also checks that the two give the same answer. And every
           controller profile in the game (from its code): each one's Start / Menu / Options
           button pauses, its Back / View / Share / Select goes back.
+          1.9.23: the controllers read straight from Windows - every report layout (made-up
+          DualSense, DualShock 4 and Switch Pro reports), the pads' InControl controls, the
+          held-button rule, the Switch Pro DirectInput profile, the twin pick, Steam Input's
+          list (the Windows calls themselves only run in the game: test 10).
+          1.9.22: the maps' texture sets (set DSR_MAPS_DIR to files\Decksplash_Data\DSR\maps
+          if this folder isn't inside the package), the ten maps' set dressing.
           1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
           settings, a window that opened right is left alone, the start-up window values
           Unity keeps, written when the game closes):
