@@ -111,6 +111,13 @@ namespace DeckSplashRevival
             return Parse(o);
         }
 
+        /// <summary>The version number in a file name ("Decksplash-Revived-1.9.19.zip" -> "1.9.19"), or "0".</summary>
+        public static string VersionInName(string name)
+        {
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(name ?? "", @"\d+(\.\d+)+");
+            return m.Success ? m.Value : "0";
+        }
+
         /// <summary>How much a file name looks like the mod's zip: 2 = "Decksplash-Revived...", 1 = "Decksplash...", 0 = other.</summary>
         public static int ZipScore(string name)
         {
@@ -193,7 +200,17 @@ namespace DeckSplashRevival
             JArray assets = o["assets"] as JArray;
             if (assets != null)
             {
-                foreach (JObject a in assets.OfType<JObject>().OrderByDescending(a => ZipScore(Str(a, "name"))))
+                // the mod's zip: a file whose name starts with Decksplash-Revived (or at least Decksplash); with several, the
+                // highest version number in the name
+                List<JObject> ordered = assets.OfType<JObject>().ToList();
+                ordered.Sort((a, b) =>
+                {
+                    int sa = ZipScore(Str(a, "name")), sb = ZipScore(Str(b, "name"));
+                    if (sa != sb) return sb.CompareTo(sa);
+                    string va = VersionInName(Str(a, "name")), vb = VersionInName(Str(b, "name"));
+                    return Config.OlderThan(va, vb) ? 1 : Config.OlderThan(vb, va) ? -1 : 0;
+                });
+                foreach (JObject a in ordered)
                 {
                     string name = Str(a, "name"), url = Str(a, "browser_download_url");
                     if (!name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) || !url.StartsWith(DownloadPrefix, StringComparison.OrdinalIgnoreCase)) continue;
@@ -204,7 +221,7 @@ namespace DeckSplashRevival
                         if (r.MusicZip == null) { r.MusicZip = url; r.MusicZipSize = bytes; }
                         continue;
                     }
-                    if (r.Zip != null) continue;
+                    if (r.Zip != null || ZipScore(name) < 1) continue;   // 1.9.19: only a Decksplash... zip is the mod
                     r.Zip = url; r.ZipName = name; r.ZipSize = bytes;
                 }
             }
@@ -390,7 +407,12 @@ namespace DeckSplashRevival
             string state = (string)st["state"];
             if (state == "running")
             {
-                if (_state == State.Downloading || _state == State.DownloadingMusic) { _received = (long)st["received"]; _total = (long)st["total"]; }
+                if (_state == State.Downloading || _state == State.DownloadingMusic)
+                {
+                    _received = (long)st["received"];
+                    long t = (long)st["total"];
+                    if (t > 0) _total = t;   // (until GitHub's answer starts, the size from the release list stands)
+                }
                 return;
             }
             int job = _job;
