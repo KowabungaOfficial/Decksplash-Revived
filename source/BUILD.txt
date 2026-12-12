@@ -90,6 +90,20 @@ art/      Python 3 scripts (numpy + Pillow) that draw res/: make_glyphs.py (butt
           made (see the README.txt there); logo_edit.py / logo_masks.py there replace the real
           company logos on eight decks with original emblems (1.9.1). art/loading/ makes the
           loading pictures of the custom maps.
+          1.9.22: art/tex/ draws the ten maps' PBR texture sets (tileable albedo, normal map,
+          mask map R metal / G occlusion / B smoothness, glow): texlib.py is the shared kit
+          (spectral noise, Voronoi, planks, blocks, tiles, terrazzo, marble, plaster, foliage,
+          metals, splatter); one script per map (lagoon.py, sandcastle.py, courtyard.py,
+          orrery.py, gearworks.py, bedroom.py, moon.py, strip.py, prism.py, trinity.py) writes
+          NAME_a/_n/_m/_e.jpg (set DSR_TEX_OUT for the folder). pack_maps.py copies the sets
+          the maps use into files/Decksplash_Data/DSR/maps (mask maps at half size); the
+          installer copies that folder into the game. Needs numpy, scipy, opencv-python.
+          art/cinematic/ made the 1.9.22 loading pictures: render2.html is a three.js PBR
+          renderer for the maps as exported by the map preview tool (sun shadows, ACES, bloom,
+          depth of field, a lens pass), with the game's board (deck, trucks and wheels exported
+          from the game by export_truck.py) and the game's paint splat sprites (dump_tex.py);
+          cine.py sets up each map's shot; shoot2.js renders it in headless Chromium. Then
+          art/loading/make_loading.py frames them like the game's own loading pictures.
 res/      The images embedded in DeckSplashRevival.dll.
 tests/online  Tests for mod/Net with the game's real Photon client library (Photon3Unity3D.dll)
           talking to the match server over TCP: rooms, invite codes, events and caching,
@@ -107,6 +121,7 @@ tests/updater (1.9.19) UPDATE NOW end to end outside the game: the mod's real Up
           it is at the top of updater-tests.csproj.
 tests/maps    Geometry checks for every custom map (spawns on the ground, landing zone on a surface,
           nothing rideable out of bounds, paint area inside the game's paint grid):  dotnet run
+          (1.9.22: also builds the set dressing in mod/MapProps.cs)
 tools/strip   1.9.21: how The Strip's whitebox (level8) became res/map_strip.bin (see its README.txt).
 tests/boards  Checks the 1.9 board items against the INSTALLED mod (the item list, ids, names,
           rarities, piece and thumbnail paths, every embedded picture, and that the embedded

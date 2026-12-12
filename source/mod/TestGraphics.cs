@@ -98,6 +98,7 @@ namespace DeckSplashRevival
             SetUpProbe(probe, game);
             var beh = game.GetComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>();
             UnityEngine.PostProcessing.PostProcessingProfile plainProfile = null;
+            Texture2D plainMsaa = null;
             if (beh != null && beh.Profile != null && beh.Profile.UnityProfile() != null)
             {
                 plainProfile = UnityEngine.Object.Instantiate(beh.Profile.UnityProfile());
@@ -108,6 +109,7 @@ namespace DeckSplashRevival
                 for (int i = 0; i < 3; i++) yield return null;
                 Texture2D post = null;
                 yield return Grab(ProbeRect(), t => post = t);
+                plainMsaa = post;
                 int postSteps = GreySteps(post);
                 Check(postSteps >= 4, "MSAA 8x still smooths the edges after the game's post-processing (" + postSteps + " grey steps)");
             }
@@ -136,6 +138,18 @@ namespace DeckSplashRevival
                     }
                 Check(n > 0 && bright * 20 < n, "ambient occlusion with MSAA 8x keeps the picture: the black background stays black ("
                       + bright + " of " + n + " background points bright; it used to come out white)");
+                // 1.9.22: ...and the white triangle stays white (1.9.20's way came out black)
+                int lit = 0, litPlain = 0, m = 0;
+                Color32[] plainPx = plainMsaa != null ? plainMsaa.GetPixels32() : null;
+                for (int y = h / 6; y < h * 5 / 6; y += 3)
+                    for (int x = w / 5; x < w * 4 / 5; x += 3)
+                    {
+                        m++;
+                        if (px[y * w + x].r > 200) lit++;
+                        if (plainPx != null && plainPx.Length == px.Length && plainPx[y * w + x].r > 200) litPlain++;
+                    }
+                Check(lit > 0 && (plainPx == null || lit * 10 >= litPlain * 8), "...and the white triangle stays white (" + lit + " white points with the shading on, "
+                      + (plainPx != null ? litPlain + " without" : "no picture without") + "; 1.9.20's way came out black)");
                 Check(MsaaAo.Composited > before, "...the shading is multiplied into the finished picture (" + (MsaaAo.Composited - before) + " frames"
                       + (MsaaAo.LastProblem != null ? "; problem: " + MsaaAo.LastProblem : "") + ")");
                 PostFx.TestPlain = false; PostFx.TestAo = -1;

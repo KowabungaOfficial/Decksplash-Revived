@@ -155,47 +155,53 @@ selection. Match settings are also available in DeckSplashRevival.ini.
 MAPS
 =======
 
-Ten new arenas supplement the original maps. Each uses assets from an existing
-arena, custom textures styled to match the game's brush-stroke visuals, and a
-Splatoon-inspired layout with mirrored halves, opposing team bases and a
-central contested area.
+Ten new arenas supplement the original maps. Each is set in one of the game's
+arenas with its own PBR materials (none of the game's textures on floors, ramps,
+decks and walls), themed set dressing and a Splatoon-inspired layout with mirrored
+halves, opposing team bases and a central contested area.
 
   CORAL LAGOON (Beach)
   A sunken mosaic bowl surrounded by a quarter-pipe boardwalk, with a central
-  volcano, funboxes, kickers and ledges. Features nailed wooden planks,
-  sandstone planters and skatepark concrete.
+  volcano, funboxes, kickers and ledges. A glass mosaic pool floor, teak boardwalk,
+  reef stone, coral gardens, giant clams, lifeguard towers, umbrellas, surfboards
+  and tiki torches.
   Landing zone: volcano.
 
   SANDCASTLE (Beach)
   A three-tier sandcastle surrounded by a moat, with banked tiers, grindable
-  turrets and gap kickers. Features boardwalk planks, sandstone planters and
-  concrete ledges.
+  turrets and gap kickers. Packed and wet sand, sand bricks, moat water, corner
+  keeps with flags, gatehouses, buckets, spades and crabs.
   Landing zone: castle tower.
 
   POOL COURTYARD (Plaza)
   Yellow and blue courtyards separated by a deep, empty tiled pool, with
-  pyramids, a manual pad, long rails, sandstone walls and concrete ledges.
+  pyramids, a manual pad and long rails. A Mediterranean villa: travertine,
+  terracotta, stucco, mosaic tiles, loggias, bougainvillea pergolas and cypresses.
   Landing zone: pool bottom.
 
   ORRERY (Observatory)
   A circular track beneath rotating planets, with a glowing sun bowl, orbit
-  rails, kickers and navy floor panels with brass seams and faint stars.
+  rails and kickers. Star-chart enamel, walnut parquet, brass, a glowing sun in an
+  armillary cage, telescopes and globes.
   Landing zone: sun bowl.
 
   GEARWORKS (Quadrant)
-  An octagonal gear pit inside a clock, with raised terraces, brass quarter-pipes,
-  boost-strip lanes and steel tread plates with brass bolts.
+  An octagonal gear pit inside a clock, with raised terraces, brass quarter-pipes
+  and boost-strip lanes. Riveted tread plate, blued steel, a clock dial in the pit,
+  gear trains, copper pipes and a pendulum.
   Landing zone: gear hub.
 
   PAINTER'S BEDROOM (Plaza)
   Skate at 1:20 scale on a paint-spattered drop cloth on an artist's bedroom floor,
   with giant art portfolios as team bases, a paint palette, books, brushes as rails
-  and the room towering around you.
+  and the room towering around you: oak floorboards, botanical wallpaper, a patchwork
+  quilt and a kilim rug.
 
   LUNAR BOWLS (Beach)
   Skate the Moon: the floor of a huge crater with smaller craters as bowls, launch
-  ramps, pipeline rails, a lunar lander and a rover, under a black sky with Earth
-  over the horizon.
+  ramps, pipeline rails, a lunar lander and a rover, under the Milky Way with Earth
+  over the horizon. Regolith with boot prints and rover tracks, gold foil and solar
+  panels.
 
 The game also had three maps its developers never finished (their loading pictures
 said "under construction"). They are now finished:
@@ -203,26 +209,28 @@ said "under construction"). They are now finished:
   THE STRIP (Plaza)
   The developers' own layout, kept as they built it: two long lanes that dip and
   climb, raised walkways, wall rides under glass, sky grinds and glass-roofed end
-  bowls as team bases. It was a bare grey test level floating in the sky; now it has
-  real materials and stands on the Punchbowl Plaza island.
+  bowls as team bases. It was a bare grey test level floating in the sky; now it is
+  a neon grid world with glowing floors and grinds, data towers and light trails.
   Landing zone: the raised centre.
 
   PRISM (Plaza)
-  Built from its loading picture: a raised green triangle with team bases in two
-  corners, wall-ride panels, billboards behind pillars and a round bowl deck.
+  Built from its loading picture: a raised triangle with team bases in two corners,
+  wall-ride panels, billboards behind pillars and a round bowl deck - a space station
+  deck adrift in a nebula, with a crystal prism and a ringed planet.
   Landing zone: the pyramid in the middle.
 
   TRINITY (Beach)
-  Built from its loading picture: a round red arena with three raised bowl
-  platforms (yellow, blue and green walls) and wall-ride panels.
+  Built from its loading picture: a round arena with three raised bowl platforms
+  and wall-ride panels, set up as a paint-sport game show with grandstands full of
+  fans, scoreboards and a lighting rig.
   Landing zone: the drum in the middle.
 
 All ten maps support offline play, online multiplayer, bots and Free Skate.
 Painting, minimaps, spawns, out-of-bounds detection and mid-match landing zones
 are supported. The map name appears during loading.
 
-The "map previews" folder contains overhead views with spawn points and landing
-zones marked by coloured posts, and the loading pictures; "board previews" shows the
+The "map previews" folder has each map's loading picture with two views of the map,
+and all the loading pictures together; "board previews" shows the
 new decks, trucks and wheels. Previews are rendered outside the game, so
 lighting may differ.
 

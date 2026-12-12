@@ -64,6 +64,33 @@ namespace DeckSplashRevival.MapGen
     }
 
     /// <summary>Triangles for one material slot.</summary>
+    /// <summary>1.9.22: a rotation (columns are where x, y and z go).</summary>
+    public struct M3
+    {
+        public V3 X, Y, Z;
+        public M3(V3 x, V3 y, V3 z) { X = x; Y = y; Z = z; }
+        public V3 Mul(V3 v) { return X * v.x + Y * v.y + Z * v.z; }
+        public static M3 Identity { get { return new M3(new V3(1, 0, 0), new V3(0, 1, 0), new V3(0, 0, 1)); } }
+        public static M3 operator *(M3 a, M3 b) { return new M3(a.Mul(b.X), a.Mul(b.Y), a.Mul(b.Z)); }
+        /// <summary>Yaw about y (V2.Dir convention: 0 = +z, 90 = +x), then pitch about the new x, then roll about z; degrees.</summary>
+        public static M3 Euler(float yaw, float pitch = 0, float roll = 0)
+        {
+            double y = yaw * Math.PI / 180, p = pitch * Math.PI / 180, r = roll * Math.PI / 180;
+            M3 Y = new M3(new V3((float)Math.Cos(y), 0, -(float)Math.Sin(y)), new V3(0, 1, 0), new V3((float)Math.Sin(y), 0, (float)Math.Cos(y)));
+            M3 P = new M3(new V3(1, 0, 0), new V3(0, (float)Math.Cos(p), (float)Math.Sin(p)), new V3(0, -(float)Math.Sin(p), (float)Math.Cos(p)));
+            M3 R = new M3(new V3((float)Math.Cos(r), (float)Math.Sin(r), 0), new V3(-(float)Math.Sin(r), (float)Math.Cos(r), 0), new V3(0, 0, 1));
+            return Y * P * R;
+        }
+        /// <summary>Turns +y onto 'up' (shortest way), then yaws about it.</summary>
+        public static M3 UpYaw(V3 up, float yaw)
+        {
+            V3 u = up.Norm;
+            V3 f = Math.Abs(u.y) > 0.99f ? new V3(0, 0, 1) : V3.Cross(new V3(1, 0, 0), u).Norm;
+            V3 x = V3.Cross(u, f).Norm; f = V3.Cross(x, u).Norm;
+            return new M3(x, u, f) * Euler(yaw);
+        }
+    }
+
     public sealed class Batch
     {
         public readonly List<V3> P = new List<V3>();
@@ -619,6 +646,71 @@ namespace DeckSplashRevival.MapGen
         }
 
         /// <summary>Square-ish beam between two points (furniture legs, easel struts): width w across, thickness h.</summary>
+        /// <summary>1.9.22: a surface of revolution about the local y axis through c. prof = (radius, height) from bottom
+        /// to top; normals face away from the axis (towards it when inward). uLen: texture length once round (default: the
+        /// circumference at the widest radius).</summary>
+        public void Lathe(string slot, V3 c, IList<V2> prof, int segs, bool inward = false, float uLen = -1f, float a0 = 0, float a1 = 360)
+        {
+            int nv = prof.Count, nu = segs + 1;
+            if (nv < 2) return;
+            float rMax = 0; foreach (V2 q in prof) rMax = Math.Max(rMax, q.x);
+            if (uLen <= 0) uLen = (float)(2 * Math.PI * rMax * (a1 - a0) / 360.0);
+            float[] vAcc = new float[nv];
+            for (int j = 1; j < nv; j++) vAcc[j] = vAcc[j - 1] + (prof[j] - prof[j - 1]).Len;
+            V3[,] pos = new V3[nu, nv]; V3[,] nrm = new V3[nu, nv]; V2[,] uv = new V2[nu, nv];
+            for (int i = 0; i < nu; i++)
+            {
+                double ang = (a0 + (a1 - a0) * i / segs) * Math.PI / 180.0;
+                V3 rad = new V3((float)Math.Sin(ang), 0, (float)Math.Cos(ang));
+                for (int j = 0; j < nv; j++)
+                {
+                    V2 t = prof[Math.Min(j + 1, nv - 1)] - prof[Math.Max(j - 1, 0)];
+                    V2 n2 = new V2(t.y, -t.x);
+                    float l = n2.Len; n2 = l > 1e-6f ? n2 * (1f / l) : new V2(1, 0);
+                    V3 n = rad * n2.x + new V3(0, n2.y, 0);
+                    pos[i, j] = c + rad * prof[j].x + new V3(0, prof[j].y, 0);
+                    nrm[i, j] = inward ? -n : n;
+                    uv[i, j] = new V2(uLen * i / segs, vAcc[j]);
+                }
+            }
+            Grid(slot, pos, nrm, uv, false);
+        }
+
+        /// <summary>1.9.22: a ring around the local y axis (lifebuoys, armillary rings, tyres). uLen: texture length once round.</summary>
+        public void Torus(string slot, V3 c, float R, float r, int segU, int segV, float uLen = -1f, float a0 = 0, float a1 = 360)
+        {
+            if (uLen <= 0) uLen = (float)(2 * Math.PI * R * (a1 - a0) / 360.0);
+            V3[,] pos = new V3[segU + 1, segV + 1]; V3[,] nrm = new V3[segU + 1, segV + 1]; V2[,] uv = new V2[segU + 1, segV + 1];
+            for (int i = 0; i <= segU; i++)
+            {
+                double a = (a0 + (a1 - a0) * i / segU) * Math.PI / 180.0;
+                V3 rad = new V3((float)Math.Sin(a), 0, (float)Math.Cos(a));
+                for (int j = 0; j <= segV; j++)
+                {
+                    double b = 2 * Math.PI * j / segV;
+                    V3 n = rad * (float)Math.Cos(b) + new V3(0, (float)Math.Sin(b), 0);
+                    pos[i, j] = c + rad * R + n * r;
+                    nrm[i, j] = n;
+                    uv[i, j] = new V2(uLen * i / segU, (float)(r * b));
+                }
+            }
+            Grid(slot, pos, nrm, uv, false);
+        }
+
+        /// <summary>1.9.22: a flat shape seen from both sides (flags, leaves, fins).</summary>
+        public void TwoSided(string slot, IList<V3> pts, V3 normal)
+        {
+            Poly(slot, pts, normal, false);
+            List<V3> rev = new List<V3>(pts); rev.Reverse();
+            Poly(slot, rev, -normal, false);
+        }
+
+        /// <summary>1.9.22: a ring sector block around the local origin (merlons, crowns), outer/inner walls, top and ends.</summary>
+        public void RingDeckLocal(string slot, float rIn, float rOut, float a0, float a1, int segs, float y0, float y1)
+        {
+            RingDeck(slot, slot, new V2(0, 0), rIn, rOut, a0, a1, segs, y0, y1, false, true, true);
+        }
+
         public void Beam(string slot, V3 a, V3 b, float w, float h)
         {
             V3 t = (b - a).Norm;
@@ -715,6 +807,32 @@ namespace DeckSplashRevival.MapGen
             Batch bt = Get(slot, solid);
             int ia = bt.Add(X.P(a), X.D(na).Norm, ua), ib = bt.Add(X.P(b), X.D(nb).Norm, ub), ic = bt.Add(X.P(c), X.D(nc).Norm, uc);
             bt.Tri(ia, ib, ic);
+        }
+
+        /// <summary>1.9.22: copies another Geo's surfaces in, turned by 'rot', scaled and moved to 'pos' (local coords,
+        /// then this Geo's own placement). solid: rendered and collided; otherwise render only. Paint goes along if 'paint'.</summary>
+        public void Append(Geo src, V3 pos, M3 rot, float scale = 1f, bool solid = false, bool paint = false)
+        {
+            foreach (var group in new[] { src.Solid, src.Decor })
+                foreach (KeyValuePair<string, Batch> kv in group)
+                {
+                    Batch from = kv.Value;
+                    Batch to = Get(kv.Key, solid);
+                    for (int t = 0; t < from.T.Count; t += 3)
+                    {
+                        int[] ids = new int[3];
+                        for (int k = 0; k < 3; k++)
+                        {
+                            int i = from.T[t + k];
+                            V3 p = X.P(pos + rot.Mul(from.P[i] * scale)), n = X.D(rot.Mul(from.N[i])).Norm;
+                            ids[k] = to.Add(p, n, from.UV[i] * scale);
+                        }
+                        to.Tri(ids[0], ids[1], ids[2]);
+                    }
+                }
+            if (paint)
+                for (int t = 0; t < src.Paint.T.Count; t += 3)
+                    RawPaint(pos + rot.Mul(src.Paint.P[src.Paint.T[t]] * scale), pos + rot.Mul(src.Paint.P[src.Paint.T[t + 1]] * scale), pos + rot.Mul(src.Paint.P[src.Paint.T[t + 2]] * scale));
         }
 
         public void RawBlocker(V3 a, V3 b, V3 c)

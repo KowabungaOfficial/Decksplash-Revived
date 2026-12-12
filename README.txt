@@ -42,31 +42,83 @@ NEW IN 1.9.22
     and climb, raised walkways down the middle, a raised centre with a quarter-pipe at
     each side, wall rides under glass, grinds along the walls and walkways, rails high up
     on the glass ("sky grinds"), U-bend grinds at both ends, round end bowls with glass
-    roofs (the team bases: yellow and blue walls), their boosts, spawns, paint area and
-    out-of-bounds. Finished: real materials instead of the grey grid (tiles, concrete
-    walkways, stone walls, painted team walls, metal beams, see-through glass), the cross
-    beams the developers had switched off now hold up the sky grinds, walls down to the
-    ground where the test level stopped in mid-air, and it stands on the Punchbowl Plaza
-    island on a sand bank with palms. 6% shorter than the test level so all of it counts
-    for painting (the game's paint grid is 128 m; the test level was 135 m long).
-  - PRISM: built from its picture - a raised green triangle on the Plaza island. The team
-    bases are its two back corners (a round pad with a grind round its edge - the
-    picture's red circles); dark wall-ride panels along the back with a rail in front;
-    team-coloured billboards behind black pillars along the two long sides; a round bowl
-    deck with orange walls in the far corner; a three-sided pyramid in the middle (the
-    landing zone is on top); kickers, humps, ledges and rails between.
-  - TRINITY: built from its picture - a round red arena on the beach with three raised
-    bowl platforms, each with a tall coloured wall round its outer side and a ramp down
-    to the floor: yellow (team 1's base), blue (team 2's) and green at the back; a mound
-    in the middle with a drum on top (grind round it, landing zone above it), grind rings
-    round the middle, and yellow and blue wall-ride panels between the platforms.
+    roofs (the team bases), their boosts, spawns, paint area and out-of-bounds. Finished
+    as a neon grid world: dark glossy panels with glowing grid lines, circuit-traced
+    walkways, neon bands along the walls, glowing grinds, orange and blue glowing team
+    bowls, a grid plain to the horizon under a night sky, a ring of data towers, light
+    pylons along the lanes, light trails racing across the plain and halo rings over the
+    end bowls. The cross beams the developers had switched off now hold up the sky grinds,
+    and walls go down to the ground where the test level stopped in mid-air. 6% shorter
+    than the test level so all of it counts for painting (the game's paint grid is 128 m;
+    the test level was 135 m long).
+  - PRISM: built from its picture - a raised triangle, now a space station deck adrift in
+    a nebula. The team bases are its two back corners (a round pad with a grind round its
+    edge - the picture's red circles); dark wall-ride panels along the back with a rail in
+    front; holographic team billboards behind pillars along the two long sides; a round
+    bowl deck with glowing amber energy walls in the far corner; a three-sided pyramid in
+    the middle (the landing zone is on top) with a crystal prism floating over it in
+    rainbow rings; kickers, humps, ledges and rails between. Under the deck: a hull with
+    glowing thrusters, docking trusses with beacons, and a ringed gas giant in the sky.
+  - TRINITY: built from its picture - a round arena with three raised bowl platforms, each
+    with a tall coloured wall round its outer side and a ramp down to the floor: orange
+    (team 1's base), blue (team 2's) and green at the back; a mound in the middle with a
+    drum on top (grind round it, landing zone above it), grind rings round the middle, and
+    wall-ride panels between the platforms. Set up as a paint-sport game show on the beach:
+    a glossy stage floor with a splat-burst graphic, LED decks, three grandstands full of
+    fans, scoreboards on truss towers, a lighting ring with spotlights and banners.
   Like the other new maps they work offline and online (bots too) with painting, the
-  minimap, spawns, out-of-bounds and the mid-match landing zone. "map previews" has an
-  overview of each (drawn outside the game) and all ten new maps' loading pictures.
+  minimap, spawns, out-of-bounds and the mid-match landing zone.
   Match Settings > Maps: Classic Maps Only is now the game's four finished arenas (the
   grey Strip used to count as one); a saved choice that names The Strip still works.
+* ALL TEN NEW MAPS REBUILT TO LOOK MUCH BETTER. Every map has its own materials now (none
+  of the game's textures on the floors, ramps, decks and walls): proper surface detail,
+  bumps and shine, and new set dressing that fits its theme. Nothing about how they play
+  changed (same layout, spawns, boosts and grinds).
+  - CORAL LAGOON: a pool-floor glass mosaic, bleached teak boardwalk, reef limestone walls,
+    seafoam terrazzo ramps, fish-scale and blue swirl team mosaics. Staghorn, brain and fan
+    corals and tube sponges in the planters, giant clams and starfish, a lifeguard tower
+    behind each base, bunting across the bases, umbrellas, loungers, surfboards and tiki
+    torches round the boardwalk.
+  - SANDCASTLE: packed and wet sand, moulded sand bricks, a pebble mosaic courtyard, a
+    shell-studded tower top, a driftwood boardwalk and beach-towel team bases. Water in the
+    moat, four big corner keeps with drip-sand roofs and flags, a crenellated gatehouse
+    behind each base, buckets, spades, a beach ball, scallops, crabs, driftwood and
+    windbreaks.
+  - POOL COURTYARD: a Mediterranean villa - travertine paving, terracotta tiles, white
+    stucco, polished plaster ramps, an aqua mosaic pool with lane lines, green zellige
+    bands, patterned cement-tile team bases, marble manual pads and steel rails. An arcaded
+    loggia and a bougainvillea pergola at each base, rows of cypress trees, potted agaves,
+    pool ladders, parasols and loungers.
+  - ORRERY: an antique brass orrery - a navy enamel star chart floor with gold
+    constellations, walnut parquet with brass inlay, engine-turned brass, a hammered gold
+    sun bowl with a sunburst floor, cloisonne enamel team balconies. A glowing sun hangs
+    over the bowl in an armillary cage; armillary spheres, telescopes, globes and brass
+    lamps round the rim.
+  - GEARWORKS: inside the clock - riveted tread plate, heat-blued steel transitions,
+    riveted brass, cast-iron gear grating, copper and cobalt team decks, and a white
+    enamel clock dial with Roman numerals at the bottom of the pit. Gear trains behind the
+    bases and under the corners, copper steam pipes, a pendulum over the dial and hoist
+    chains.
+  - PAINTER'S BEDROOM: a cotton drop cloth covered in real paint splatter, honey oak
+    floorboards, botanical wallpaper, a patchwork quilt, mahogany furniture, cloth-bound
+    books, glossy wet paint, gilt frames and a kilim rug.
+  - LUNAR BOWLS: powdery regolith with tiny craters, boot prints and rover tracks, rocky
+    crater rims, basalt boulders, white spacecraft panels, anti-slip ramps, crinkled gold
+    foil, solar cells, a Milky Way sky, a new Earth, and a supply dump of cargo crates and
+    foil-wrapped tanks by each habitat.
+  The textures are installed in Decksplash_Data\DSR\maps (about 54 MB); the uninstaller
+  removes that folder.
+* NEW LOADING PICTURES for all ten new maps: action shots like the game's own - a board
+  mid-trick close to the camera, paint splashing and trails, speed lines, depth of field.
+  Made with the game's own boards and paint splat sprites. Free Skate's map grid shows them
+  too.
 * Free Skate's map grid is five across now, so all 13 maps fit on one page (LB / RB turn
-  the page if there are ever more than 15).
+  the page if there are ever more than 15). Fixed: the old green background no longer
+  shows beside the grid, the tiles' corners now match the rounded selection outline, and
+  the Random tile shows its "?".
+* Fixed: with MSAA (anti-aliasing) and Ambient Occlusion both on, the screen went black
+  (1.9.20's fix for the white-texture problem). The occlusion is now multiplied onto the
+  picture by the game's own shader pass, which works with MSAA.
 * Online: 1.9.22 plays with 1.9.22.
 
 
