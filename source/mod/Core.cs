@@ -141,7 +141,9 @@ namespace DeckSplashRevival
         public static float MenuCameraDistance = 1.35f;   // how far back that view is, times the camera's usual distance
         public static bool Vignette = true;
         public static bool ColorGrading = true;      // 1.9.13 (the game's colour look: tone mapping, white balance, saturation)
-        public static int Msaa = 0;                  // 1.9.14: 0 (off), 2, 4 or 8 samples
+        public static int Smaa = 0;                  // 1.9.23: 0 (off), 1 Low, 2 Medium, 3 High, 4 Ultra
+        public static int Fxaa = 0;                  // 1.9.23: FXAA's level 0-5 (Off, Very Low .. Very High) - with TAA on too
+        public static int RenderScale = 100;         // 1.9.23: 100 - 200 (%), in steps of 10
         public static bool CheckForUpdates = true;   // 1.9.16: ask GitHub for a newer release at start (UPDATE NOW)
         public static float TaaSharpness = 0.3f;     // 1.9.14: TAA's sharpen, 0-3 (0.3 = the game's)
         public static int FrameRateLimit = -1;     // 0 = unlimited; -1 = not chosen yet (set on first start)
@@ -246,7 +248,10 @@ namespace DeckSplashRevival
                 case "musicfolder": MusicFolder = val; break;
                 case "windowmode": WindowMode = val; break;
                 case "settingsversion": _sawSettingsVersion = true; _settingsVersion = val; break;
-                case "msaa": Msaa = ParseInt(val, Msaa); break;
+                case "msaa": _oldMsaa = ParseInt(val, 0); break;      // 1.9.14 - 1.9.22 (MSAA is gone: see Normalize)
+                case "smaa": Smaa = ParseInt(val, Smaa); _sawSmaa = true; break;
+                case "fxaa": Fxaa = ParseInt(val, Fxaa); break;
+                case "renderscale": RenderScale = ParseInt(val.TrimEnd('%', ' '), RenderScale); break;
                 case "checkforupdates": CheckForUpdates = ParseBool(val, CheckForUpdates); break;
                 case "taasharpness": TaaSharpness = ParseFloat(val, TaaSharpness); break;
                 case "fieldofview": FieldOfView = ParseInt(val, Mathf.RoundToInt(FieldOfView)); break;
@@ -298,7 +303,13 @@ namespace DeckSplashRevival
             if (Util.Blank(ButtonPrompts)) ButtonPrompts = "Auto";
             if (Util.Blank(MusicFolder)) MusicFolder = "Music";
             FieldOfView = Mathf.Clamp(Mathf.Round(FieldOfView), FovMin, FovMax);
-            Msaa = MsaaSamples(Msaa);
+            // 1.9.23: MSAA is gone; an ini that had it on (and no SMAA line yet) gets SMAA High, the closest look
+            int smaa = SmaaFromOldMsaa(Smaa, _oldMsaa, _sawSmaa);
+            if (smaa != Smaa) { Smaa = smaa; Log.Info("Settings: MSAA " + _oldMsaa + "x is gone in 1.9.23 - SMAA High instead"); }
+            _oldMsaa = 0; _sawSmaa = false;
+            Smaa = Mathf.Clamp(Smaa, 0, 4);
+            Fxaa = Mathf.Clamp(Fxaa, 0, 5);
+            RenderScale = DeckSplashRevival.RenderScale.Clamp(RenderScale);
             TaaSharpness = Mathf.Clamp(Mathf.Round(TaaSharpness * 10f) / 10f, 0f, 3f);
             if (!Util.Blank(WindowMode)) WindowMode = Display.Name(Display.Parse(WindowMode));
         }
@@ -352,14 +363,10 @@ namespace DeckSplashRevival
 
         public const float FovMin = 45f, FovMax = 120f;
 
-        /// <summary>MSAA sample counts the setting allows: 0 (off), 2, 4, 8.</summary>
-        public static int MsaaSamples(int v)
-        {
-            if (v >= 8) return 8;
-            if (v >= 4) return 4;
-            if (v >= 2) return 2;
-            return 0;
-        }
+        static int _oldMsaa;
+        static bool _sawSmaa;
+        /// <summary>1.9.23: an ini with MSAA on (2x - 8x) and no SMAA line yet gets SMAA High; otherwise SMAA as it is.</summary>
+        public static int SmaaFromOldMsaa(int smaa, int oldMsaa, bool sawSmaa) { return !sawSmaa && oldMsaa >= 2 ? 3 : smaa; }
 
         /// <summary>The Window Mode after updating: Fullscreen from a file older than 1.9.12 becomes Windowed.</summary>
         public static string WindowModeAfterUpdate(string mode, bool olderFile)
@@ -411,8 +418,15 @@ namespace DeckSplashRevival
                 sb.AppendLine("; own settings and are kept with its other video settings, not here.");
                 sb.AppendLine("; ColorGrading: the game's colour look (tone mapping, white balance, saturation). Off = plain colours.");
                 sb.AppendLine("ColorGrading=" + B(ColorGrading));
-                sb.AppendLine("; MSAA: multisample anti-aliasing, 0 (off), 2, 4 or 8. On, the game draws in forward rendering, which MSAA needs.");
-                sb.AppendLine("MSAA=" + Msaa);
+                sb.AppendLine("; Anti-aliasing (also in Options > Video): TAA (on / off) is the game's own setting, kept with its video settings.");
+                sb.AppendLine("; FXAA: 0 (off), 1 Very Low .. 5 Very High - alone (the game's own) or on top of TAA. SMAA: edge anti-aliasing after the");
+                sb.AppendLine("; game's post-processing, 0 (off), 1 Low, 2 Medium, 3 High, 4 Ultra. Any of the three can go together; they only");
+                sb.AppendLine("; smooth edges, the game's lighting and colours stay as made.");
+                sb.AppendLine("FXAA=" + Fxaa);
+                sb.AppendLine("SMAA=" + Smaa);
+                sb.AppendLine("; RenderScale: the world drawn at 100 - 200% of the screen's size and shrunk to fit (supersampling): smoother edges and");
+                sb.AppendLine("; finer detail, same look; costs graphics card power (200% draws four times the pixels). The menus and HUD stay sharp.");
+                sb.AppendLine("RenderScale=" + RenderScale);
                 sb.AppendLine("; TAASharpness: how much TAA sharpens its picture, 0-3 (0.3 = the game's). TAA itself is in Options > Video.");
                 sb.AppendLine("TAASharpness=" + TaaSharpness.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
                 sb.AppendLine("; Vignette: the darker screen edges (also the darker edges painted on the match screen).");
@@ -709,7 +723,8 @@ namespace DeckSplashRevival
             if (TestDriver.Active) TestDriver.Tick();
             try { Menu.Tick(); } catch (Exception e) { Log.Exception("Menu.Tick", e); }
             try { PostFx.Tick(); } catch (Exception e) { Log.Exception("PostFx.Tick", e); }
-            try { Msaa.Tick(); } catch (Exception e) { Log.Exception("Msaa.Tick", e); }
+            try { Smaa.Tick(); } catch (Exception e) { Log.Exception("Smaa.Tick", e); }
+            try { DeckSplashRevival.RenderScale.Tick(); } catch (Exception e) { Log.Exception("RenderScale.Tick", e); }
             try { StartupLogo.Tick(); } catch (Exception e) { Log.Exception("StartupLogo.Tick", e); }
             try { Updater.Tick(); } catch (Exception e) { Log.Exception("Updater.Tick", e); }
             try { SplitScreen.Tick(); } catch (Exception e) { Log.Exception("SplitScreen.Tick", e); }

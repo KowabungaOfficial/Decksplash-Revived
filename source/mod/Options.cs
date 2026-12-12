@@ -374,20 +374,22 @@ namespace DeckSplashRevival
 
         // ---------------- Video tab: anti-aliasing ----------------
         // TAA (on / off) and how much it sharpens, FXAA (the game's Anti Aliasing list without its TAA entry: Off, Very Low
-        // ... Very High) and MSAA (Off, 2x, 4x, 8x). TAA and FXAA are one setting in the game (its post-processing does one or
-        // the other), so switching one on switches the other off. MSAA can go with either.
+        // ... Very High), SMAA (1.9.23: Off, Low, Medium, High, Ultra - it took MSAA's place) and Render Scale (1.9.23:
+        // 100% - 200%). 1.9.23: any of TAA, FXAA and SMAA can go together. The game's own setting is one number (TAA, or an
+        // FXAA level); FXAA's level is also kept in the mod's settings (Config.Fxaa), and with TAA on the mod runs it on top.
         public const float DefaultSharpness = 0.3f;
         public static readonly string[] FxaaNames = { "Off", "Very Low", "Low", "Medium", "High", "Very High" };
-        public static readonly int[] MsaaChoices = { 0, 2, 4, 8 };
         static Toggle _taa;
-        static Slider _sharp;
-        static Dropdown _fxaa, _msaa;
+        static Slider _sharp, _scale;
+        static Dropdown _fxaa, _smaa;
         static bool _aaSync;
 
         /// <summary>The game's Anti Aliasing number from the TAA switch and the FXAA list.</summary>
         public static int AntiAliasingFrom(bool taa, int fxaa) { return taa ? PostFx.Taa : Mathf.Clamp(fxaa, 0, 5); }
-        /// <summary>The FXAA list's entry for the game's Anti Aliasing number (Off while TAA is on).</summary>
+        /// <summary>The FXAA level in the game's Anti Aliasing number (0 with TAA, or off).</summary>
         public static int FxaaEntry(int antiAliasing) { return antiAliasing >= 1 && antiAliasing <= 5 ? antiAliasing : 0; }
+        /// <summary>1.9.23: the FXAA list's entry: the game's FXAA level, or with TAA on, the level kept for on top of it.</summary>
+        public static int FxaaShown(int antiAliasing, int keptFxaa) { return antiAliasing == PostFx.Taa ? Mathf.Clamp(keptFxaa, 0, 5) : FxaaEntry(antiAliasing); }
         public static float SharpnessFromSlider(float v) { return Mathf.Round(Mathf.Clamp01(v) * 30f) / 10f; }
         public static float SliderFromSharpness(float f) { return Mathf.Clamp01(f / 3f); }
 
@@ -405,7 +407,7 @@ namespace DeckSplashRevival
             }
             finally { _aaSync = false; }
 
-            // TAA and its sharpness above FXAA, MSAA below it
+            // TAA and its sharpness above FXAA, SMAA and Render Scale below it
             Transform above = RowOf(data.TextureQualityDropdown.transform);
             Transform fxaaRow = RowOf(_fxaa.transform);
             GameObject taaRow = UnityEngine.Object.Instantiate(RowOf(data.BloomToggle.transform).gameObject, fxaaRow.parent, false);
@@ -417,44 +419,31 @@ namespace DeckSplashRevival
             MuteInspectorEvents(_taa.onValueChanged);
             _taa.onValueChanged.RemoveAllListeners();
 
-            GameObject sharpRow = UnityEngine.Object.Instantiate(RowOf(data.MusicSlider.transform).gameObject, fxaaRow.parent, false);
-            sharpRow.name = "DSR_TAASharpness";
-            sharpRow.transform.SetSiblingIndex(fxaaRow.GetSiblingIndex());
-            sharpRow.SetActive(true);
+            GameObject sharpRow = CloneSliderRow(data, "DSR_TAASharpness", fxaaRow.parent, fxaaRow.GetSiblingIndex());
             _sharp = sharpRow.GetComponentInChildren<Slider>(true);
-            // dressed like the Video rows (the Audio row it is copied from has a bigger label further right, and is lower)
-            try
-            {
-                Text videoLabel = RowOf(data.BloomToggle.transform).GetComponentsInChildren<Text>(true).FirstOrDefault(t => t.GetComponentInParent<Toggle>() == null || t.transform.parent == RowOf(data.BloomToggle.transform));
-                Text myLabel = sharpRow.GetComponentsInChildren<Text>(true).FirstOrDefault(t => t.GetComponentInParent<Slider>() == null);
-                if (videoLabel != null && myLabel != null)
-                {
-                    myLabel.fontSize = videoLabel.fontSize;
-                    myLabel.rectTransform.anchoredPosition = videoLabel.rectTransform.anchoredPosition;
-                    myLabel.rectTransform.sizeDelta = videoLabel.rectTransform.sizeDelta;
-                }
-                RectTransform srt = (RectTransform)_sharp.transform;
-                RectTransform dd = (RectTransform)data.TextureQualityDropdown.transform;
-                srt.anchoredPosition = new Vector2(dd.anchoredPosition.x, srt.anchoredPosition.y);
-                srt.sizeDelta = new Vector2(dd.sizeDelta.x, srt.sizeDelta.y);
-                LayoutElement le = sharpRow.GetComponent<LayoutElement>(), vle = RowOf(data.BloomToggle.transform).GetComponent<LayoutElement>();
-                if (le != null && vle != null) { le.minHeight = vle.minHeight; le.preferredHeight = vle.preferredHeight; le.minWidth = vle.minWidth; }
-            }
-            catch (Exception e) { Log.Exception("sharpness row look", e); }
             MuteInspectorEvents(_sharp.onValueChanged);
             _sharp.onValueChanged.RemoveAllListeners();
             _sharp.minValue = 0f; _sharp.maxValue = 1f; _sharp.wholeNumbers = false;
             Action<float> sharpLabel = f => SetLabel(sharpRow.transform, "TAA Sharpness: " + f.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                                                                        + (Mathf.Abs(f - DefaultSharpness) < 0.01f ? " (default)" : ""));
 
-            _msaa = CloneDropdownRow(screen, data, "MSAA Anti-Aliasing", fxaaRow);
+            // SMAA and Render Scale below FXAA
+            bool smaaOk = Smaa.Available;
+            _smaa = CloneDropdownRow(screen, data, smaaOk ? "SMAA Anti-Aliasing" : "SMAA Anti-Aliasing (unavailable)", fxaaRow);
             _aaSync = true;
             try
             {
-                _msaa.ClearOptions();
-                _msaa.AddOptions(MsaaChoices.Select(n => new Dropdown.OptionData(n == 0 ? "Off" : n + "x")).ToList());
+                _smaa.ClearOptions();
+                _smaa.AddOptions(Smaa.Names.Select(n => new Dropdown.OptionData(n)).ToList());
             }
             finally { _aaSync = false; }
+            Transform smaaRow = RowOf(_smaa.transform);
+            GameObject scaleRow = CloneSliderRow(data, "DSR_RenderScale", fxaaRow.parent, smaaRow.GetSiblingIndex() + 1);
+            _scale = scaleRow.GetComponentInChildren<Slider>(true);
+            MuteInspectorEvents(_scale.onValueChanged);
+            _scale.onValueChanged.RemoveAllListeners();
+            _scale.minValue = RenderScale.Min / RenderScale.Step; _scale.maxValue = RenderScale.Max / RenderScale.Step; _scale.wholeNumbers = true;
+            Action<int> scaleLabel = pct => SetLabel(scaleRow.transform, "Render Scale: " + pct + "%" + (pct == 100 ? " (default)" : ""));
 
             Action sync = null;
             sync = delegate
@@ -464,10 +453,12 @@ namespace DeckSplashRevival
                 {
                     int aa = video.CachedSettings.AntiAliasing;
                     _taa.isOn = aa == PostFx.Taa;
-                    _fxaa.value = FxaaEntry(aa); _fxaa.RefreshShownValue();
+                    _fxaa.value = FxaaShown(aa, Config.Fxaa); _fxaa.RefreshShownValue();
                     _sharp.value = SliderFromSharpness(Config.TaaSharpness); sharpLabel(Config.TaaSharpness);
-                    _msaa.value = Mathf.Max(0, Array.IndexOf(MsaaChoices, Config.MsaaSamples(Config.Msaa))); _msaa.RefreshShownValue();
+                    _smaa.value = Mathf.Clamp(Config.Smaa, 0, 4); _smaa.RefreshShownValue();
+                    _scale.value = RenderScale.Clamp(Config.RenderScale) / RenderScale.Step; scaleLabel(RenderScale.Clamp(Config.RenderScale));
                     SetRowEnabled(_sharp, _taa.isOn);
+                    SetRowEnabled(_smaa, smaaOk);
                 }
                 finally { _aaSync = false; }
             };
@@ -478,17 +469,30 @@ namespace DeckSplashRevival
                 SetRowEnabled(_sharp, aa == PostFx.Taa);
                 Pending.Mark("aa", 0, aa != video.CachedSettings.AntiAliasing, () => video.CachedSettings.AntiAliasing = aa, sync);
             };
+            Action<int> markFxaa = level => Pending.Mark("fxaa", 0, level != Config.Fxaa, () => Config.Fxaa = level, sync);
             _taa.onValueChanged.AddListener(on =>
             {
                 if (_aaSync || Pending.Reverting) return;
-                if (on && _fxaa.value != 0) { _aaSync = true; try { _fxaa.value = 0; _fxaa.RefreshShownValue(); } finally { _aaSync = false; } }
                 markAa(AntiAliasingFrom(on, _fxaa.value));
+                markFxaa(_fxaa.value);
             });
             _fxaa.onValueChanged.AddListener(i =>
             {
-                if (_aaSync || Pending.Reverting) return;
-                if (i > 0 && _taa.isOn) { _aaSync = true; try { _taa.isOn = false; } finally { _aaSync = false; } }
+                if (_aaSync || Pending.Reverting || i < 0 || i > 5) return;
                 markAa(AntiAliasingFrom(_taa.isOn, i));
+                markFxaa(i);
+            });
+            _smaa.onValueChanged.AddListener(i =>
+            {
+                if (_aaSync || Pending.Reverting || i < 0 || i > 4) return;
+                Pending.Mark("smaa", 0, i != Config.Smaa, () => Config.Smaa = i, sync);
+            });
+            _scale.onValueChanged.AddListener(v =>
+            {
+                int pct = RenderScale.Clamp(Mathf.RoundToInt(v) * RenderScale.Step);
+                scaleLabel(pct);
+                if (_aaSync || Pending.Reverting) return;
+                Pending.Mark("renderscale", 0, pct != Config.RenderScale, () => Config.RenderScale = pct, sync);
             });
             _sharp.onValueChanged.AddListener(v =>
             {
@@ -497,26 +501,53 @@ namespace DeckSplashRevival
                 if (_aaSync || Pending.Reverting) return;
                 Pending.Mark("taasharp", 0, Mathf.Abs(f - Config.TaaSharpness) > 0.01f, () => Config.TaaSharpness = f, sync);
             });
-            _msaa.onValueChanged.AddListener(i =>
-            {
-                if (_aaSync || Pending.Reverting || i < 0 || i >= MsaaChoices.Length) return;
-                int n = MsaaChoices[i];
-                Pending.Mark("msaa", 0, n != Config.MsaaSamples(Config.Msaa), () => Config.Msaa = n, sync);
-            });
             Pending.Register("aa", 0, sync);
+            Pending.Register("fxaa", 0, sync);
             Pending.Register("taasharp", 0, sync);
-            Pending.Register("msaa", 0, sync);
+            Pending.Register("smaa", 0, sync);
+            Pending.Register("renderscale", 0, sync);
 
             Splice(data.TextureQualityDropdown, new List<Selectable> { _taa, _sharp });
-            Splice(_fxaa, new List<Selectable> { _msaa });
-            Log.Info("Options: anti-aliasing rows (TAA, TAA Sharpness, FXAA, MSAA)");
+            Splice(_fxaa, new List<Selectable> { _smaa, _scale });
+            Log.Info("Options: anti-aliasing rows (TAA, TAA Sharpness, FXAA, SMAA" + (smaaOk ? "" : " - unavailable: " + Smaa.Unavailable) + ", Render Scale)");
         }
 
         /// <summary>The anti-aliasing rows (for the self-test).</summary>
         public static Toggle TaaToggle { get { return _taa; } }
         public static Slider SharpnessSlider { get { return _sharp; } }
         public static Dropdown FxaaDropdown { get { return _fxaa; } }
-        public static Dropdown MsaaDropdown { get { return _msaa; } }
+        public static Dropdown SmaaDropdown { get { return _smaa; } }
+        public static Slider RenderScaleSlider { get { return _scale; } }
+
+        /// <summary>A slider row dressed like the Video rows (copied from the Audio tab's music slider, whose label is bigger,
+        /// further right and lower), at index in parent.</summary>
+        static GameObject CloneSliderRow(OptionsScreenData data, string name, Transform parent, int index)
+        {
+            GameObject row = UnityEngine.Object.Instantiate(RowOf(data.MusicSlider.transform).gameObject, parent, false);
+            row.name = name;
+            row.transform.SetSiblingIndex(index);
+            row.SetActive(true);
+            Slider slider = row.GetComponentInChildren<Slider>(true);
+            try
+            {
+                Text videoLabel = RowOf(data.BloomToggle.transform).GetComponentsInChildren<Text>(true).FirstOrDefault(t => t.GetComponentInParent<Toggle>() == null || t.transform.parent == RowOf(data.BloomToggle.transform));
+                Text myLabel = row.GetComponentsInChildren<Text>(true).FirstOrDefault(t => t.GetComponentInParent<Slider>() == null);
+                if (videoLabel != null && myLabel != null)
+                {
+                    myLabel.fontSize = videoLabel.fontSize;
+                    myLabel.rectTransform.anchoredPosition = videoLabel.rectTransform.anchoredPosition;
+                    myLabel.rectTransform.sizeDelta = videoLabel.rectTransform.sizeDelta;
+                }
+                RectTransform srt = (RectTransform)slider.transform;
+                RectTransform dd = (RectTransform)data.TextureQualityDropdown.transform;
+                srt.anchoredPosition = new Vector2(dd.anchoredPosition.x, srt.anchoredPosition.y);
+                srt.sizeDelta = new Vector2(dd.sizeDelta.x, srt.sizeDelta.y);
+                LayoutElement le = row.GetComponent<LayoutElement>(), vle = RowOf(data.BloomToggle.transform).GetComponent<LayoutElement>();
+                if (le != null && vle != null) { le.minHeight = vle.minHeight; le.preferredHeight = vle.preferredHeight; le.minWidth = vle.minWidth; }
+            }
+            catch (Exception e) { Log.Exception(name + " row look", e); }
+            return row;
+        }
 
         // ---------------- General tab: Field of View ----------------
         static Slider AddFovSlider(OptionsScreenData data, Transform afterRow)
@@ -912,7 +943,7 @@ namespace DeckSplashRevival
                 VideoSettingsLoader loader = VideoLoader();
                 if (loader != null) PostFx.UseSettings(loader.CachedSettings);
                 PostFx.Changed();
-                Msaa.Apply();
+                RenderScale.Refresh();
             }
             catch (Exception e) { Log.Exception("apply effects", e); }
         }
@@ -927,8 +958,8 @@ namespace DeckSplashRevival
             switch (tab)
             {
                 case 0:
-                    Config.ColorGrading = true; Config.Vignette = true; Config.Msaa = 0; Config.TaaSharpness = DefaultSharpness;
-                    PostFx.Changed(); Msaa.Apply();
+                    Config.ColorGrading = true; Config.Vignette = true; Config.Smaa = 0; Config.Fxaa = 0; Config.RenderScale = 100; Config.TaaSharpness = DefaultSharpness;
+                    PostFx.Changed();
                     break;
                 case 2: Config.MyMusicVolume = 0.8f; Config.PlayMyMusic = true; Config.ShowSongNames = true; Config.ShuffleMusic = true; break;
                 case 3: Config.FieldOfView = 60f; Config.SkipTitleScreen = false; Config.StillMenuCamera = false; Config.SmoothMotion = true; StartupLogo.Sync("DEFAULTS"); break;

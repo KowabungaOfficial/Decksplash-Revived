@@ -86,6 +86,26 @@ namespace DeckSplashRevival
             return "Controller";
         }
 
+        /// <summary>Seconds a pad that was found and opened may go without joining before the log says so.</summary>
+        public const int WaitingSeconds = 5;
+
+        /// <summary>The log line for a pad that was found and opened but hasn't joined after WaitingSeconds: nothing has
+        /// come from it (raw 0), nothing that came could be read (read 0; unreadId is the last report's id), or its
+        /// sticks haven't been seen in the middle. Said once, so a pad that never joins doesn't go unmentioned.</summary>
+        public static string Waiting(PadKind kind, bool bluetooth, int raw, int read, int unreadId)
+        {
+            string who = NameOf(kind) + " (" + (bluetooth ? "Bluetooth" : "USB") + ")";
+            if (raw <= 0)
+                return "Controllers: " + who + " found, but nothing has come from it in " + WaitingSeconds + " seconds. It joins as soon as it sends"
+                    + " something: press a button on it. If it still doesn't join, turn it off and on again"
+                    + (bluetooth ? " (or remove it in Windows' Bluetooth settings and pair it again)" : " (or try another USB port or cable)");
+            if (read <= 0)
+                return "Controllers: " + who + " found and sending, but none of its " + raw + " reports could be read (last report id 0x"
+                    + (unreadId & 0xFF).ToString("X2") + "); the game's own controller support handles it";
+            return "Controllers: " + who + " found and sending, but its sticks haven't been seen in the middle yet. It joins once they"
+                + " are: let go of both sticks (a drifting stick can keep it from joining)";
+        }
+
         /// <summary>Reads one input report (r[0] is its id, n its length). inputLength is the device's input report
         /// length, which tells a Bluetooth DualSense's simple report (device length 78) from the USB one (64).
         /// False for reports that carry no input (replies, unknown modes) or are too short.</summary>
@@ -383,6 +403,7 @@ namespace DeckSplashRevival
         public HidPad Pad;              // main thread only
         public string Error;            // why reading stopped
         public bool StandIn;            // test 10's stand-in pads (named pipes): no DirectInput twin to take out
+        public bool ToldWaiting;        // main thread only: the log has said it was found but hasn't joined yet
 
         readonly int _inLen, _outLen;
         readonly bool _canWrite;
@@ -395,12 +416,16 @@ namespace DeckSplashRevival
         volatile bool _stop, _dead;
         PadState _state;
         bool _seenAtRest;
-        int _reports;
+        int _reports, _raw, _unreadId = -1;
 
         public bool Dead { get { return _dead; } }
         /// <summary>It has sent input, and been seen with its sticks in the middle.</summary>
         public bool Ready { get { lock (_lock) return _reports > 0 && _seenAtRest; } }
         public int Reports { get { lock (_lock) return _reports; } }
+        /// <summary>Every report that came from it, read or not.</summary>
+        public int RawReports { get { lock (_lock) return _raw; } }
+        /// <summary>The id of the last report that couldn't be read (-1: none).</summary>
+        public int UnreadId { get { lock (_lock) return _unreadId; } }
         public PadState Latest() { lock (_lock) return _state; }
 
         HidLink(Hid.Info info, PadKind kind, IntPtr h, bool canWrite)
@@ -454,9 +479,11 @@ namespace DeckSplashRevival
                     n = Math.Min(n, _inLen);
                     Marshal.Copy(_buf, report, 0, n);
                     PadState s;
-                    if (!PadReports.Read(Kind, report, n, _inLen, _range, out s)) continue;
+                    bool read = PadReports.Read(Kind, report, n, _inLen, _range, out s);
                     lock (_lock)
                     {
+                        _raw++;
+                        if (!read) { _unreadId = report[0]; continue; }
                         _state = s;
                         _reports++;
                         if (s.AtRest) _seenAtRest = true;
@@ -767,7 +794,15 @@ namespace DeckSplashRevival
                 }
                 if (l.Pad == null)
                 {
-                    if (!l.Ready) continue;
+                    if (!l.Ready)
+                    {
+                        if (!l.ToldWaiting && !l.StandIn && (DateTime.UtcNow - l.OpenedAt).TotalSeconds >= PadReports.WaitingSeconds)
+                        {
+                            l.ToldWaiting = true;
+                            Log.Info(PadReports.Waiting(l.Kind, l.Bluetooth, l.RawReports, l.Reports, l.UnreadId));
+                        }
+                        continue;
+                    }
                     l.Pad = new HidPad(l);
                     InControl.InputManager.AttachDevice(l.Pad);
                     Log.Info("Controllers: " + PadReports.NameOf(l.Kind) + " connected over " + (l.Bluetooth ? "Bluetooth" : "USB") + ", read directly");

@@ -25,6 +25,7 @@ if not exist "%BACKUP%\Assembly-CSharp.dll" (
 copy /y "%BACKUP%\Assembly-CSharp.dll" "%MANAGED%\Assembly-CSharp.dll" >nul
 if exist "%MANAGED%\DeckSplashRevival.dll" del /q "%MANAGED%\DeckSplashRevival.dll"
 if exist "%GAME%Decksplash_Data\Plugins\dsr_net.dll" del /q "%GAME%Decksplash_Data\Plugins\dsr_net.dll"
+if exist "%GAME%Decksplash_Data\Plugins\dsr_smaa.dll" del /q "%GAME%Decksplash_Data\Plugins\dsr_smaa.dll"
 if exist "%GAME%Decksplash_Data\DSR" rmdir /s /q "%GAME%Decksplash_Data\DSR"
 if exist "%BACKUP%\globalgamemanagers" copy /y "%BACKUP%\globalgamemanagers" "%GAME%Decksplash_Data\globalgamemanagers" >nul
 if exist "%GAME%Decksplash_Data\globalgamemanagers.dsr-next" del /q "%GAME%Decksplash_Data\globalgamemanagers.dsr-next"

@@ -261,8 +261,16 @@ VIDEO:
   TAA Anti-Aliasing    On by default (the game's own look). TAA Sharpness
                        0 to 3 (default 0.3).
   FXAA Anti-Aliasing   Off by default, Very Low to Very High.
-  MSAA Anti-Aliasing   Off, 2x, 4x or 8x. Works with Ambient Occlusion on
-                       (from 1.9.20; before, the picture came out white).
+  SMAA Anti-Aliasing   Off by default, Low to Ultra. Edge smoothing on the
+                       finished picture: sharper than FXAA, steadier than TAA.
+                       TAA, FXAA and SMAA can be combined (any two, or all
+                       three); they only smooth edges, the game's lighting and
+                       colours stay as made. (MSAA is gone from 1.9.23: it
+                       changed the game's lighting.)
+  Render Scale         100% (default) to 200%. Draws the world larger and
+                       shrinks it to the screen (supersampling): smoother
+                       edges, finer detail, same look. Costs graphics card
+                       power: 200% draws four times the pixels.
   Ambient Occlusion,   A switch for each post-processing effect the game uses.
   Bloom, Color Grading,
   Vignette

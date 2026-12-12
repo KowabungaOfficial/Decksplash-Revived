@@ -39,8 +39,8 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           1.9.13: OptionsTabs.cs (Options tab order, the wider window, the Help tab), and
           PostFx in Extras.cs (every post-processing effect the game uses, applied to every
           camera's profile).
-          1.9.14: Msaa in Extras.cs (MSAA: forward rendering, no HDR, more per-pixel lights
-          while it is on), the anti-aliasing rows in Options.cs, TestGraphics.cs (self-test 8).
+          1.9.14: the anti-aliasing rows in Options.cs, TestGraphics.cs (self-test 8); its MSAA
+          went in 1.9.23.
           1.9.15: StartupLogo in Startup.cs (Skip Title Screen switches the start-up file's
           splash byte, PlayerSettings m_ShowUnitySplashScreen at offset 4096+108).
           1.9.16: Updater.cs (UPDATE NOW: GitHub's latest release, the button under the GitHub
@@ -63,7 +63,7 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           gives the menu's Start the Menu / Options / Pause / Command buttons and its Back View /
           Select, so Xbox One / Series and PlayStation pads can pause.
           1.9.20: PauseDeck.cs (Customise Deck from the pause menu, BoardSync for the other
-          players' boards), MsaaAo in Extras.cs (ambient occlusion with MSAA).
+          players' boards).
           1.9.21: BoardSpin.cs (turning the board in Customise Deck), FreeSkateMaps.cs (Free
           Skate's map grid), BoardLayer in Extras.cs (no level camera draws the menu boards),
           Faded in PauseDeck.cs. MapDesigns2.cs: the developers' unfinished maps, finished -
@@ -77,7 +77,19 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           Switch Pro handshake), PadReports turns reports into a PadState (pure), HidPad is the
           InControl device, Gamepads attaches the pads and takes out their DirectInput twins;
           SwitchProWinProfile is the Bluetooth Switch Pro's DirectInput profile. TestPads.cs is
-          test 10's first part (stand-in pads on Windows named pipes).
+          test 10's first part (stand-in pads on Windows named pipes). PadReports.Waiting is
+          the log line for a pad found and opened that hasn't joined after 5 seconds (HidLink
+          counts every report, read or not, and keeps the id of the last one it couldn't read).
+          1.9.23: MSAA (Msaa, MsaaAo in Extras.cs and their AoBlit / PostSource / TaaRender patches)
+          is gone. SmaaScale.cs: Smaa (the dsr_smaa.dll calls), RenderScale (the world cameras
+          get a bigger target from Canvas.willRenderCanvases / Camera.onPreCull until the end of
+          the frame, WaitForEndOfFrame in RenderScaleClock) and CameraFinish (the mod's last
+          image effect on each camera with the game's post-processing, switched on only while
+          SMAA, render scale or FXAA on top of TAA is on: FxaaOnTaa - the game's FXAA shader with
+          the level's settings, for when TAA is on too - then SMAA, then the picture to its
+          target or onto the screen). Config.Fxaa keeps FXAA's level apart from the game's one
+          Anti Aliasing number (TAA or an FXAA level), so the three can go together.
+          The SMAA and Render Scale rows are in Options.cs; TestGraphics.cs is self-test 8.
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -143,9 +155,10 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           1.9.13: the Options tab order (LB / RB both ways), the Help pages' text clean-up, what
           each post-processing switch gives a profile, old settings lines ignored, the game's
           NextTab / PreviousTab / SetTab going through the mod.
-          1.9.14: TAA switch / FXAA list / sharpness / MSAA values, settings versions, the
-          45-120 field of view, VideoSettings.MakeDefault going through the mod, test 8's
-          edge measure.
+          1.9.14: TAA switch / FXAA list / sharpness, settings versions, the 45-120 field of
+          view, VideoSettings.MakeDefault going through the mod. 1.9.23: SMAA's levels, render
+          scale's steps, an old ini's MSAA becoming SMAA High, and the game's ambient
+          occlusion / post-processing / TAA free of the mod's patches again.
           1.9.15: the start-up file's logo byte both ways and the closing-time command
           (set DSR_GGM to files\Decksplash_Data\globalgamemanagers to include the file check).
           1.9.16: UPDATE NOW - GitHub's release answer (only this project's zips), version
@@ -174,7 +187,8 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           1.9.23: the controllers read straight from Windows - every report layout (made-up
           DualSense, DualShock 4 and Switch Pro reports), the pads' InControl controls, the
           held-button rule, the Switch Pro DirectInput profile, the twin pick, Steam Input's
-          list (the Windows calls themselves only run in the game: test 10).
+          list, the not-joined log line (the Windows calls themselves only run in the game:
+          test 10).
           1.9.22: the maps' texture sets (set DSR_MAPS_DIR to files\Decksplash_Data\DSR\maps
           if this folder isn't inside the package), the ten maps' set dressing.
           1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
@@ -206,6 +220,24 @@ tests/world   P2P with the real match server and Photon client: stand-ins for th
             dotnet build -c Release -o out -p:GameManaged="<...>\Managed" -p:NativeLib=<library>
             dotnet out/world-tests.dll unit
             dotnet out/world-tests.dll run <testserver binary>
+smaa/     1.9.23: source of dsr_smaa.dll (Decksplash_Data/Plugins), SMAA for the game on Direct3D 11.
+          32-bit Windows like the game. The game ships no SMAA and a Unity 5.5 player can't
+          compile shaders, so the plugin compiles the SMAA reference shader (SMAA.hlsl, MIT
+          licence: LICENSE-SMAA.txt; https://github.com/iryoku/smaa) at run time with Windows'
+          d3dcompiler_47.dll, on a worker thread, and runs its three passes when Unity calls its
+          render event (GL.IssuePluginEvent), saving and putting back every piece of Direct3D
+          state it touches. smaa_wrap.hlsl has the passes' entry points; make_embed.py puts
+          SMAA.hlsl (its two samplers given registers) and smaa_wrap.hlsl into smaa_embed.h.
+          AreaTex.h / SearchTex.h (the reference's lookup textures) and smaa_embed.h are included,
+          so it builds as it is on Linux with mingw-w64 (Ubuntu: g++-mingw-w64-i686):
+            i686-w64-mingw32-g++ -O2 -s -shared -static -static-libgcc -static-libstdc++
+                -I. -o dsr_smaa.dll dsr_smaa.cpp
+          (smaa_embed.h again from a fresh copy of the reference: git clone
+          https://github.com/iryoku/smaa <smaa>, then python3 make_embed.py <smaa> .)
+          Exports (cdecl): dsr_smaa_version, dsr_smaa_event_base, dsr_smaa_event_func (the
+          stdcall render event), dsr_smaa_set(slot, input, output, quality) with the textures'
+          ID3D11Texture2D pointers, dsr_smaa_quality_state, dsr_smaa_runs, dsr_smaa_copies,
+          dsr_smaa_status. It imports only KERNEL32 and msvcrt.
 p2p/dsrnet    Rust source of dsr_net.dll, version 2 (1.9.11): iroh 1.7 for connections (QUIC;
           hole punching, UPnP / NAT-PMP / PCP, relays over HTTPS when there's no direct path)
           and public Nostr relays for the world list and invite codes (src/nostr.rs: NIP-01

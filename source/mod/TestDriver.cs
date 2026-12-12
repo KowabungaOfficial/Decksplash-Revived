@@ -153,11 +153,16 @@ namespace DeckSplashRevival
                     break;
                 case 4:
                     if (InStep < 0.8f) break;
+                    TestRunner.Run(Grab(new Rect(0, 0, Screen.width, Screen.height), t => { SavePng(t, "options video tab"); UnityEngine.Object.Destroy(t); }));   // 1.9.23: the rows as shown
+                    Next("picture of the Video tab");
+                    break;
+                case 5:
+                    if (InStep < 0.5f) break;
                     CheckEffects(data);
                     R.Get<Action>(data, "OnBack")();
                     Next("closed Options");
                     break;
-                case 5:
+                case 6:
                     if (MainMenuReady && InStep > 2f) { Next("back at the main menu"); Finish(); }
                     else if (InStep > 30f) { Fail("not back at the main menu"); Finish(); }
                     break;
@@ -356,50 +361,68 @@ namespace DeckSplashRevival
         static void CheckEffects(UI.Screens.OptionsScreenData data)
         {
             string[] labels = data.VideoTab.GetComponentsInChildren<Text>(false).Where(t => t.GetComponentInParent<Dropdown>() == null).Select(t => t.text.Trim()).ToArray();
-            Check(labels.Contains("TAA Anti-Aliasing") && labels.Any(l => l.StartsWith("TAA Sharpness")) && labels.Contains("FXAA Anti-Aliasing") && labels.Contains("MSAA Anti-Aliasing"),
-                  "Video has TAA, TAA Sharpness, FXAA and MSAA rows");
+            Check(labels.Contains("TAA Anti-Aliasing") && labels.Any(l => l.StartsWith("TAA Sharpness")) && labels.Contains("FXAA Anti-Aliasing") && labels.Any(l => l.StartsWith("SMAA Anti-Aliasing"))
+                  && labels.Any(l => l.StartsWith("Render Scale")) && !labels.Any(l => l.StartsWith("MSAA")),
+                  "Video has TAA, TAA Sharpness, FXAA, SMAA and Render Scale rows (no MSAA)");
             Check(labels.Contains("Color Grading") && labels.Contains("Vignette") && labels.Contains("Bloom") && labels.Any(l => l.StartsWith("Ambient Occlusion")),
                   "Video has Ambient Occlusion, Bloom, Color Grading and Vignette");
             Check(!labels.Contains("Depth of Field") && !labels.Contains("Chromatic Aberration") && !labels.Contains("Anti Aliasing"), "no Depth of Field / Chromatic Aberration, and the game's one Anti Aliasing list is now the rows above");
-            Toggle taa = OptionsExtras.TaaToggle; Slider sharp = OptionsExtras.SharpnessSlider; Dropdown fxaa = OptionsExtras.FxaaDropdown, msaa = OptionsExtras.MsaaDropdown;
-            if (taa == null || sharp == null || fxaa == null || msaa == null) { Fail("anti-aliasing rows not found"); return; }
-            Check(fxaa.options.Select(o => o.text).SequenceEqual(OptionsExtras.FxaaNames) && msaa.options.Select(o => o.text).SequenceEqual(new[] { "Off", "2x", "4x", "8x" }),
-                  "FXAA offers " + string.Join(", ", fxaa.options.Select(o => o.text).ToArray()) + "; MSAA offers " + string.Join(", ", msaa.options.Select(o => o.text).ToArray()));
+            Toggle taa = OptionsExtras.TaaToggle; Slider sharp = OptionsExtras.SharpnessSlider, scale = OptionsExtras.RenderScaleSlider; Dropdown fxaa = OptionsExtras.FxaaDropdown, smaa = OptionsExtras.SmaaDropdown;
+            if (taa == null || sharp == null || fxaa == null || smaa == null || scale == null) { Fail("anti-aliasing rows not found"); return; }
+            Check(fxaa.options.Select(o => o.text).SequenceEqual(OptionsExtras.FxaaNames) && smaa.options.Select(o => o.text).SequenceEqual(Smaa.Names)
+                  && Mathf.RoundToInt(scale.minValue) * RenderScale.Step == 100 && Mathf.RoundToInt(scale.maxValue) * RenderScale.Step == 200,
+                  "FXAA offers " + string.Join(", ", fxaa.options.Select(o => o.text).ToArray()) + "; SMAA offers " + string.Join(", ", smaa.options.Select(o => o.text).ToArray())
+                  + "; Render Scale goes " + (scale.minValue * RenderScale.Step) + "% - " + (scale.maxValue * RenderScale.Step) + "%");
+            Check(Smaa.Available, "SMAA can run here (" + (Smaa.Available ? Smaa.Status : Smaa.Unavailable) + ")");
             var video = R.Get<Data.Settings.Video.VideoSettingsLoader>(OptionsExtras.CurrentScreen, "_videoSettingsLoader");
             int aa0 = video.CachedSettings.AntiAliasing;
-            Check(taa.isOn == (aa0 == PostFx.Taa) && fxaa.value == OptionsExtras.FxaaEntry(aa0), "the rows show the saved anti-aliasing (" + (aa0 == 6 ? "TAA" : aa0 == 0 ? "off" : "FXAA " + OptionsExtras.FxaaNames[aa0]) + ")");
-            // TAA and FXAA take turns
+            int fx0 = Config.Fxaa;
+            Check(taa.isOn == (aa0 == PostFx.Taa) && fxaa.value == OptionsExtras.FxaaShown(aa0, fx0), "the rows show the saved anti-aliasing (" + (aa0 == 6 ? "TAA" : aa0 == 0 ? "off" : "FXAA " + OptionsExtras.FxaaNames[aa0]) + ")");
+            // 1.9.23: TAA, FXAA and SMAA go together
             taa.isOn = true;
-            bool a1 = fxaa.value == 0 && sharp.interactable;
             fxaa.value = 3;
-            bool a2 = !taa.isOn && !sharp.interactable;
+            smaa.value = 2;
+            bool a1 = taa.isOn && fxaa.value == 3 && smaa.value == 2 && sharp.interactable;
+            taa.isOn = false;
+            bool a2 = fxaa.value == 3 && smaa.value == 2 && !sharp.interactable;
             taa.isOn = true;
-            bool a3 = fxaa.value == 0 && sharp.interactable;
-            Check(a1 && a2 && a3, "TAA on sets FXAA to Off; picking an FXAA level switches TAA off (and greys out TAA Sharpness); TAA on again sets FXAA Off");
+            fxaa.value = 0;
+            bool a3 = taa.isOn && smaa.value == 2;
+            Check(a1 && a2 && a3, "TAA, FXAA and SMAA can all be on together, and switching one leaves the others as they are (TAA Sharpness greyed out only with TAA off)");
             Pending.RevertAll();
-            Check(taa.isOn == (aa0 == PostFx.Taa) && fxaa.value == OptionsExtras.FxaaEntry(aa0), "leaving without APPLY puts the rows back");
-            // apply TAA with sharpness 1.5 and MSAA 4x, check what the menu camera does, then put everything back
+            Check(taa.isOn == (aa0 == PostFx.Taa) && fxaa.value == OptionsExtras.FxaaShown(aa0, fx0) && smaa.value == Config.Smaa, "leaving without APPLY puts the rows back");
+            // apply TAA with sharpness 1.5, then SMAA High and Render Scale 150%, check what the menu camera does, then put everything back
             bool cg, vig, aa, istaa, ao, bloom;
-            float sharp0 = Config.TaaSharpness; int msaa0 = Config.Msaa;
+            float sharp0 = Config.TaaSharpness; int smaa0 = Config.Smaa, scale0 = Config.RenderScale;
             taa.isOn = true;
             sharp.value = OptionsExtras.SliderFromSharpness(1.5f);
-            msaa.value = 2;   // 4x
             Pending.ApplyAll();
             bool probed = PostFx.Probe(out aa, out istaa, out ao, out bloom, out cg, out vig);
             float s1 = PostFx.ProbeSharpen();
             Camera menuCam = Camera.allCameras.FirstOrDefault(c => c.GetComponent<UnityEngine.PostProcessing.PostProcessingBehaviour>() != null);
-            Check(video.CachedSettings.AntiAliasing == PostFx.Taa && Mathf.Abs(Config.TaaSharpness - 1.5f) < 0.01f && Config.Msaa == 4, "APPLY saves TAA, TAA Sharpness 1.5 and MSAA 4x");
+            Check(video.CachedSettings.AntiAliasing == PostFx.Taa && Mathf.Abs(Config.TaaSharpness - 1.5f) < 0.01f, "APPLY saves TAA and TAA Sharpness 1.5");
             if (probed) Check(aa && istaa && Mathf.Abs(s1 - 1.5f) < 0.01f, "the menu camera now uses TAA with sharpness " + s1.ToString("0.0"));
-            Check(QualitySettings.antiAliasing == 4 && menuCam != null && menuCam.actualRenderingPath == RenderingPath.Forward && !menuCam.hdr,
-                  "MSAA 4x is on: " + Msaa.Describe(menuCam));
-            // back as it was
-            if (aa0 == PostFx.Taa) taa.isOn = true; else { taa.isOn = false; fxaa.value = OptionsExtras.FxaaEntry(aa0); }
-            sharp.value = OptionsExtras.SliderFromSharpness(sharp0);
-            msaa.value = Mathf.Max(0, Array.IndexOf(OptionsExtras.MsaaChoices, Config.MsaaSamples(msaa0)));
+            fxaa.value = 4;
+            smaa.value = 3;
+            scale.value = 150 / RenderScale.Step;
             Pending.ApplyAll();
-            Check(video.CachedSettings.AntiAliasing == aa0 && Mathf.Abs(Config.TaaSharpness - sharp0) < 0.01f && Config.Msaa == msaa0
-                  && (msaa0 > 0 || (menuCam != null && menuCam.actualRenderingPath == RenderingPath.DeferredShading)),
-                  "and back as they were (" + Msaa.Describe(menuCam) + ")");
+            PostFx.ApplyAll();
+            bool probed2 = PostFx.Probe(out aa, out istaa, out ao, out bloom, out cg, out vig);
+            Check(Config.Smaa == 3 && Config.Fxaa == 4 && Config.RenderScale == 150 && video.CachedSettings.AntiAliasing == PostFx.Taa && PostFx.FxaaOnTaa == 4,
+                  "APPLY saves TAA + FXAA High + SMAA High and Render Scale 150% (FXAA run by the mod on top of the game's TAA)");
+            if (probed2) Check(aa && istaa, "with all three on, the menu camera's own anti-aliasing is TAA");
+            Check(menuCam != null && menuCam.actualRenderingPath == RenderingPath.DeferredShading,
+                  "the menu camera still draws as the game made it (" + (menuCam != null ? menuCam.actualRenderingPath + (menuCam.hdr ? ", HDR" : "") : "none") + ")");
+            // back as it was
+            smaa.value = smaa0;
+            scale.value = scale0 / RenderScale.Step;
+            taa.isOn = aa0 == PostFx.Taa;
+            fxaa.value = OptionsExtras.FxaaShown(aa0, fx0);
+            sharp.value = OptionsExtras.SliderFromSharpness(sharp0);
+            Pending.ApplyAll();
+            Config.Fxaa = fx0; Config.Save();
+            Check(video.CachedSettings.AntiAliasing == aa0 && Mathf.Abs(Config.TaaSharpness - sharp0) < 0.01f && Config.Smaa == smaa0 && Config.RenderScale == scale0,
+                  "and back as they were");
 
             if (!probed) { Say("note: no camera with post-processing on show in the menu, so the effect switches could not be checked against one"); return; }
             var saved = Data.Settings.Video.VideoSettingsLoader.GetSavedSettings();

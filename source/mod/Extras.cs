@@ -145,6 +145,19 @@ namespace DeckSplashRevival
         /// <summary>The self-test sets these to try each kind of anti-aliasing (-1 = use the settings).</summary>
         public static int TestAntiAliasing = -1;
         public static float TestSharpen = -1f;
+        public static int TestFxaa = -1;   // self-test: FXAA's level on top of TAA (-1 = the setting)
+
+        /// <summary>1.9.23: FXAA's level (1-5) to run on top of TAA - the game's post-processing does one or the other, so the
+        /// mod runs this one itself, after it (CameraFinish). 0: none (TAA off, or no FXAA).</summary>
+        public static int FxaaOnTaa
+        {
+            get
+            {
+                int aa = TestAntiAliasing >= 0 ? TestAntiAliasing : _aa;
+                int f = TestFxaa >= 0 ? TestFxaa : Config.Fxaa;
+                return aa == Taa ? Mathf.Clamp(f, 0, 5) : 0;
+            }
+        }
         public static bool TestPlain;   // self-test: no other effects (ambient occlusion, bloom, colour grading, vignette)
         public static int TestAo = -1;  // self-test: ambient occlusion off (0) or on (1) whatever the settings say (-1 = the settings)
         static bool _ao = true, _bloom = true;
@@ -313,130 +326,9 @@ namespace DeckSplashRevival
     }
 
     // ---------------- MSAA ----------------
-    // Multisample anti-aliasing (1.9.14). Unity 5.5 multisamples only in forward rendering and only without HDR, and the
-    // game draws in deferred rendering (and its main menu camera in HDR). So with MSAA on, every camera that draws to the
-    // screen switches to forward rendering without HDR, and Unity's per-pixel light limit goes up so the maps' point lights
-    // (up to 34 on one map) still light everything as in deferred. MSAA off puts every camera back as the game made it.
-    public static class Msaa
-    {
-        public const int ForwardPixelLights = 40;
-        /// <summary>Self-test: forward rendering without MSAA (to see what forward rendering alone changes).</summary>
-        public static bool TestForwardOnly;
-
-        struct Made { public RenderingPath Path; public bool Hdr; }
-        static readonly Dictionary<Camera, Made> _made = new Dictionary<Camera, Made>();
-        static int _pixelLights = -1, _logged = -1;
-        static float _next;
-
-        public static int Samples { get { return Config.MsaaSamples(Config.Msaa); } }
-        public static bool Forward { get { return Samples > 0 || TestForwardOnly; } }
-
-        public static void Tick()
-        {
-            if (Time.unscaledTime < _next) return;
-            _next = Time.unscaledTime + 1f;
-            Apply();
-        }
-
-        public static void Apply()
-        {
-            try
-            {
-                int n = Samples;
-                bool forward = Forward;
-                if (QualitySettings.antiAliasing != n) QualitySettings.antiAliasing = n;
-                if (_pixelLights < 0) _pixelLights = QualitySettings.pixelLightCount;
-                int lights = forward ? Mathf.Max(_pixelLights, ForwardPixelLights) : _pixelLights;
-                if (QualitySettings.pixelLightCount != lights) QualitySettings.pixelLightCount = lights;
-                List<Camera> gone = null;
-                foreach (var kv in _made) if (kv.Key == null) (gone ?? (gone = new List<Camera>())).Add(kv.Key);
-                if (gone != null) foreach (Camera c in gone) _made.Remove(c);
-                foreach (Camera cam in Camera.allCameras)
-                {
-                    if (cam == null || cam.targetTexture != null) continue;     // only cameras drawing to the screen
-                    Made m;
-                    if (!_made.TryGetValue(cam, out m)) { m = new Made { Path = cam.renderingPath, Hdr = cam.hdr }; _made[cam] = m; }
-                    RenderingPath path = forward ? RenderingPath.Forward : m.Path;
-                    bool hdr = forward ? false : m.Hdr;
-                    if (cam.renderingPath != path) cam.renderingPath = path;
-                    if (cam.hdr != hdr) cam.hdr = hdr;
-                }
-                if (_logged != n * 2 + (forward ? 1 : 0))
-                {
-                    _logged = n * 2 + (forward ? 1 : 0);
-                    Log.Info("MSAA: " + (n > 0 ? n + "x (forward rendering, no HDR, up to " + lights + " per-pixel lights)" : forward ? "off, forward rendering (self-test)" : "off (the game's deferred rendering)")
-                             + "; Unity reports " + QualitySettings.antiAliasing + " samples");
-                }
-            }
-            catch (Exception e) { Log.Exception("MSAA", e); }
-        }
-
-        /// <summary>How a camera draws now (for the self-test).</summary>
-        public static string Describe(Camera cam)
-        {
-            if (cam == null) return "none";
-            return cam.name + ": " + cam.actualRenderingPath + (cam.hdr ? ", HDR" : "") + ", MSAA " + QualitySettings.antiAliasing;
-        }
-    }
-
-    /// <summary>Ambient occlusion with MSAA (1.9.20, redone in 1.9.22). The game's ambient occlusion works out the shading from
-    /// the depth texture, then copies the camera's picture and multiplies the shading into it (AO shader pass 6). With MSAA
-    /// that picture is multisampled, which Unity 5.5 can't read back: the copy came out white (1.9.19). 1.9.20 moved the
-    /// multiply into the post-processing's picture instead, which left the command buffer drawing into the shading's own
-    /// texture afterwards, and the screen came out black. Now, with MSAA on, nothing reads the camera's picture: the copy
-    /// is skipped and the shading is multiplied in with blending, by the shader's own multiply pass (pass 7, made for
-    /// deferred "ambient only": Blend Zero OneMinusSrcColor into its second target), drawn into the camera's picture
-    /// (bound as that second target, next to a scratch target with the same sample count), and the camera's picture is
-    /// bound again before the command buffer ends. Without MSAA the game's own way runs unchanged.</summary>
-    public static class MsaaAo
-    {
-        public const string BlitShader = "Hidden/Post FX/Blit", AoShader = "Hidden/Post FX/Ambient Occlusion";
-        public const int CompositeForwardPass = 6, CompositeMultiplyPass = 7;
-        static int _scratchId = -1;
-        public static int Composited;          // self-test: frames whose shading went in the multisample-safe way
-        public static string LastProblem;
-
-        /// <summary>Is this camera drawing with MSAA right now (forward rendering, no HDR, to the screen)?</summary>
-        public static bool Multisampled(Camera cam)
-        {
-            return cam != null && QualitySettings.antiAliasing > 1 && cam.targetTexture == null && !cam.hdr && cam.actualRenderingPath == RenderingPath.Forward;
-        }
-
-        /// <summary>AmbientOcclusionComponent.PopulateCommandBuffer's blits (camera's command buffer, every frame).</summary>
-        public static void Blit(UnityEngine.Rendering.CommandBuffer cb, UnityEngine.Rendering.RenderTargetIdentifier src, UnityEngine.Rendering.RenderTargetIdentifier dst, Material mat, int pass)
-        {
-            try
-            {
-                Camera cam = Camera.current;
-                if (mat != null && mat.shader != null && Multisampled(cam))
-                {
-                    string sh = mat.shader.name;
-                    if (pass == 0 && sh == BlitShader) return;                  // the copy of the picture (unreadable with MSAA)
-                    if (pass == CompositeForwardPass && sh == AoShader)         // the multiply: by blending instead
-                    {
-                        Multiply(cb, mat);
-                        Composited++;
-                        return;
-                    }
-                }
-            }
-            catch (Exception e) { LastProblem = e.Message; }
-            cb.Blit(src, dst, mat, pass);
-        }
-
-        /// <summary>Multiplies the shading (_OcclusionTexture, still held by the command buffer) into the camera's picture.</summary>
-        public static void Multiply(UnityEngine.Rendering.CommandBuffer cb, Material ao)
-        {
-            if (_scratchId < 0) _scratchId = Shader.PropertyToID("_DSR_AoMultisampleScratch");
-            UnityEngine.Rendering.RenderTargetIdentifier camTarget = new UnityEngine.Rendering.RenderTargetIdentifier(UnityEngine.Rendering.BuiltinRenderTextureType.CameraTarget);
-            int samples = Math.Max(1, QualitySettings.antiAliasing);
-            cb.GetTemporaryRT(_scratchId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear, samples);
-            cb.SetRenderTarget(new[] { new UnityEngine.Rendering.RenderTargetIdentifier(_scratchId), camTarget }, camTarget);
-            cb.DrawMesh(UnityEngine.PostProcessing.GraphicsUtils.quad, Matrix4x4.identity, ao, 0, CompositeMultiplyPass);
-            cb.SetRenderTarget(camTarget);
-            cb.ReleaseTemporaryRT(_scratchId);
-        }
-    }
+    // MSAA (1.9.14 - 1.9.22) is gone in 1.9.23: Unity 5.5 multisamples only in forward rendering without HDR, which lit
+    // and shaded the maps differently from the game's own deferred picture. SMAA and render scale (SmaaScale.cs) smooth
+    // edges without changing how the game draws.
 
     /// <summary>1.9.21: the 3D boards of the menus (Customise Deck, the pre-match and results screens, loot boxes) are on
     /// layer 29 and drawn by the board camera(s) that see only that layer. The match and Free Skate cameras saw it too, so

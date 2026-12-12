@@ -34,6 +34,7 @@ copy /y "%HERE%files\Decksplash_Data\Managed\DeckSplashRevival.dll" "%MANAGED%\D
 rem the P2P network library (world match list, connections through routers)
 if not exist "%GAME%Decksplash_Data\Plugins" mkdir "%GAME%Decksplash_Data\Plugins"
 copy /y "%HERE%files\Decksplash_Data\Plugins\dsr_net.dll" "%GAME%Decksplash_Data\Plugins\dsr_net.dll" >nul || goto fail
+copy /y "%HERE%files\Decksplash_Data\Plugins\dsr_smaa.dll" "%GAME%Decksplash_Data\Plugins\dsr_smaa.dll" >nul || goto fail
 rem 1.9.22: the custom maps' own textures (Decksplash_Data\DSR\maps; old ones are replaced)
 if not exist "%GAME%Decksplash_Data\DSR\maps" mkdir "%GAME%Decksplash_Data\DSR\maps"
 del /q "%GAME%Decksplash_Data\DSR\maps\*.jpg" >nul 2>&1

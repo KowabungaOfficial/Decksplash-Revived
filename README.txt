@@ -40,7 +40,8 @@ NEW IN 1.9.23
   mode - the game then sees a controller that never moves, until the pad is turned off.
   PlayStation controllers (DualShock 4, DualSense, DualSense Edge) and Switch Pro
   controllers are now also read straight from Windows, over USB or Bluetooth, in either
-  mode (not yet tried with real controllers - see NOT TESTED IN THE GAME below):
+  mode (tried with a real DualSense over USB and Bluetooth; the other pads not yet - see
+  NOT TESTED IN THE GAME below):
   - Switch Pro controllers are supported: over USB the reader sends them the handshake a
     Switch gives them (they send nothing until then), and on Bluetooth they have their own
     buttons (B A Y X by position, - is Back, + is Start). The game didn't know them at all.
@@ -51,6 +52,54 @@ NEW IN 1.9.23
   - Off switch: ReadControllersDirectly=false in DeckSplashRevival.ini.
   - The log (Decksplash_Data\output_log.txt) now lists the controllers Windows reports
     and how the game reads each one, whenever that changes.
+  - The log also says when one of these pads is found but hasn't joined after 5 seconds,
+    and why: nothing has come from it yet, what it sends can't be read (with the report's
+    id), or its sticks haven't been seen in the middle. Before, such a pad wasn't mentioned.
+* MSAA IS GONE - SMAA AND RENDER SCALE INSTEAD. In this game MSAA could only work by
+  switching the cameras to forward rendering without HDR, which lit and shaded the maps
+  differently from the game's own picture (one spot on Plaza 12% brighter, Beach 6% darker,
+  the main menu 1.5% brighter). Both new options leave the game drawing exactly as made -
+  its deferred rendering, HDR, lights, fog, ambient occlusion, colour grading - and only
+  smooth edges. On the Video tab, below FXAA:
+    SMAA Anti-Aliasing   Off (default), Low, Medium, High, Ultra. Edge smoothing on the
+                         finished picture (after the game's post-processing). Sharper than
+                         FXAA, steadier than TAA.
+    Render Scale         100% (default) to 200%, in steps of 10. The world is drawn bigger
+                         and shrunk to fit the screen (supersampling): smoother edges and
+                         finer detail with the same look. It costs graphics card power -
+                         200% draws four times the pixels. The menus and HUD stay sharp at
+                         the screen's size. Goes with any anti-aliasing.
+  - TAA, FXAA and SMAA now go together - any two, or all three (they used to take turns).
+    The game's own post-processing runs TAA or FXAA, never both, so with both on it runs
+    TAA and the mod runs the game's own FXAA (the level chosen) on its finished picture,
+    the way the game does with FXAA alone; SMAA comes last. The ini keeps FXAA's level as
+    FXAA= (0 off, 1-5 Very Low - Very High).
+  - The game ships no SMAA, so it runs in a small plugin of the mod's own
+    (Decksplash_Data\Plugins\dsr_smaa.dll) on Direct3D 11, made from the SMAA reference
+    (Jimenez et al., MIT licence). It needs Windows' shader compiler (d3dcompiler_47.dll,
+    part of Windows 10 and 11); the first time a quality is used it takes a moment to
+    prepare, and the picture is shown without SMAA until then. If the plugin can't run, the
+    row says "(unavailable)" and the game's log says why.
+  - Settings from 1.9.22 or older with MSAA on get SMAA High once. The ini lines are
+    SMAA= (0 off, 1-4 Low-Ultra) and RenderScale= (100-200).
+  - The MSAA patches to the game's ambient occlusion and post-processing (1.9.20 - 1.9.22)
+    are gone: those run as the game made them again.
+  - Test 8 now checks SMAA and render scale in the main menu (held still) and in a match
+    (paused): each must keep the game's picture - brightness within 0.5% (SMAA) or 1%
+    (render scale), the same colours and everything in the same place - while smoothing
+    edges; render scale is also tried on a camera drawing only half the screen (as in split
+    screen), and checked to give the game's own code the screen's size between frames.
+    "source\tools\Run test 8.bat" runs test 8 alone ("Run test 7.bat" next to it runs the
+    Options test). On an RX 9070 XT (960x540 test window): SMAA within 0.3% of the game's
+    brightness and render scale within 0.5% (menu and match), the pictures alike 0.99 - 1.00
+    of 1 (the paused match by itself: 0.99); SMAA took a fifth of the jagged edge detail
+    away in the match (FXAA and TAA a quarter); the shaders were ready in under 0.1 s.
+    Test 8 also tries TAA + FXAA High, TAA + SMAA High, FXAA High + SMAA High and all
+    three: each kept the picture of the anti-aliasing under it (brightness within 0.4%,
+    alike 0.997 - 1.000) and smoothed edges more (menu: TAA's fine detail 618 -> 400 with
+    FXAA, 376 with all three), and the mod's FXAA ran only with TAA and FXAA both on. It
+    now waits for a match's opening fade before its first picture. Test 7 checks that the
+    three rows switch independently and that APPLY saves all three together.
 * Test 10 ("Test Online Play.bat", press 0) now starts with the controllers read straight
   from Windows: it lists the PlayStation / Switch pads plugged in, then makes a stand-in
   DualSense and a stand-in USB Switch Pro (Windows named pipes the reader opens like a
@@ -389,7 +438,7 @@ NEW IN 1.9.14
     TAA Sharpness        0 to 3 (0.3 = the game's). TAA softens the picture a little; this
                          sharpens it back. Greyed out while TAA is off.
     FXAA Anti-Aliasing   Off (default), Very Low ... Very High.
-    MSAA Anti-Aliasing   Off (default), 2x, 4x, 8x.
+    MSAA Anti-Aliasing   Off (default), 2x, 4x, 8x. (1.9.23: gone - SMAA and Render Scale.)
   TAA and FXAA are one setting inside the game (its post-processing does one or the other),
   so switching TAA on sets FXAA to Off, and picking an FXAA level switches TAA off. MSAA
   goes with either. DEFAULTS on the Video tab: TAA on, sharpness 0.3, FXAA and MSAA off.
@@ -727,20 +776,28 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
-* 1.9.23's controller reading could not be run here: no Windows and no controllers. Checked
+* 1.9.23's SMAA and render scale: see test 8 in this release's notes for what was run in
+  the game; split screen with render scale on was only tried with one camera drawing half
+  the screen, not in a real split-screen match.
+* 1.9.23's controller reading was built with no Windows and no controllers. Checked
   outside the game: every report layout it reads (DualSense / Edge on USB, Bluetooth simple
   and extended; DualShock 4 on USB / Bluetooth simple and extended; Switch Pro simple and
   full) with made-up reports - sticks, triggers, every button and d-pad direction; that a
   pad only joins once seen with its sticks in the middle, and a button held when it joins
   counts once let go; the pads' InControl controls (the same buttons the game's menus and
   matches use); the Switch Pro's DirectInput profile; which DirectInput copy is taken out;
-  Steam Input's list of pads it has taken over. Not checked: the Windows calls themselves
-  (finding, opening and reading a real controller, unplugging it), a real DualSense,
-  DualShock 4 or Switch Pro in the game, the Switch Pro USB handshake on a real pad, the
-  Bluetooth Switch Pro's DirectInput button numbers, and that DS4Windows / DualSenseX /
-  BetterJoy are spotted. Test 10 now runs the Windows calls in the game with stand-in pads
-  (named pipes, not real controllers) - please run it, and play with your controller; if
-  one doesn't work, send the "[DSR] Controllers:" lines from Decksplash_Data\output_log.txt.
+  Steam Input's list of pads it has taken over; the log line for a pad found but not
+  joined (its three wordings, and that the reader says it).
+  TRIED IN THE GAME with a real DualSense, in the menus: over USB (plugged in while the game
+  ran) and over Bluetooth (connected before it started) it was found, opened and read
+  directly, its DirectInput copy was taken out and the button prompts switched to
+  PlayStation; pulling the USB cable was noticed and the pad removed.
+  Not tried yet: a whole match with a pad read directly, a real DualShock 4, DualSense Edge
+  or Switch Pro, the Switch Pro USB handshake on a real pad, the Bluetooth Switch Pro's
+  DirectInput button numbers, that DS4Windows / DualSenseX / BetterJoy are spotted, and the
+  new log line with a real pad. Test 10 runs the Windows calls in the game with stand-in
+  pads (named pipes, not real controllers) - please run it, and play with your controller;
+  if one doesn't work, send the "[DSR] Controllers:" lines from Decksplash_Data\output_log.txt.
 * 1.9.22's finished maps (The Strip, Prism, Trinity) could not be played here (no Windows,
   no game window). Checked outside the game: each map is built by the same code the game
   runs and checked - 8 spawns a team on solid ground, boosts on the ground, every grind,
@@ -1319,6 +1376,13 @@ The button prompts follow the controller you last used (see 1.4 above).
 If a controller does nothing: look in Decksplash_Data\output_log.txt for the lines
 starting "[DSR] Controllers:" - they list every controller Windows reports and how the
 game reads it ("UNKNOWN - no buttons" means no profile matched its name).
+If a Bluetooth controller isn't in those lines at all ("Windows joysticks: none"), Windows
+isn't connected to it, so the game can't see it. In Windows' Settings > Bluetooth & devices
+it should say Connected, not only Paired. If it doesn't connect, remove it there and pair it
+again (DualSense / DualShock 4: hold Create / Share and PS until the light bar flashes fast;
+Switch Pro: hold the small sync button on top), then start the game. A pad last paired with
+a PlayStation or Switch goes back to it when you press its home button, until it is paired
+with the PC again.
 
 
 MATCH SETTINGS (main menu)
@@ -1410,3 +1474,6 @@ The recordings are unchanged (only the file names were set to "Artist - Song.mp3
 The "source" folder has the full source code of the mod and the patcher.
 MP3 decoding uses NLayer (MIT licence, (c) Mark Heath, Andrew Ward and contributors);
 its licence is in source\mod\thirdparty\NLayer\LICENSE.txt.
+SMAA (1.9.23) is the SMAA reference shader by Jorge Jimenez, Jose I. Echevarria, Belen
+Masia, Fernando Navarro and Diego Gutierrez (MIT licence, (c) 2013 the authors,
+https://github.com/iryoku/smaa); its licence is in source\smaa\LICENSE-SMAA.txt.
