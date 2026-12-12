@@ -564,6 +564,7 @@ namespace DeckSplashRevival
                 props["playerWheelName"] = pd.CurrentWheel ?? "";
                 props["playerLevel"] = Progress.Level;
                 props["playerXp"] = Progress.XP;
+                ProfilePictures.AddTo(props, p);   // 1.9.18: our profile picture, for everyone in the match
                 p.SetCustomProperties(props);
             }
             catch (Exception e) { Log.Exception("ApplyLoadout", e); }
@@ -634,7 +635,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.17";
+        public const string Version = "1.9.18";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }

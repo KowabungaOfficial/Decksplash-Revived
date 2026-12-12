@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.17
+DECKSPLASH REVIVED 1.9.18
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -23,10 +23,39 @@ Makes the old Decksplash build playable again:
   * Button prompts that match what you play with: keyboard, Xbox, PlayStation or Switch
   * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play,
     a switch for every post-processing effect, and Help as an Options tab
-  * Edit your name and pick a profile picture in-game
+  * Edit your name and pick a profile picture in-game; everyone in the match sees both
   * DualSense (PS5) controller support
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.18
+-------------
+* PROFILE PICTURES FOR EVERYONE. The picture you pick (Match Settings > Profile Picture)
+  now goes to the other players in your match, as a small 128x128 picture sent along with
+  your name and board. Everyone's picture is shown, in a frame of their team's colour:
+  - on the pre-match (VS) screen, before the level and name;
+  - on the results screens (victory, defeat and stats), beside the name;
+  - beside the name over each skater during the match.
+  Offline your own picture shows the same way, and in split-screen the other players see it
+  over your skater. Players without a picture (bots, split-screen players 2-4, players on
+  an older version) show just their name, as before. A new picture chosen while you wait in
+  a lobby reaches the others at once. Another player's picture is only opened if it is a
+  PNG or JPG of at most 256x256 and 32 KB; anything else is ignored.
+* NAMES OVER EVERY SKATER. The game hid the name and team marker over every skater run by
+  your own PC. Offline that was every skater, so no names showed over bots or split-screen
+  players; online, the host didn't see the bots' names. Now every other skater has its name
+  and marker over it, online and offline. In split-screen each player sees the others'
+  names on their part of the screen, never their own.
+* Names and boards: every player's name, level and board (deck, trucks, wheels) already
+  travel with them to everyone; the tests now check it (below).
+* "Test Online Play.bat": in test 1 both copies now check they see each other's name, board
+  and profile picture - in the lobby, on the pre-match screen, on the skaters and on the
+  name tags (each copy has its own test picture, so it can tell them apart) - and that the
+  bots' names show; it saves pictures of the pre-match screen and the name tags. Test 10
+  checks the name tags over the other players on each player's part of the screen, with
+  Player 1's picture.
+* Online: 1.9.18 plays with 1.9.18.
 
 
 NEW IN 1.9.17
@@ -486,6 +515,17 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.18's pictures and name tags could not be seen here (no Windows, no game window).
+  Checked outside the game: pictures pass through the match server unchanged (at join both
+  ways, when changed, when removed, to a later joiner, and 12 players with the largest
+  pictures) and through a P2P tunnel; which pictures are opened (PNG/JPG headers and the
+  size limits); the frame colours; and that the installed game hands the pre-match, stats,
+  victory and defeat screens and the name tags to the mod and hides only your own tag. Not
+  seen: the pictures and the new name tags on screen - where exactly they sit next to the
+  names and how they look. Tests 1 and 10 check them in the game and save pictures; please
+  run them and send the results and pictures. The victory, defeat and stats screens come
+  only at the end of a whole match, which the tests don't play: please look at them after
+  a match.
 * 1.9.17's split-screen could not be run here (no Windows, no game window). It is built
   from the game's own parts: each extra player's camera and HUD are made exactly the way
   the game makes Player 1's, and their skaters the way the mod already makes bots' skaters

@@ -52,6 +52,10 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           extra players in the roster), MusicPack.cs (addedmusic.zip: the Included Music
           button and UPDATE NOW's song step), TestSplit.cs (self-test 10, with virtual
           controllers).
+          1.9.18: Pictures.cs (everyone's profile picture: sent as the player property
+          "dsrPic", checked, shown on the pre-match, stats, victory and defeat screens and
+          beside the name tags over skaters; name tags hidden only on their own player's HUD),
+          TestPictures.cs (the self-test checks for names, boards and pictures, tests 1 and 10).
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -79,6 +83,8 @@ tests/online  Tests for mod/Net with the game's real Photon client library (Phot
           back with the same numbers, the match clock, a second move). Needs only the
           .NET 8 SDK:
             dotnet run -p:GameManaged="<game folder>\Decksplash_Data\Managed"
+          Pictures.cs (1.9.18): profile pictures as player properties pass through unchanged
+          (at join both ways, changed, removed, to a later joiner, 12 players x 32 KB).
 tests/maps    Geometry checks for every custom map (spawns on the ground, landing zone on a surface,
           nothing rideable out of bounds, paint area inside the game's paint grid):  dotnet run
 tests/boards  Checks the 1.9 board items against the INSTALLED mod (the item list, ids, names,
@@ -110,6 +116,10 @@ tests/menu    1.9.2 checks against the INSTALLED mod: main menu order and action
           installed game calls the split-screen hooks; music - a release's addedmusic.zip,
           which songs count as there, adding songs without replacing any, songs deleted on
           purpose, the Included Music button's wording.
+          1.9.18: pictures - sizes read from PNG/JPG headers, which pictures from others are
+          opened (PNG/JPG, at most 256x256 and 32 KB), the team colours of the frames, and
+          that the installed game calls the picture and name tag hooks (and no longer hides
+          every tag "owned" by this PC).
           1.9.12: Window Mode at start-up (blank = Windowed, the one-time change from older
           settings, a window that opened right is left alone, the start-up window values
           Unity keeps, written when the game closes):

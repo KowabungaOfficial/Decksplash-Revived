@@ -31,7 +31,8 @@ echo  not changed. If Windows Firewall asks about Decksplash, choose Allow.
 echo.
 echo   1 = Basic: one copy hosts an invite-only match, the other checks it is hidden and
 echo       refused without the code, joins with it, they play, the host votes it out.
-echo       (2 windows, about 3-5 minutes)
+echo       Both check they see each other's name, board and profile picture (lobby,
+echo       pre-match screen, skaters, name tags). (2 windows, about 3-5 minutes)
 echo   2 = Host migration, crash: two players join, then the host's game is killed
 echo       mid-match. The two must move the match to a new host and play on.
 echo   3 = Host migration, leaving: the same, but the host leaves the match normally.
@@ -57,8 +58,9 @@ echo       and unpacks the real latest release, and installs it into a stand-in 
 echo       the test folder (your game is not changed); the songs come separately (addedmusic.zip);
 echo       also the Options ^> Audio ^> Included Music button. (1 window, 2-8 minutes)
 echo   0 = Split-screen (no network): plays 2-, 3- and 4-player split-screen matches with
-echo       virtual controllers: joining, teams, names, each player's part of the screen,
-echo       camera and HUD, each controller driving only its own skater, the pause menu.
+echo       virtual controllers: joining, teams, names (also over the skaters, with Player 1's
+echo       picture), each player's part of the screen, camera and HUD, each controller
+echo       driving only its own skater, the pause menu.
 echo       (1 window, about 5-8 minutes)
 echo.
 choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "

@@ -487,6 +487,13 @@ static class Patcher
         WrapReturn(MethWhere("PhotonPlayer", m => m.Name == "Find" && m.IsStatic && m.Parameters.Count == 1), H("FindPlayerFallback"));
         Replace(Meth("Networking.Setup.PhotonRoomCustomPropertiesExtensions", "GetTeamIdFor", 1), H("GetTeamIdFor"));
         PatchExpectedPlayers();
+        Console.WriteLine("== 1.9.17 split-screen");
+        Replace(Meth("UI.Player.HUD", "<Ready>m__2", 1), H("HudIsMine"));                       // a HUD copy readied for a split-screen player
+        Postfix(Meth("GameStateMachine.PrepareForGameState", "OnEnterState", 0), H("SplitAfterPrepare"));   // their camera rigs and HUDs
+        Postfix(Meth("GameStateMachine.InGameState", "OnEnterState", 0), H("SplitInGameEnter"));
+        Postfix(Meth("GameStateMachine.Multiplayer.CountdownState", "OnEnterState", 0), H("SplitCountdown"));
+        Postfix(Meth("GameStateMachine.Multiplayer.PlayingState", "ShowPauseScreen", 0), H("SplitPaused"));
+        Postfix(Meth("GameStateMachine.Multiplayer.PlayingState", "<HidePauseScreen>m__3", 0), H("SplitResumed"));
         Postfix(Meth("GameStateMachine.WaitForClientsToConnectToMasterState", "OnEnterState", 0), H("SpawnBotAvatars"));
         var setup = Meth("Game.Multiplayer.Player.PlayerDefinition", "SetupForPlay", 1);
         Prefix(setup, H("BeforeSetupForPlay"));
@@ -497,6 +504,15 @@ static class Patcher
         CameraGuards();
         IsLocalRedirects();
         foreach (var s in new[] { "PreMatchScreen", "GameStatsScreen", "VictoryScreen", "DefeatScreen" }) PatchScreenCtor("UI.Screens.Multiplayer." + s);
+        Console.WriteLine("== 1.9.18 profile pictures and name tags");
+        foreach (var s in new[] { "PreMatchScreen", "GameStatsScreen", "VictoryScreen", "DefeatScreen" })   // after the game filled the names
+            Postfix(MethWhere("UI.Screens.Multiplayer." + s, m => m.IsConstructor && !m.IsStatic && m.Parameters.Count >= 2 && m.Parameters[1].ParameterType.FullName.Contains("IGrouping")),
+                    H(s == "PreMatchScreen" ? "PreMatchPictures" : s == "GameStatsScreen" ? "StatsPictures" : s == "VictoryScreen" ? "VictoryPictures" : "DefeatPictures"));
+        Postfix(Meth("UI.Player.PlayerIndicatorHUDWidget", "UpdatePlayerIndicatorEntry", 4), H("TagPicture"));      // a picture beside each name tag
+        Postfix(Meth("UI.Player.PlayerIndicatorHUDWidget", "Ready", 6), H("TagWidgetReady"));                    // whose HUD the tags are on
+        var tags = Meth("UI.Player.PlayerIndicatorHUDWidget", "UpdatePlayerIndicators", 0);
+        RedirectCalls(tags, mr => mr.Name == "get_isMine" && mr.DeclaringType.FullName == "PhotonView", H("TagIsOwn"));   // hide only your own tag
+        Prefix(tags, H("BeginTags"));
         Console.WriteLine("== 1.1 additions");
         Replace(Meth("GameStateMachine.EndState", "get_AssetsToLoad", 0), H("Boot_AssetsToLoad"));
         Replace(Meth("GameStateMachine.EndState", "OnEnterState", 0), H("QuitNow"));

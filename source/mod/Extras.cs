@@ -361,10 +361,13 @@ namespace DeckSplashRevival
 
         public static string FilePath { get { return Path.Combine(Path.GetDirectoryName(Config.FilePath), "DeckSplashRevival_avatar.png"); } }
 
+        static Texture2D _test;
+
         public static Texture2D Current
         {
             get
             {
+                if (TestDriver.Active) return _test ?? (_test = TestPicture(TestDriver.Role));   // never the player's own file
                 if (_loaded) return _tex;
                 _loaded = true;
                 try
@@ -394,13 +397,17 @@ namespace DeckSplashRevival
                 _tex = sq;
                 _loaded = true;
                 ApplyToParty();
+                ProfilePictures.Publish();   // others see the new one (at once, if we're in a match)
                 Log.Info("Profile picture set from " + path);
                 return true;
             }
             catch (Exception e) { Log.Exception("set avatar", e); return false; }
         }
 
-        static Texture2D Square(Texture2D src, int size)
+        static Texture2D Square(Texture2D src, int size) { return Square(src, size, null); }
+
+        /// <summary>The middle square of src, resized. With a background, transparent parts are filled with it.</summary>
+        public static Texture2D Square(Texture2D src, int size, Color? background)
         {
             int s = Mathf.Min(src.width, src.height);
             float ox = (src.width - s) / 2f, oy = (src.height - s) / 2f;
@@ -408,10 +415,41 @@ namespace DeckSplashRevival
             Color[] px = new Color[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
-                    px[y * size + x] = src.GetPixelBilinear((ox + (x + 0.5f) * s / size) / src.width, (oy + (y + 0.5f) * s / size) / src.height);
+                {
+                    Color c = src.GetPixelBilinear((ox + (x + 0.5f) * s / size) / src.width, (oy + (y + 0.5f) * s / size) / src.height);
+                    if (background.HasValue) { c = Color.Lerp(background.Value, c, c.a); c.a = 1f; }
+                    px[y * size + x] = c;
+                }
             dst.SetPixels(px);
             dst.Apply();
             return dst;
+        }
+
+        /// <summary>Self-test copies: a picture of their own (left half the role's colour, right half white).</summary>
+        public static Color TestColor(string role)
+        {
+            switch (role)
+            {
+                case "host": return new Color(1f, 0.45f, 0f);
+                case "join": return new Color(0.1f, 0.75f, 0.2f);
+                case "join2": return new Color(0.55f, 0.2f, 0.9f);
+                default: return new Color(0.2f, 0.4f, 0.9f);
+            }
+        }
+
+        static Texture2D TestPicture(string role)
+        {
+            const int n = 184;
+            Color left = TestColor(role);
+            Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            Color[] px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                    px[y * n + x] = x < n / 2 ? left : Color.white;
+            t.SetPixels(px);
+            t.Apply();
+            t.name = "DSR test picture (" + role + ")";
+            return t;
         }
 
         public static void ApplyToParty()

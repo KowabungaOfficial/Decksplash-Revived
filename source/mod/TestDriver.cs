@@ -675,7 +675,7 @@ namespace DeckSplashRevival
                     else if (InStep > 240f) { Fail("the two players didn't both join in 240 s"); Finish(); }
                     break;
                 case 6:
-                    if (InStep > 4f) { Lobby.StartRequested = true; Next("pressed Start Now"); }
+                    if (InStep > 4f) { CheckOthersShared(); Lobby.StartRequested = true; Next("pressed Start Now"); }
                     break;
                 case 7:
                     if (_playing && InStep > 1f) Next("in the match with " + PhotonNetwork.room.playerCount + " players and " + Bots.Active.Count + " bot(s)");
@@ -986,6 +986,7 @@ namespace DeckSplashRevival
                 Say("Decksplash Revived " + Runtime.Version + " self-test started (" + _role + ", " + _scenario + "), network version " + Runtime.NetVersion + ", this PC " + NetAddresses.LanAddress());
             }
             if (_done) return;
+            TakeDueShot();
             try
             {
                 if (_scenario == "options") { OptionsTest(); return; }
@@ -1058,7 +1059,7 @@ namespace DeckSplashRevival
                     else if (InStep > 200f) { Fail("nobody joined in 200 s"); Finish(); }
                     break;
                 case 6:
-                    if (InStep > 4f) { Lobby.StartRequested = true; Next("pressed Start Now"); }
+                    if (InStep > 4f) { CheckOthersShared(); Lobby.StartRequested = true; Next("pressed Start Now"); }
                     break;
                 case 7:
                     if (_playing && InStep > 1f) Next("in the match with " + PhotonNetwork.room.playerCount + " players");
@@ -1067,6 +1068,7 @@ namespace DeckSplashRevival
                 case 8:
                     if (InStep > 12f)
                     {
+                        CheckMatchShowsEveryone();   // 1.9.18: names, boards and pictures
                         Check(GetVote("_voteButton") != null, "the pause menu has a Vote to Kick button");
                         CallVote("OpenPanel");
                         System.Collections.IList buttons = GetVote("_buttons") as System.Collections.IList;
@@ -1152,10 +1154,12 @@ namespace DeckSplashRevival
                     else if (InStep > 40f) { Fail("not in the lobby after 40 s; last error " + NetLink.LastError + ", connection " + PhotonNetwork.connectionStateDetailed); Finish(); }
                     break;
                 case 6:
+                    if (InStep > 1f && PhotonNetwork.inRoom) CheckOthersShared();   // 1.9.18: the host's name, board and picture
                     if (_playing && InStep > 1f) Next("in the match");
                     else if (InStep > 200f) { Fail("the match didn't start"); Finish(); }
                     break;
                 case 7:
+                    if (_playing && InStep > 5f && Util.Blank(NetLink.LostReason)) CheckMatchShowsEveryone();
                     if (!Util.Blank(NetLink.LostReason)) Next("the host ended our connection: " + NetLink.LostReason);
                     else if (InStep > 120f) { Fail("wasn't removed by the vote"); Finish(); }
                     break;

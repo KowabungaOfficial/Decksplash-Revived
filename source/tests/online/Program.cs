@@ -243,6 +243,7 @@ static partial class P
         server.Stop("test over");
         GuessTests();
         PunExactFlow();
+        PictureTests();
         MigrationTests();
         LanTests();
         InviteTests();
