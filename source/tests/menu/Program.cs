@@ -564,7 +564,7 @@ static class P
 
 
 
-        // ---- 1.9.19: a made-up name until you type one (it was the Windows account name)
+        // ---- 1.9.20: a made-up name until you type one (it was the Windows account name)
         Check(Identity.NeedsMadeUpName("", false, "JoeTech") && Identity.NeedsMadeUpName(null, true, "JoeTech") && Identity.NeedsMadeUpName("JoeTech", false, "JoeTech")
               && Identity.NeedsMadeUpName("joetech ", false, "JoeTech") && !Identity.NeedsMadeUpName("JoeTech", true, "JoeTech")
               && !Identity.NeedsMadeUpName("Kowabunga", false, "JoeTech") && !Identity.NeedsMadeUpName("Kowabunga", false, null),

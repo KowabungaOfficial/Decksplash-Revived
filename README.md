@@ -24,7 +24,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), seven new maps,
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.19** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.20** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 

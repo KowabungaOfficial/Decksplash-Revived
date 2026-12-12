@@ -100,7 +100,7 @@ namespace DeckSplashRevival
     public static class Config
     {
         public static string PlayerName = "";
-        /// <summary>1.9.19: the player typed their name (Match Settings > Name). Until then the name is a made-up one.</summary>
+        /// <summary>1.9.20: the player typed their name (Match Settings > Name). Until then the name is a made-up one.</summary>
         public static bool NameChosen;
         public static int MatchSize = 8;
         public static bool FillWithBots = true;
@@ -522,7 +522,7 @@ namespace DeckSplashRevival
             {
                 Config.EnsureLoaded();
                 if (TestDriver.Active) return "Test " + TestDriver.Role;
-                // 1.9.19: with no name typed in, a made-up one (it was the Windows account name, which showed everyone the
+                // 1.9.20: with no name typed in, a made-up one (it was the Windows account name, which showed everyone the
                 // name you log in to Windows with). It is saved, so it stays the same until you change it.
                 if (NeedsMadeUpName(Config.PlayerName, Config.NameChosen, WindowsName()))
                 {
@@ -577,7 +577,7 @@ namespace DeckSplashRevival
             if (n.Length > 24) n = n.Substring(0, 24);
             if (n.Length == 0) return;
             Config.PlayerName = n;
-            Config.NameChosen = true;   // 1.9.19: kept as it is from now on, whatever it is
+            Config.NameChosen = true;   // 1.9.20: kept as it is from now on, whatever it is
             Config.Save();
             ApplyToPhotonPlayer();
             try { Data.UserInfoLoader.Save(new Bossa.Skateyboard.Data.UserInfo { Name = n, ID = Id }); } catch (Exception e) { Log.Exception("save user info", e); }
@@ -673,7 +673,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.19";
+        public const string Version = "1.9.20";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }

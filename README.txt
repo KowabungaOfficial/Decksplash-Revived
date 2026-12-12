@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.19
+DECKSPLASH REVIVED 1.9.20
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -29,6 +29,16 @@ The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
 
 
+NEW IN 1.9.20
+-------------
+* YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
+  saw the name you log in to Windows with. Now you get a made-up skater name instead (like
+  "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
+  Settings > Name. If your name was your Windows account name because you never chose one,
+  it is replaced by a made-up one once; a name you type in (any name) is always kept.
+* Online: 1.9.20 plays with 1.9.20.
+
+
 NEW IN 1.9.19
 -------------
 * UPDATE NOW, fixed. On some PCs the update check never reached GitHub, so the button never
@@ -57,11 +67,6 @@ NEW IN 1.9.19
   Options pause too (and close the pause menu), and the Xbox One's View button works as Back
   like the 360's Back and PlayStation's Share already did. All 134 controller types the game
   knows were checked.
-* YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
-  saw the name you log in to Windows with. Now you get a made-up skater name instead (like
-  "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
-  Settings > Name. If your name was your Windows account name because you never chose one,
-  it is replaced by a made-up one once; a name you type in (any name) is always kept.
 * Options > Audio: "Play My Music (N songs)" now updates while Options is open - at once
   when Included Music has installed the songs, and within about 10 seconds when you put MP3s
   in (or take them out of) the Music folder.
@@ -558,6 +563,8 @@ NEW IN 1.9.2
 * Online: 1.9.2 plays with 1.9.2.
 
 NOT TESTED IN THE GAME - please read
+* 1.9.20's made-up names were checked outside the game (which names get replaced, what the
+  made-up ones look like); not seen in the game.
 * 1.9.19 could not be run in the game here. Checked here: the new network library asked
   the real GitHub through this workspace's HTTPS-scanning proxy and got v1.9.18 with its
   zip and songs (the 1.9.18 library failed the same request: "invalid peer certificate:
@@ -569,8 +576,7 @@ NOT TESTED IN THE GAME - please read
   exceeded"): the release page is used instead. No internet at start: it asks again a
   minute later and the button appears. Also how the newest release is picked from a list,
   the library's own tests, the local P2P network test and the world list tests.
-  The made-up names (which names get replaced, what they look like) were checked outside the
-  game. Not checked: running the installer at the end (a Windows batch file); the Windows build
+  Not checked: running the installer at the end (a Windows batch file); the Windows build
   of the library (it reads Windows' certificate store, which only exists on Windows); the
   button, the song count in Options and the GitHub box on screen; pausing with a real
   controller. Test 9 checks UPDATE NOW in the game, up to installing into a stand-in game
