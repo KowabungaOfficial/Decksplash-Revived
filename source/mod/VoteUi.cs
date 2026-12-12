@@ -17,6 +17,7 @@ namespace DeckSplashRevival
         GameObject _root;
         Text _title, _body;
         string _shownTitle, _shownBody;
+        public GameObject Root { get { return _root; } }
 
         public static PanelHeader Create(Transform parent)
         {
@@ -469,6 +470,9 @@ namespace DeckSplashRevival
         static object _data;
         static bool _confirmed;
         static float _openedAt;
+
+        /// <summary>1.9.25: the next Exit goes straight through (Change Map has already said what it does).</summary>
+        public static void SkipNext() { _confirmed = true; }
 
         /// <summary>PauseScreenData.Exit: true = skip the game's exit (the question is shown instead).</summary>
         public static bool BeforeExit(object dataObj)

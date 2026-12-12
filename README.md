@@ -24,7 +24,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), ten new maps (three of them the developers' unfinished ones, finished),
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.24** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.25** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -114,6 +114,8 @@ Deck is unchanged. In both, drag the board with the mouse or use the right stick
 and look at it from any side.
 
 Play > Free Skate shows every map as a picture with its name (plus Random); pick one to skate.
+In Free Skate, Change Map on the pause menu brings the map grid back, so you can move to any
+map without leaving for the main menu. Every pause menu shows the name of the map you're on.
 
 Network (in Play Online):
 

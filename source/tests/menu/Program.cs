@@ -755,9 +755,12 @@ static class P
             List<string> skate = PauseButtonsExtra.Texts(new[] { "Resume", "Play Online", "Options", "Exit" }, false, out int at3, out int added3);
             Check(string.Join("|", match) == "Resume|Customise Deck|Options|Exit" && at == 1 && added == 1
                   && string.Join("|", online) == "Resume|Customise Deck|Vote to Kick|Options|Exit" && at2 == 1 && added2 == 2
-                  && string.Join("|", skate) == "Resume|Play Online|Customise Deck|Options|Exit" && at3 == 2 && added3 == 1,
-                  "pause deck: the pause menus get Customise Deck before Options (offline: " + string.Join(" | ", match) + "; online: " + string.Join(" | ", online) + "; Free Skate: " + string.Join(" | ", skate) + ")");
+                  && string.Join("|", skate) == "Resume|Play Online|Customise Deck|Change Map|Options|Exit" && at3 == 2 && added3 == 2,
+                  "pause deck: the pause menus get Customise Deck before Options, Free Skate's Change Map too (1.9.25) (offline: " + string.Join(" | ", match) + "; online: " + string.Join(" | ", online) + "; Free Skate: " + string.Join(" | ", skate) + ")");
         }
+        // ---- 1.9.25: Change Map (Free Skate's pause menu) and the map's name on the pause menu
+        Check(FreeSkatePause.IsFreeSkate(new[] { "Resume", "Play Online", "Options", "Exit" }) && !FreeSkatePause.IsFreeSkate(new[] { "Resume", "Options", "Exit" }),
+              "change map: only Free Skate's pause menu (the one with Play Online) gets Change Map");
         {
             bool ctors = false, hide = false, unload = false, menuSame = false, modOnly = false;
             string why = "";

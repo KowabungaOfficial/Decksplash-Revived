@@ -66,7 +66,7 @@ namespace DeckSplashRevival
         /// actions are used (what a click or A does); otherwise a controller presses everything.</summary>
         public static readonly string[] PauseMatch = { "Resume", "Customise Deck", "Options", "Exit" };
         public static readonly string[] PauseOnline = { "Resume", "Customise Deck", "Vote to Kick", "Options", "Exit" };
-        public static readonly string[] PauseFreeSkate = { "Resume", "Play Online", "Customise Deck", "Options", "Exit" };
+        public static readonly string[] PauseFreeSkate = { "Resume", "Play Online", "Customise Deck", FreeSkatePause.ButtonText, "Options", "Exit" };
 
         static IEnumerator PauseDeckRun(object playing, string who, TestPad pad, string[] want)
         {
@@ -306,12 +306,14 @@ namespace DeckSplashRevival
             yield return Press(pad, InputControlType.Action1);
             t0 = Time.unscaledTime;
             object single = null;
+            float pressed = 0f;
             while (Time.unscaledTime - t0 < 150f)
             {
                 single = Session.CurrentSinglePlayer;
                 object ps = null;
                 if (single != null) { try { ps = R.Get<object>(single, "_pauseScreen"); } catch { } }
                 if (ps != null) break;
+                if (AskingToStart() && Time.unscaledTime - pressed > 1.5f) { pressed = Time.unscaledTime; yield return Press(pad, InputControlType.Action1); }
                 yield return null;
             }
             Check(single != null, "A on a map tile starts Free Skate there (" + plaza.Name.text + ")");
@@ -322,8 +324,8 @@ namespace DeckSplashRevival
             IEnumerator deck = PauseDeckRun(single, "free skate", pad, PauseFreeSkate);
             while (deck.MoveNext()) yield return deck.Current;
             try { R.Call(single, "Quit"); } catch (Exception e) { Fail("couldn't leave Free Skate: " + e.Message); yield break; }
-            t0 = Time.unscaledTime;
-            while (!MainMenuReady && Time.unscaledTime - t0 < 90f) yield return null;
+            IEnumerator leave = LeaveFreeSkateGrid(pad);
+            while (leave.MoveNext()) yield return leave.Current;
             Check(MainMenuReady, "left Free Skate, back at the main menu");
             yield return Seconds(2f);
 
@@ -333,6 +335,26 @@ namespace DeckSplashRevival
                 IEnumerator one = SkateFinishedMap(pad, mapName);
                 while (one.MoveNext()) yield return one.Current;
                 if (!MainMenuReady) yield break;
+            }
+        }
+
+        /// <summary>1.9.25: Free Skate's "press A to start" screen (after loading) waits for A, as a player presses it.</summary>
+        static bool AskingToStart()
+        {
+            object pre = Session.CurrentPreSingle;
+            try { return pre != null && Session.CurrentSinglePlayer == null && R.Get<bool>(pre, "_canGoToNextState"); } catch { return false; }
+        }
+
+        /// <summary>1.9.25: leaving Free Skate comes back to its map grid (the game's own way); B there goes on to the main menu.</summary>
+        static IEnumerator LeaveFreeSkateGrid(TestPad pad)
+        {
+            float t0 = Time.unscaledTime;
+            while (!MainMenuReady && FreeSkateGrid.Current == null && Time.unscaledTime - t0 < 90f) yield return null;
+            t0 = Time.unscaledTime;
+            while (!MainMenuReady && Time.unscaledTime - t0 < 30f)
+            {
+                yield return Seconds(1.5f);
+                if (!MainMenuReady && pad != null) yield return Press(pad, InputControlType.Action2);
             }
         }
 
@@ -361,12 +383,14 @@ namespace DeckSplashRevival
             yield return Press(pad, InputControlType.Action1);
             t0 = Time.unscaledTime;
             object single = null;
+            float pressed = 0f;
             while (Time.unscaledTime - t0 < 150f)
             {
                 single = Session.CurrentSinglePlayer;
                 object ps = null;
                 if (single != null) { try { ps = R.Get<object>(single, "_pauseScreen"); } catch { } }
                 if (ps != null) break;
+                if (AskingToStart() && Time.unscaledTime - pressed > 1.5f) { pressed = Time.unscaledTime; yield return Press(pad, InputControlType.Action1); }
                 yield return null;
             }
             Check(single != null, "Free Skate on " + mapName + " starts");
@@ -396,8 +420,8 @@ namespace DeckSplashRevival
             }
             Shot("free skate " + mapName);
             try { R.Call(single, "Quit"); } catch (Exception e) { Fail("couldn't leave Free Skate: " + e.Message); yield break; }
-            t0 = Time.unscaledTime;
-            while (!MainMenuReady && Time.unscaledTime - t0 < 90f) yield return null;
+            IEnumerator back = LeaveFreeSkateGrid(pad);
+            while (back.MoveNext()) yield return back.Current;
             Check(MainMenuReady, "left " + mapName + ", back at the main menu");
             yield return Seconds(2f);
         }

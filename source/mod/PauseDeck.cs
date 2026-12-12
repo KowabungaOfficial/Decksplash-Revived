@@ -20,14 +20,16 @@ namespace DeckSplashRevival
     /// <summary>The extra buttons in every pause menu: Customise Deck (all matches) and Vote to Kick (online).</summary>
     public static class PauseButtonsExtra
     {
-        /// <summary>The texts the pause menu asks for, with ours put in before "Options".</summary>
+        /// <summary>The texts the pause menu asks for, with ours put in before "Options" (1.9.25: Free Skate's has Change Map too).</summary>
         public static List<string> Texts(string[] texts, bool vote, out int at, out int added)
         {
             List<string> all = new List<string>(texts ?? new string[0]);
+            bool freeSkate = FreeSkatePause.IsFreeSkate(all);
             at = all.IndexOf("Options");
             if (at < 0) at = Math.Min(1, all.Count);
             List<string> ours = new List<string> { PauseDeck.ButtonText };
             if (vote) ours.Add(VoteUi.ButtonText);
+            if (freeSkate) ours.Add(FreeSkatePause.ButtonText);
             all.InsertRange(at, ours);
             added = ours.Count;
             return all;
@@ -46,7 +48,13 @@ namespace DeckSplashRevival
                 List<UIButton> created = data.SetButtonTexts(all.ToArray());
                 PauseDeck.AttachButton(data, created[at]);
                 if (vote) VoteUi.AttachButton(data, created[at + 1]);
+                if (FreeSkatePause.IsFreeSkate(texts))
+                {
+                    int exit = all.LastIndexOf("Exit");
+                    FreeSkatePause.AttachButton(data, created[at + added - 1], exit >= 0 ? created[exit] : null);
+                }
                 created.RemoveRange(at, added);
+                try { PauseMapName.Attach(data); } catch (Exception e) { Log.Exception("pause menu map name", e); }
                 return created;
             }
             catch (Exception e)

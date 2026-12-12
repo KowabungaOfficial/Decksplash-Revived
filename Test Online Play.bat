@@ -50,11 +50,10 @@ echo       match must still be found and joined, through the internet relay. (2 
 echo   7 = Options window (no network): opens Options, goes through every tab with RB and
 echo       checks the order and that everything fits inside the window, the Help pages, and
 echo       the post-processing switches; saves a picture of each tab. (1 window, about 1 minute)
-echo   8 = Anti-aliasing (no network): measures MSAA off / 2x / 4x / 8x in the menu, then in an
-echo       offline match on Plaza (paused) compares no anti-aliasing, FXAA, TAA at three
-echo       sharpness settings and MSAA (with Ambient Occlusion on: MSAA must not turn the
-echo       picture white), with the frame rate; saves a picture of each.
-echo       (1 window, about 3 minutes)
+echo   8 = Anti-aliasing and render scale (no network): in the main menu (held still) and in an
+echo       offline match (paused) compares the game's own picture with SMAA, Render Scale,
+echo       TAA, FXAA and their mixes: each must keep the game's look and only smooth edges;
+echo       with the frame rate; saves a picture of each. (1 window, about 3 minutes)
 echo   9 = Update Now (needs internet): asks GitHub for the newest release (with and without
 echo       GitHub's API), checks the button shows only when there is an update, then
 echo       pretends a newer version is out, downloads
@@ -72,8 +71,12 @@ echo       PlayStation / Switch pads plugged in), the main menu's Customise Deck
 echo       board), Free Skate (map grid, then its pause menu), and a skate on each finished
 echo       map: The Strip, Prism and Trinity.
 echo       (1 window, about 10-15 minutes)
+echo   F = Free Skate (no network): picks Coral Lagoon from the map grid and saves pictures of
+echo       its bunting poles and lifeguard towers, opens the pause menu (the map's name, Change
+echo       Map), presses Change Map and picks Pool Courtyard from the map grid it opens; pictures
+echo       of its arches and agave pots. (1 window, about 3-5 minutes)
 echo.
-choice /c 1234567890 /n /m "Which test? Press 1 to 9, or 0 for test 10: "
+choice /c 1234567890F /n /m "Which test? Press 1 to 9, 0 for test 10 or F for test 11: "
 set "N=%errorlevel%"
 set "SCEN=basic"
 if "%N%"=="2" set "SCEN=crash"
@@ -85,6 +88,7 @@ if "%N%"=="7" set "SCEN=options"
 if "%N%"=="8" set "SCEN=graphics"
 if "%N%"=="9" set "SCEN=updater"
 if "%N%"=="10" set "SCEN=splitscreen"
+if "%N%"=="11" set "SCEN=freeskate"
 set "T=%GAME%Online Self-Test"
 if exist "%T%" rmdir /s /q "%T%"
 mkdir "%T%"
@@ -102,6 +106,7 @@ if "%SCEN%"=="options" goto started
 if "%SCEN%"=="graphics" goto started
 if "%SCEN%"=="updater" goto started
 if "%SCEN%"=="splitscreen" goto started
+if "%SCEN%"=="freeskate" goto started
 timeout /t 10 /nobreak >nul
 start "" "%GAME%Decksplash.exe" -dsrtest join "%T%" %SCEN% -logFile "%T%\join log.txt" %WIN%
 set "THREE=1"
@@ -127,6 +132,7 @@ if "%SCEN%"=="options" goto options_results
 if "%SCEN%"=="graphics" goto options_results
 if "%SCEN%"=="updater" goto options_results
 if "%SCEN%"=="splitscreen" goto options_results
+if "%SCEN%"=="freeskate" goto options_results
 echo ===== HOSTING COPY =====
 if exist "%T%\host.txt" (type "%T%\host.txt") else (echo  No results: the hosting copy didn't start the test.)
 echo.

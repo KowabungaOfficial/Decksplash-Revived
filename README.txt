@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.24
+DECKSPLASH REVIVED 1.9.25
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -25,11 +25,64 @@ Makes the old Decksplash build playable again:
   * PC-style options: one APPLY button, Window Mode, Field of View, smooth high-refresh play,
     a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game; everyone in the match sees both
-  * Customise Deck from the pause menu in any match - the match stays visible behind it
+  * Customise Deck from the pause menu in any match - the match stays visible behind it;
+    the pause menu shows the map's name, and Free Skate's has Change Map
   * Controllers: Xbox, DualShock 4, DualSense / DualSense Edge and Switch Pro, over USB or
     Bluetooth (PlayStation and Switch pads are read straight from Windows)
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.25
+-------------
+* FREE SKATE: CHANGE MAP. Free Skate's pause menu has a Change Map button (below Customise
+  Deck): it takes you straight to Free Skate's map grid, without the "leave?" question, so
+  you can go to any map from inside Free Skate. Pick a map there, or B / Esc for the main
+  menu. (Exit still asks first, and also comes back to the map grid, as the game always did.)
+* THE PAUSE MENU SHOWS THE MAP'S NAME, above its buttons, in their lettering: in Free Skate
+  and in matches.
+* CORAL LAGOON, only these parts changed (the map is otherwise as it was):
+  - the bunting over each base now hangs from a bamboo pole at each end (lashed where the
+    line is tied); it used to end in mid-air beside the palms
+  - both lifeguard towers have a floor under the cabin (you could look up into the cabin
+    from below), undersides on the ramp's steps and the roof's frame, and posts holding up
+    the ramp's handrails (five a side) and the deck's side rails
+* NOTHING TO SEE THROUGH ON THE TEN NEW MAPS. Each map was checked from where you ride: about
+  8,000 spots on its riding surfaces, with the camera 1.3 m and 2.8 m up, and 1,000 lines of
+  sight from each, for any surface seen from its back side - the game doesn't draw those, so
+  they are holes you see straight through. Before / after (lines of sight ending in a hole,
+  per million): Coral Lagoon 313 / 4, Sandcastle 144 / 19, Pool Courtyard 4,180 / 3,
+  Orrery 56 / 1, Gearworks 0 / 0, Painter's Bedroom 5,230 / 320 (all from inside a solid base,
+  where no one can be), Lunar Bowls 740 / 2, The Strip 17,460 / 0, Prism 78 / 78 (thin
+  seams under the station, far below), Trinity 18,520 / 25. Fixed:
+  - blocks off the ground, and every prop's blocks, have undersides: decks, shelves, crates,
+    steps, flags (bookshelves in the Bedroom, the Moon's flags, the lifeguard towers)
+  - arches were turned inside out (Pool Courtyard's loggias: you saw through their curve)
+  - two-sided things (agave leaves, flags, bunting, umbrellas) no longer show slivers of their
+    back side
+  - thin shells are solid from both sides: the clams and their rims (Coral Lagoon), the agave
+    pots (Pool Courtyard), the telescopes and globe stands (Orrery), the lamp shades and the
+    tipped paint tin (Painter's Bedroom), the dishes (Lunar Bowls), the buckets' rims
+    (Sandcastle), the parasols' tops
+  - The Strip: the developers' whitebox had no undersides and no backs - its raised walkways
+    were see-through from the lanes below
+  - Trinity: the grandstands' back walls above the top row of the crowd showed their backs
+    from the arena; the lighting rig's truss tubes are closed
+  - Sandcastle and Trinity: thin slivers where the banks meet the round walls are closed
+  Nothing was moved or reshaped. The new undersides and insides are only drawn (they aren't
+  things you can hit); the banks' closed backs stand against the walls they lean on.
+  The check is in source\tools\see-through (its README says how to run it).
+* Test 11 ("Test Online Play.bat", press F; or "source\tools\Run test 11.bat"): picks Coral
+  Lagoon from Free Skate's map grid, takes pictures of the bunting poles and both lifeguard
+  towers (one from below), opens the pause menu (its buttons, the map's name above them),
+  presses Change Map and checks it comes to the map grid with no question, picks Pool
+  Courtyard there and takes pictures of the arches and an agave pot, checks the name on the
+  pause menu again, then leaves with Exit (back to the grid) and B (the main menu).
+  Test 10 now expects Change Map in Free Skate's pause menu, and leaves Free Skate through
+  the map grid. "Run test 10.bat" and "Run test 11.bat" are in source\tools.
+* "Test Online Play.bat": test 8's description says what it tests now (SMAA, Render Scale
+  and the anti-aliasing mixes; it still described MSAA).
+* Online: 1.9.25 plays with 1.9.25.
 
 
 NEW IN 1.9.24

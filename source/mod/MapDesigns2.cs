@@ -115,6 +115,9 @@ namespace DeckSplashRevival.MapGen
                     V3 b = r.V(), nb = r.V(); V2 ub = r.U();
                     V3 c = r.V(), nc = r.V(); V2 uc = r.U();
                     g.RawTri(slot, false, a, b, c, na, nb, nc, ua, ub, uc);
+                    // 1.9.25: the whitebox is one-sided (its walkways had no undersides, its walls no backs): every face
+                    // gets a back, so nothing in it can be seen through
+                    g.RawTri(slot, false, a, c, b, na * -1, nc * -1, nb * -1, ua, uc, ub);
                 }
             }
             int col = r.I();
@@ -631,7 +634,7 @@ namespace DeckSplashRevival.MapGen
                 for (int i = pb.Count - 1; i >= 0; i--) outB.Add(Q(RP + 3.4f - pb[i].x, pb[i].y));
                 g.Revolve("ramp", c, outB, 0, 360, 40, true, false);
                 V2 toMid = dir * -1;
-                g.Sweep("ramp", "wall", c + toMid * (RP + 5.5f), YawOf(dir), 5.5f, Geo.ProfBank(5.5f, HP, 1.4f, 5), 0, true, true, false, 2);
+                g.Sweep("ramp", "wall", c + toMid * (RP + 5.5f), YawOf(dir), 5.5f, Geo.ProfBank(5.5f, HP, 1.4f, 5), 0, true, true, true, 2);   // 1.9.25: closed back (slivers at the round platform)
                 // the tall coloured wall round the outer side
                 g.RingDeck(wallSlot[k], wallSlot[k], c, RP - 0.7f, RP, ang[k] - 75f, ang[k] + 75f, 20, HP, HP + 2.6f, false, true, true);
             }

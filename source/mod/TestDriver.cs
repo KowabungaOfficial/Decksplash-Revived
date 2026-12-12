@@ -1038,6 +1038,7 @@ namespace DeckSplashRevival
                 if (_scenario == "graphics") { GraphicsTest(); return; }
                 if (_scenario == "updater") { UpdaterTest(); return; }
                 if (_scenario == "splitscreen") { SplitTest(); return; }
+                if (_scenario == "freeskate") { FreeSkateTest(); return; }
                 bool p2p = _scenario == "p2p" || _scenario == "p2prelay";
                 if (Time.unscaledTime - _start > (p2p ? 660f : 480f)) { Fail("timed out at step " + _step); Finish(); return; }
                 if (p2p) { if (_role == "host") P2pHost(); else P2pJoin(); return; }

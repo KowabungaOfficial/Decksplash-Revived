@@ -90,6 +90,18 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           target or onto the screen). Config.Fxaa keeps FXAA's level apart from the game's one
           Anti Aliasing number (TAA or an FXAA level), so the three can go together.
           The SMAA and Render Scale rows are in Options.cs; TestGraphics.cs is self-test 8.
+          1.9.25: FreeSkatePause.cs - Change Map on Free Skate's pause menu (PauseButtonsExtra in
+          PauseDeck.cs puts it in; it presses the menu's own Exit with PauseConfirm.SkipNext, and
+          the game's way out of Free Skate, SinglePlayerState.Quit, leads to its map grid) and
+          PauseMapName (the map's name above any pause menu's buttons, from CustomMaps.PlayingName,
+          in a PanelHeader styled like the buttons). TestFreeSkate.cs is self-test 11.
+          1.9.25, the maps' geometry (MapGeo.cs): Geo.Bottoms (Kit props: every block gets an
+          underside) and an underside for any block starting more than 0.2 m up (render only);
+          Extrude's sides face out by the outline's winding (hollow outlines such as arches were
+          turned inside out); TwoSided's back is the front's own triangles turned over;
+          BothSides(slot, build) gives thin shells (dishes, shades, shells, pots) a back.
+          MapProps.cs: Kit.BambooPole (Coral Lagoon's bunting), the lifeguard tower's handrail
+          posts; MapDesigns2.cs: The Strip's whitebox gets a back on every face.
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:
@@ -142,6 +154,9 @@ tests/maps    Geometry checks for every custom map (spawns on the ground, landin
           nothing rideable out of bounds, paint area inside the game's paint grid):  dotnet run
           (1.9.22: also builds the set dressing in mod/MapProps.cs)
 tools/strip   1.9.21: how The Strip's whitebox (level8) became res/map_strip.bin (see its README.txt).
+tools/see-through  1.9.25: the check for holes in the new maps - surfaces a rider could see from
+          behind (see its README.txt): a C# exporter of the maps' triangles and a C ray caster.
+tools/Run test 7.bat, Run test 8.bat, Run test 10.bat, Run test 11.bat: run one self-test straight away.
 tests/boards  Checks the 1.9 board items against the INSTALLED mod (the item list, ids, names,
           rarities, piece and thumbnail paths, every embedded picture, and that the embedded
           pictures are the files in res/). Coverage.cs reads the patched Assembly-CSharp.dll and

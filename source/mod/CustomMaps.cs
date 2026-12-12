@@ -19,6 +19,8 @@ namespace DeckSplashRevival
     public static class CustomMaps
     {
         public static MapDef Active;
+        /// <summary>1.9.25: the map being played, as its name shows in the game (the pause menu shows it).</summary>
+        public static string PlayingName;
         public static readonly List<Vector3> BotPoints = new List<Vector3>();
         // 1.9.21: The Strip is no longer the developers' whitebox scene but a finished map of ours (Designs.Strip)
         public static readonly string[] OriginalMaps = { "Beach", "Observatory", "Quadrant", "Plaza" };
@@ -80,6 +82,7 @@ namespace DeckSplashRevival
         {
             string map = null;
             try { map = Networking.Setup.PhotonRoomCustomPropertiesExtensions.GetMap(); } catch (Exception e) { Log.Exception("read map name", e); }
+            PlayingName = map;
             Active = null;
             BotPoints.Clear();
             FreeGenerated();
@@ -144,6 +147,7 @@ namespace DeckSplashRevival
                 name = level != null ? level.ReadableName : null;
             }
             catch (Exception e) { Log.Exception("free skate level", e); }
+            PlayingName = name;
             Active = null;
             BotPoints.Clear();
             FreeGenerated();
