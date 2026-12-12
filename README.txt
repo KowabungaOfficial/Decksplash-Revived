@@ -45,6 +45,11 @@ NEW IN 1.9.20
   - In split-screen it changes Player 1's board (the other players' boards are picked by
     the match).
   - While the screen is open, the pause button doesn't close the pause menu under it.
+* MSAA FIXED: with MSAA on and Ambient Occlusion on, the main menu and the maps came out
+  white (only the shading and the paint showed). The game's ambient occlusion copies the
+  picture before multiplying its shading in, and with MSAA that copy came back white. Now,
+  with MSAA on, the shading is multiplied into the finished picture instead, so MSAA and
+  Ambient Occlusion work together. With MSAA off nothing changes.
 * YOUR NAME. With no name typed in, the game used your Windows account name, so everyone
   saw the name you log in to Windows with. Now you get a made-up skater name instead (like
   "GnarlyKickflip42"). It is saved, so it stays the same until you change it in Match
@@ -264,7 +269,8 @@ NEW IN 1.9.14
     anti-aliasing, FXAA High, TAA at sharpness 0 / 0.3 / 3, forward rendering alone, MSAA
     2x / 4x / 8x and MSAA 8x + TAA, and checks that each one smooths the picture (less fine
     jagged detail), that sharpness sharpens, and that forward rendering lights the map like
-    deferred; with the frame rate of each and a picture of each.
+    deferred; with the frame rate of each and a picture of each. (1.9.20: Ambient Occlusion
+    is on in every picture, and MSAA 8x must look like forward rendering without it.)
   Test 7 now also tries the anti-aliasing rows (TAA / FXAA taking turns, APPLY, putting
   them back) and the Field of View going to 120.
 * Online: 1.9.14 plays with 1.9.14.
@@ -590,6 +596,13 @@ NOT TESTED IN THE GAME - please read
   wheels and goes back; the host window checks the joiner's skater got the new board) and
   test 10 (the same with a virtual controller: D-pad, A, RB, B, and the pause button not
   closing it) check it in the game and save pictures; please run them and send the results.
+* 1.9.20's MSAA fix could not be run here either. Checked outside the game: the game's
+  ambient occlusion shader (its pass 6 multiplies the shading into the picture; passes and
+  inputs read from the game's files) and that the installed game sends the copy, the
+  multiply and the post-processing's starting picture through the mod. Not seen: the
+  picture. Test 8 now checks it in the game: with Ambient Occlusion on and MSAA 8x, its test
+  picture's black background must stay black, and the paused match picture with MSAA 8x
+  must look like forward rendering without MSAA (it used to come out white). Please run it.
 * 1.9.20's made-up names were checked outside the game (which names get replaced, what the
   made-up ones look like); not seen in the game.
 * 1.9.19 could not be run in the game here. Checked here: the new network library asked

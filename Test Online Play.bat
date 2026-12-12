@@ -52,7 +52,8 @@ echo       checks the order and that everything fits inside the window, the Help
 echo       the post-processing switches; saves a picture of each tab. (1 window, about 1 minute)
 echo   8 = Anti-aliasing (no network): measures MSAA off / 2x / 4x / 8x in the menu, then in an
 echo       offline match on Plaza (paused) compares no anti-aliasing, FXAA, TAA at three
-echo       sharpness settings and MSAA, with the frame rate; saves a picture of each.
+echo       sharpness settings and MSAA (with Ambient Occlusion on: MSAA must not turn the
+echo       picture white), with the frame rate; saves a picture of each.
 echo       (1 window, about 3 minutes)
 echo   9 = Update Now (needs internet): asks GitHub for the newest release (with and without
 echo       GitHub's API), checks the button shows only when there is an update, then

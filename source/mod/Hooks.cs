@@ -240,6 +240,12 @@ namespace DeckSplashRevival
         // 1.9.20: Customise Deck from the pause menu
         public static void PauseHide(object screen, object menuInput) { try { PauseDeck.OnPauseHide(screen); } catch (Exception e) { Log.Exception("pause hide", e); } }
         public static object BoardUnload() { return PauseDeck.BoardUnload(); }
+        // 1.9.20: ambient occlusion with MSAA (see MsaaAo)
+        public static void AoBlit(object cb, UnityEngine.Rendering.RenderTargetIdentifier src, UnityEngine.Rendering.RenderTargetIdentifier dst, object mat, int pass)
+        { MsaaAo.Blit((UnityEngine.Rendering.CommandBuffer)cb, src, dst, mat as Material, pass); }
+        public static void AoRelease(object cb, int id) { MsaaAo.Release((UnityEngine.Rendering.CommandBuffer)cb, id); }
+        public static object PpSource(object behaviour, object source) { return MsaaAo.Source(behaviour as Component, source as RenderTexture); }
+        public static void PpAfter(object behaviour, object source, object destination) { MsaaAo.After(behaviour as Component); }
         public static void OnInGameEnter(object self) { NetLink.OnInGameEnter(self); }
 
         // ---------- bots: identity / teams ----------

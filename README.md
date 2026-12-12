@@ -230,7 +230,8 @@ VIDEO:
   TAA Anti-Aliasing    On by default (the game's own look). TAA Sharpness
                        0 to 3 (default 0.3).
   FXAA Anti-Aliasing   Off by default, Very Low to Very High.
-  MSAA Anti-Aliasing   Off, 2x, 4x or 8x.
+  MSAA Anti-Aliasing   Off, 2x, 4x or 8x. Works with Ambient Occlusion on
+                       (from 1.9.20; before, the picture came out white).
   Ambient Occlusion,   A switch for each post-processing effect the game uses.
   Bloom, Color Grading,
   Vignette

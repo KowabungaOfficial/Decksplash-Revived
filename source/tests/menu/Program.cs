@@ -797,6 +797,31 @@ static class P
             Check(menuSame && modOnly, "pause deck: the main menu's Customise Deck is untouched and only the pause menu's own copy is made see-through (" + why + ")");
         }
 
+        // ---- 1.9.20: ambient occlusion with MSAA (the picture came out white)
+        {
+            bool aoOk = false, ppOk = false; string why = "";
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(GameStateMachine.InGameState).Assembly.Location);
+                var pop = asm.MainModule.GetType("UnityEngine.PostProcessing.AmbientOcclusionComponent").Methods.Single(m => m.Name == "PopulateCommandBuffer");
+                var calls = pop.Body.Instructions.Select(i => i.Operand as Mono.Cecil.MethodReference).Where(m => m != null).ToList();
+                int hookedBlits = calls.Count(m => m.FullName.Contains("Hooks::AoBlit")), hookedReleases = calls.Count(m => m.FullName.Contains("Hooks::AoRelease"));
+                bool directCopy = calls.Any(m => m.Name == "Blit" && m.DeclaringType.Name == "CommandBuffer" && m.Parameters.Count == 4 && m.Parameters[0].ParameterType.Name == "RenderTargetIdentifier");
+                bool directRelease = calls.Any(m => m.Name == "ReleaseTemporaryRT" && m.DeclaringType.Name == "CommandBuffer");
+                aoOk = hookedBlits == 5 && hookedReleases == 4 && !directCopy && !directRelease;
+                var img = asm.MainModule.GetType("UnityEngine.PostProcessing.PostProcessingBehaviour").Methods.Single(m => m.Name == "OnRenderImage");
+                var first = img.Body.Instructions.First(i => i.Operand is Mono.Cecil.MethodReference).Operand as Mono.Cecil.MethodReference;
+                ppOk = first.FullName.Contains("Hooks::PpSource") && img.Body.Instructions.Count(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true) >= 1
+                       && img.Body.Instructions.Where(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret).All(r => (r.Previous?.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Hooks::PpAfter") == true);
+                why = hookedBlits + " blits and " + hookedReleases + " releases through the mod";
+            }
+            catch (Exception e) { why = e.Message; }
+            Check(aoOk, "MSAA + ambient occlusion: the occlusion's copy-and-multiply of the camera picture goes through the mod (" + why + ")");
+            Check(ppOk, "MSAA + ambient occlusion: the post-processing starts from the mod's picture (the shading multiplied in) and gives it back on every way out");
+            Check(MsaaAo.CompositeForwardPass == 6 && MsaaAo.AoShader == "Hidden/Post FX/Ambient Occlusion" && MsaaAo.BlitShader == "Hidden/Post FX/Blit",
+                  "MSAA + ambient occlusion: the shader names and the forward multiply pass match the game's post-processing");
+        }
+
         Console.WriteLine(passes + " passed, " + fails + " failed");
         return fails == 0 ? 0 : 1;
     }
