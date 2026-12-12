@@ -76,7 +76,12 @@ namespace DeckSplashRevival.MapGen
     }
 
     public sealed class RailDef { public List<V3> Pts = new List<V3>(); public string Style = "rail"; public bool Posts = true; public float PostBase = float.NaN; public float PostEvery = 3.2f; }
-    public sealed class PropDef { public string Template; public V3 Pos; public float Yaw; public float Scale = 1f; }
+    public sealed class PropDef
+    {
+        public string Template; public V3 Pos; public float Yaw; public float Scale = 1f;
+        /// <summary>1.9.21: tilted so the template's up axis follows Up (boosts on slopes); Yaw still turns it.</summary>
+        public bool Tilted; public V3 Up = new V3(0, 1, 0);
+    }
     public sealed class SpawnDef { public int Team; public V3 Pos; public float Yaw; }
     public sealed class BoxDef { public V3 Min, Max; public BoxDef(V3 a, V3 b) { Min = new V3(Math.Min(a.x, b.x), Math.Min(a.y, b.y), Math.Min(a.z, b.z)); Max = new V3(Math.Max(a.x, b.x), Math.Max(a.y, b.y), Math.Max(a.z, b.z)); } }
 
@@ -694,6 +699,36 @@ namespace DeckSplashRevival.MapGen
         public void Boost(V3 p, float yaw)
         {
             Boosts.Add(new PropDef { Template = "boost", Pos = X.P(p), Yaw = yaw + X.Yaw });
+        }
+
+        /// <summary>1.9.21: a boost lying on a slope (world coordinates): 'fwd' is the way it points, 'up' the surface normal.</summary>
+        public void BoostOn(V3 p, V3 fwd, V3 up)
+        {
+            V3 f = X.D(fwd), u = X.D(up).Norm;
+            float yaw = (float)(Math.Atan2(f.x, f.z) * 180.0 / Math.PI);
+            Boosts.Add(new PropDef { Template = "boost", Pos = X.P(p), Yaw = yaw, Tilted = true, Up = u });
+        }
+
+        // ---------------- 1.9.21: imported geometry (world coordinates, winding kept as given) ----------------
+        public void RawTri(string slot, bool solid, V3 a, V3 b, V3 c, V3 na, V3 nb, V3 nc, V2 ua, V2 ub, V2 uc)
+        {
+            Batch bt = Get(slot, solid);
+            int ia = bt.Add(X.P(a), X.D(na).Norm, ua), ib = bt.Add(X.P(b), X.D(nb).Norm, ub), ic = bt.Add(X.P(c), X.D(nc).Norm, uc);
+            bt.Tri(ia, ib, ic);
+        }
+
+        public void RawBlocker(V3 a, V3 b, V3 c)
+        {
+            V3 n = V3.Cross(b - a, c - a).Norm;
+            int ia = Blockers.Add(X.P(a), n, new V2(0, 0)), ib = Blockers.Add(X.P(b), n, new V2(0, 0)), ic = Blockers.Add(X.P(c), n, new V2(0, 0));
+            Blockers.Tri(ia, ib, ic);
+        }
+
+        public void RawPaint(V3 a, V3 b, V3 c)
+        {
+            V3 n = V3.Cross(b - a, c - a).Norm;
+            int ia = Paint.Add(X.P(a), n, new V2(0, 0)), ib = Paint.Add(X.P(b), n, new V2(0, 0)), ic = Paint.Add(X.P(c), n, new V2(0, 0));
+            Paint.Tri(ia, ib, ic);
         }
 
         public void Spawn(int team, V3 p, float yaw)

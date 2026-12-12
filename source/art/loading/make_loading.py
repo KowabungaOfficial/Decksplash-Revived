@@ -8,7 +8,10 @@ TEMPLATE = '/home/claude/work/loading/Arena_Plaza.png'
 FONT = '/home/claude/work/fonts/font_Sweeper_Slanted.ttf'
 OUT = '/home/claude/build/res/'
 MAPS = [('lagoon', 'Coral Lagoon'), ('sandcastle', 'Sandcastle'), ('courtyard', 'Pool Courtyard'), ('orrery', 'Orrery'),
-        ('gearworks', 'Gearworks'), ('bedroom', "Painter's Bedroom"), ('moon', 'Lunar Bowls')]
+        ('gearworks', 'Gearworks'), ('bedroom', "Painter's Bedroom"), ('moon', 'Lunar Bowls'),
+        ('strip', 'The Strip'), ('prism', 'Prism'), ('trinity', 'Trinity')]
+import sys
+if len(sys.argv) > 1: MAPS = [m for m in MAPS if m[0] in sys.argv[1:]]
 
 tpl = np.array(Image.open(TEMPLATE).convert('RGB')).astype(np.float32)
 H, W = tpl.shape[:2]

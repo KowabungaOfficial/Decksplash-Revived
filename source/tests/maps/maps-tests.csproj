@@ -3,5 +3,6 @@
   <ItemGroup>
     <Compile Include="../../mod/MapGeo.cs" />
     <Compile Include="../../mod/MapDesigns.cs" />
+    <Compile Include="../../mod/MapDesigns2.cs" />
   </ItemGroup>
 </Project>

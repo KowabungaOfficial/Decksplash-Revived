@@ -11,6 +11,8 @@ static class Validate
         var list = new List<V3[]>();
         foreach (Batch b in g.Solid.Values)
             for (int t = 0; t < b.T.Count; t += 3) list.Add(new[] { b.P[b.T[t]], b.P[b.T[t + 1]], b.P[b.T[t + 2]] });
+        Batch k = g.Blockers;    // collision-only surfaces (imported maps keep their own colliders)
+        for (int t = 0; t < k.T.Count; t += 3) list.Add(new[] { k.P[k.T[t]], k.P[k.T[t + 1]], k.P[k.T[t + 2]] });
         return list;
     }
 
@@ -84,7 +86,8 @@ static class Validate
             {
                 float y = GroundBelow(tris, p.Pos + new V3(0, 0.05f, 0), 0.6f);
                 if (float.IsNaN(y)) issues.Add(p.Template + " floating or buried at " + p.Pos);
-                if (InKill(g, p.Pos + new V3(0, 0.3f, 0))) issues.Add(p.Template + " inside out-of-bounds at " + p.Pos);
+                bool scenery = g.Props.Contains(p) && (p.Pos.x < m.PlayX0 + m.OffsetX - 2 || p.Pos.x > m.PlayX1 + m.OffsetX + 2 || p.Pos.z < m.PlayZ0 + m.OffsetZ - 2 || p.Pos.z > m.PlayZ1 + m.OffsetZ + 2);
+                if (!scenery && InKill(g, p.Pos + new V3(0, 0.3f, 0))) issues.Add(p.Template + " inside out-of-bounds at " + p.Pos);
             }
             // paint grid covers +-64 m around the world origin
             float ext = 0;

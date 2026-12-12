@@ -8,6 +8,7 @@ using UnityEngine;
 using DeckSplashRevival;
 using DeckSplashRevival.Net;
 using Display = DeckSplashRevival.Display;
+using DeckSplashRevival.MapGen;
 
 static class P
 {
@@ -863,19 +864,20 @@ static class P
                   "board turning: the stick's dead zone (0.2), full push = full speed, and half a turn per screen height of drag");
             Check(Quaternion.Angle(Quaternion.identity, both) < 25f, "board turning: turning one way and back ends near where it started (" + Quaternion.Angle(Quaternion.identity, both).ToString("0.0") + " degrees)");
 
-            // the grid: 10 maps = one page of 4 x 3 with Random on the left
-            int n = 10;
-            Check(MapGridLayout.Pages(10) == 1 && MapGridLayout.Pages(12) == 1 && MapGridLayout.Pages(13) == 2 && MapGridLayout.Pages(0) == 1, "map grid: pages of 12");
-            Check(MapGridLayout.Neighbour(0, 3, n) == 1 && MapGridLayout.Neighbour(0, 1, n) == 4 && MapGridLayout.Neighbour(0, 2, n) == MapGridLayout.Random && MapGridLayout.Neighbour(0, 0, n) == -2
-                  && MapGridLayout.Neighbour(3, 3, n) == -2 && MapGridLayout.Neighbour(7, 1, n) == 9 && MapGridLayout.Neighbour(5, 1, n) == 9 && MapGridLayout.Neighbour(9, 0, n) == 5
-                  && MapGridLayout.Neighbour(9, 3, n) == -2 && MapGridLayout.Neighbour(MapGridLayout.Random, 3, n) == 0 && MapGridLayout.Neighbour(MapGridLayout.Random, 1, n) == -2,
+            // the grid (1.9.21): 13 maps = one page of 5 x 3 with Random on the left
+            int n = 13;
+            Check(MapGridLayout.Columns == 5 && MapGridLayout.Pages(13) == 1 && MapGridLayout.Pages(15) == 1 && MapGridLayout.Pages(16) == 2 && MapGridLayout.Pages(0) == 1, "map grid: pages of 15 (5 x 3), so all 13 maps fit on one page");
+            Check(MapGridLayout.Neighbour(0, 3, n) == 1 && MapGridLayout.Neighbour(0, 1, n) == 5 && MapGridLayout.Neighbour(0, 2, n) == MapGridLayout.Random && MapGridLayout.Neighbour(0, 0, n) == -2
+                  && MapGridLayout.Neighbour(4, 3, n) == -2 && MapGridLayout.Neighbour(8, 1, n) == 12 && MapGridLayout.Neighbour(6, 1, n) == 11 && MapGridLayout.Neighbour(12, 0, n) == 7
+                  && MapGridLayout.Neighbour(12, 3, n) == -2 && MapGridLayout.Neighbour(MapGridLayout.Random, 3, n) == 0 && MapGridLayout.Neighbour(MapGridLayout.Random, 1, n) == -2,
                   "map grid: arrows - right/left along a row, left of the first column is Random, down into a shorter last row lands on its last map, nothing past the edges");
-            Check(MapGridLayout.Neighbour(12, 2, 20) == MapGridLayout.Random && MapGridLayout.Neighbour(11, 1, 20) == -2 && MapGridLayout.Neighbour(19, 0, 20) == 15,
+            Check(MapGridLayout.Neighbour(15, 2, 25) == MapGridLayout.Random && MapGridLayout.Neighbour(14, 1, 25) == -2 && MapGridLayout.Neighbour(20, 0, 25) == 15,
                   "map grid: a second page works the same (its own first tile, no arrow onto the next page)");
-            Vector2 a = MapGridLayout.AreaSize(), p0 = MapGridLayout.Place(0), p11 = MapGridLayout.Place(11), r0 = MapGridLayout.RandomPlace();
-            Check(p0.x > r0.x + MapGridLayout.CardW && p11.x + MapGridLayout.CardW <= a.x - MapGridLayout.Pad + 0.01f && p11.y + MapGridLayout.CardH <= a.y - MapGridLayout.Pad + 0.01f
-                  && a.x + 48f <= 1920f && 100f + a.y + 100f <= 1080f - 150f,
-                  "map grid: every tile fits in the area and the panel (" + (a.x + 48f) + " x " + (100f + a.y + 100f) + ") fits the 1920 x 1080 screen between the top bar and the button prompts");
+            Vector2 a = MapGridLayout.AreaSize(), p0 = MapGridLayout.Place(0), p14 = MapGridLayout.Place(14), r0 = MapGridLayout.RandomPlace();
+            Check(p0.x > r0.x + MapGridLayout.CardW && p14.x + MapGridLayout.CardW <= a.x - MapGridLayout.Pad + 0.01f && p14.y + MapGridLayout.CardH <= a.y - MapGridLayout.Pad + 0.01f
+                  && a.x + 48f <= 1920f && 100f + a.y + 100f <= 1080f - 150f && Math.Abs(MapGridLayout.PicH / (MapGridLayout.CardW - 16f) - 9f / 16f) < 0.001f
+                  && MapGridLayout.PicH + 8f + 56f <= MapGridLayout.CardH + 0.01f,
+                  "map grid: every tile fits in the area, the picture is 16:9 with room for the name, and the panel (" + (a.x + 48f) + " x " + (100f + a.y + 100f) + ") fits the 1920 x 1080 screen between the top bar and the button prompts");
             Rect uv = MapGridLayout.PictureUv();
             Check(Math.Abs(uv.width * 1920f / (uv.height * 1080f) - 16f / 9f) < 0.01f && uv.yMin * 1080f > 240f && uv.yMax * 1080f < 860f,
                   "map grid: the tile picture is a 16:9 cut from the loading picture's middle (no name banner, no blue band)");
@@ -901,6 +903,91 @@ static class P
             bool switchesOff = open.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "SetActive");
             Check(!switchesOff && open.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.FullName.Contains("Faded::Out") == true),
                   "pause menu under Customise Deck: faded out, never switched off (switching a button off mid-press lost its text)");
+        }
+
+        // ---- 1.9.21: the developers' unfinished maps, finished (The Strip, Prism, Trinity)
+        {
+            var names = CustomMaps.Names;
+            var all = CustomMaps.OriginalMaps.Concat(names).ToList();
+            Check(names.Contains("The Strip") && names.Contains("Prism") && names.Contains("Trinity") && !CustomMaps.OriginalMaps.Contains("The Strip")
+                  && all.Distinct().Count() == all.Count && all.Count == 14,
+                  "unfinished maps: The Strip (now built by the mod, not the whitebox scene), Prism and Trinity are in the map list once each (" + all.Count + " maps: " + string.Join(", ", all) + ")");
+            var res = typeof(CustomMaps).Assembly.GetManifestResourceNames();
+            Func<string, int[]> jpgSize = name =>
+            {
+                using (var st = typeof(CustomMaps).Assembly.GetManifestResourceStream(name))
+                {
+                    if (st == null) return null;
+                    var b = new byte[st.Length]; st.Read(b, 0, b.Length);
+                    for (int i = 2; i + 9 < b.Length;)
+                    {
+                        if (b[i] != 0xFF) return null;
+                        int mk = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+                        if (mk == 0xC0 || mk == 0xC2) return new[] { (b[i + 7] << 8) | b[i + 8], (b[i + 5] << 8) | b[i + 6] };
+                        i += 2 + len;
+                    }
+                    return null;
+                }
+            };
+            bool pics = true; string sizes = "";
+            foreach (string k in new[] { "strip", "prism", "trinity" })
+            {
+                int[] wh = jpgSize("DSR.loading_" + k + ".jpg");
+                sizes += k + " " + (wh == null ? "missing" : wh[0] + "x" + wh[1]) + "; ";
+                pics &= wh != null && wh[0] == 1920 && wh[1] == 1080;
+            }
+            Check(pics && LoadingArt.Has("The Strip") && LoadingArt.Has("Prism") && LoadingArt.Has("Trinity") && res.Contains("DSR.map_strip.bin"),
+                  "unfinished maps: each has its own 1920 x 1080 loading picture in place of 'under construction', and The Strip's packed layout is in the mod (" + sizes + ")");
+
+            Func<Geo, List<V3[]>> solidTris = g =>
+            {
+                var l = new List<V3[]>();
+                foreach (Batch b in g.Solid.Values) for (int t = 0; t < b.T.Count; t += 3) l.Add(new[] { b.P[b.T[t]], b.P[b.T[t + 1]], b.P[b.T[t + 2]] });
+                for (int t = 0; t < g.Blockers.T.Count; t += 3) l.Add(new[] { g.Blockers.P[g.Blockers.T[t]], g.Blockers.P[g.Blockers.T[t + 1]], g.Blockers.P[g.Blockers.T[t + 2]] });
+                return l;
+            };
+            Func<List<V3[]>, V3, float, bool> ground = (tris, pt, range) =>
+            {
+                foreach (var t in tris)
+                {
+                    V3 A = t[0], B = t[1], C = t[2];
+                    if (pt.x < Math.Min(A.x, Math.Min(B.x, C.x)) || pt.x > Math.Max(A.x, Math.Max(B.x, C.x)) || pt.z < Math.Min(A.z, Math.Min(B.z, C.z)) || pt.z > Math.Max(A.z, Math.Max(B.z, C.z))) continue;
+                    float d = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
+                    if (Math.Abs(d) < 1e-9f) continue;
+                    float l1 = ((B.z - C.z) * (pt.x - C.x) + (C.x - B.x) * (pt.z - C.z)) / d, l2 = ((C.z - A.z) * (pt.x - C.x) + (A.x - C.x) * (pt.z - C.z)) / d, l3 = 1 - l1 - l2;
+                    if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                    float y = l1 * A.y + l2 * B.y + l3 * C.y;
+                    if (y <= pt.y + 0.01f && pt.y - y <= range) return true;
+                }
+                return false;
+            };
+            Func<Geo, V3, bool> inKill = (g, pt) => g.Kill.Any(k => pt.x > k.Min.x && pt.x < k.Max.x && pt.y > k.Min.y && pt.y < k.Max.y && pt.z > k.Min.z && pt.z < k.Max.z);
+            foreach (string name in new[] { "The Strip", "Prism", "Trinity" })
+            {
+                string err = "";
+                Geo g = null;
+                try { g = Designs.Find(name).Geometry; } catch (Exception e) { err = e.Message; }
+                if (g == null) { Check(false, "unfinished maps: " + name + " builds (" + err + ")"); continue; }
+                var tris = solidTris(g);
+                int s1 = g.Spawns.Count(x => x.Team == 1), s2 = g.Spawns.Count(x => x.Team == 2);
+                bool spawnsOk = g.Spawns.All(x => ground(tris, x.Pos, 2f) && !inKill(g, x.Pos + new V3(0, 0.5f, 0)));
+                bool boostsOk = g.Boosts.All(x => ground(tris, x.Pos + new V3(0, 0.05f, 0), 0.6f) && !inKill(g, x.Pos + new V3(0, 0.3f, 0)));
+                bool railsOk = g.Rails.All(r => r.Pts.All(q => !inKill(g, q + new V3(0, 0.3f, 0))));
+                float ext = g.Paint.P.Count == 0 ? 999 : g.Paint.P.Max(q => Math.Max(Math.Abs(q.x), Math.Abs(q.z)));
+                bool landing = g.HasLanding && ground(tris, g.Landing, 1.2f);
+                // team symmetry: as many spawns, boosts and grinds on each half
+                int b1 = g.Boosts.Count(x => x.Pos.x < -0.5f), b2 = g.Boosts.Count(x => x.Pos.x > 0.5f);
+                Check(s1 == 8 && s2 == 8 && spawnsOk && boostsOk && railsOk && landing && g.Paint.TriCount > 100 && ext <= 63.5f && g.Kill.Count > 10 && b1 == b2,
+                      "unfinished maps: " + name + " - 8 spawns a team on solid ground, boosts on the ground, grinds and landing zone in bounds, paint inside the game's 128 m grid (" +
+                      g.Paint.TriCount + " paint triangles to " + ext.ToString("0.0") + " m, " + g.Rails.Count + " grinds, " + g.Boosts.Count + " boosts, " + g.Kill.Count + " out-of-bounds boxes)");
+                if (name == "The Strip")
+                {
+                    bool devLayout = g.Rails.Count == 14 && g.Boosts.Count == 36 && g.Paint.TriCount == 330 && g.Spawns.All(x => Math.Abs(Math.Abs(x.Pos.x) - 43f * Designs.StripScaleX) < 0.1f || Math.Abs(Math.Abs(x.Pos.x) - 48f * Designs.StripScaleX) < 0.1f)
+                                     && Math.Abs(g.Landing.y - 8.45f) < 0.01f && g.Blockers.TriCount > 1000;
+                    Check(devLayout, "unfinished maps: The Strip keeps the developers' layout - their 14 grinds, 28 boosts plus the 4 speed gates, their paint mesh, spawn lines and colliders (" +
+                          g.Blockers.TriCount + " collision triangles), only 6% shorter so it fits the paint grid");
+                }
+            }
         }
 
         Console.WriteLine(passes + " passed, " + fails + " failed");

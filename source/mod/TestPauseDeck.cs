@@ -273,8 +273,9 @@ namespace DeckSplashRevival
             Check(v != null, "Play > Free Skate shows the map grid");
             if (v == null) yield break;
             string[] names = v.Maps.Select(m => m.ReadableName).ToArray();
-            Check(v.Cards.Count == names.Length && names.Length >= 10 && v.RandomCard != null,
-                  "a tile for every Free Skate map plus Random (" + names.Length + ": " + string.Join(", ", names) + ")");
+            Check(v.Cards.Count == names.Length && names.Length >= 13 && v.RandomCard != null && v.PageCount == 1
+                  && names.Contains("The Strip") && names.Contains("Prism") && names.Contains("Trinity"),
+                  "a tile for every Free Skate map plus Random, all on one page, the finished developer maps too (" + names.Length + ": " + string.Join(", ", names) + ")");
             List<string> noPicture = v.Cards.Where(c => { RawImage r = c.GetComponentInChildren<RawImage>(true); return r == null || r.texture == null; }).Select(c => c.Name.text).ToList();
             Check(noPicture.Count == 0, "every map tile has its picture" + (noPicture.Count > 0 ? " (missing: " + string.Join(", ", noPicture.ToArray()) + ")" : ""));
             Check(v.Cards.All(c => c.Name != null && c.Name.text.Length > 0), "...and its name under it");
@@ -285,7 +286,7 @@ namespace DeckSplashRevival
             yield return Press(pad, InputControlType.DPadRight); yield return Seconds(0.3f);
             bool right = v.Selected == v.Cards[1];
             yield return Press(pad, InputControlType.DPadDown); yield return Seconds(0.3f);
-            bool down = v.Selected == v.Cards[Math.Min(5, v.Cards.Count - 1)];
+            bool down = v.Selected == v.Cards[Math.Min(1 + MapGridLayout.Columns, v.Cards.Count - 1)];
             yield return Press(pad, InputControlType.DPadLeft); yield return Seconds(0.3f);
             yield return Press(pad, InputControlType.DPadLeft); yield return Seconds(0.3f);
             bool random = v.Selected == v.RandomCard;
@@ -324,6 +325,80 @@ namespace DeckSplashRevival
             t0 = Time.unscaledTime;
             while (!MainMenuReady && Time.unscaledTime - t0 < 90f) yield return null;
             Check(MainMenuReady, "left Free Skate, back at the main menu");
+            yield return Seconds(2f);
+
+            // 1.9.21: the developers' unfinished maps, finished: skate each one in Free Skate
+            foreach (string mapName in new[] { "The Strip", "Prism", "Trinity" })
+            {
+                IEnumerator one = SkateFinishedMap(pad, mapName);
+                while (one.MoveNext()) yield return one.Current;
+                if (!MainMenuReady) yield break;
+            }
+        }
+
+        static IEnumerator SkateFinishedMap(TestPad pad, string mapName)
+        {
+            CallMenu("OpenPanel", Kind("Play"), GetMenu("_play"));
+            yield return Seconds(1f);
+            CallMenu("OnPlayChoice", 3);
+            float t0 = Time.unscaledTime;
+            while (FreeSkateGrid.Current == null && Time.unscaledTime - t0 < 30f) yield return null;
+            yield return Seconds(1.5f);
+            FreeSkateGrid.View gv = FreeSkateGrid.Current;
+            MapCard card = gv != null ? gv.Cards.FirstOrDefault(c => gv.Maps[c.Index].ReadableName == mapName) : null;
+            if (card == null)
+            {
+                Fail(mapName + " isn't in Free Skate's map grid");
+                yield return Press(pad, InputControlType.Action2);
+                t0 = Time.unscaledTime;
+                while (!MainMenuReady && Time.unscaledTime - t0 < 30f) yield return null;
+                yield break;
+            }
+            Session.CurrentSinglePlayer = null;
+            int builds = CustomMaps.BuildCount;
+            gv.Input.CurrentSelectable = card.Button;
+            yield return Seconds(0.3f);
+            yield return Press(pad, InputControlType.Action1);
+            t0 = Time.unscaledTime;
+            object single = null;
+            while (Time.unscaledTime - t0 < 150f)
+            {
+                single = Session.CurrentSinglePlayer;
+                object ps = null;
+                if (single != null) { try { ps = R.Get<object>(single, "_pauseScreen"); } catch { } }
+                if (ps != null) break;
+                yield return null;
+            }
+            Check(single != null, "Free Skate on " + mapName + " starts");
+            if (single == null) yield break;
+            yield return Seconds(4f);
+            MapGen.MapDef act = CustomMaps.Active;
+            Check(act != null && act.Name == mapName && CustomMaps.BuildCount == builds + 1, mapName + " is built (" + (act != null ? act.Name : "nothing") + ", builds " + builds + " -> " + CustomMaps.BuildCount + ")");
+            Player player = UnityEngine.Object.FindObjectsOfType<Player>().FirstOrDefault();
+            Rigidbody body = player != null ? player.GetComponentInChildren<Rigidbody>() : null;
+            Vector3 p0 = body != null ? body.position : player != null ? player.transform.position : Vector3.zero;
+            yield return Seconds(3f);
+            Vector3 p1 = body != null ? body.position : player != null ? player.transform.position : Vector3.zero;
+            Check(player != null && p1.y > -2f && Mathf.Abs(p1.y - p0.y) < 3f, "the skater stands on " + mapName + " (at " + p1.ToString("0.0") + ")");
+            GameObject root = GameObject.Find("DSR_" + mapName);
+            Renderer[] rs = root != null ? root.GetComponentsInChildren<Renderer>() : new Renderer[0];
+            Check(rs.Length > 0 && rs.All(r => r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.isSupported),
+                  mapName + ": every part has a working material (" + rs.Length + " renderers)");
+            if (mapName == "The Strip")
+            {
+                bool whitebox = false;
+                for (int i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
+                    whitebox |= UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).name.IndexOf("Whitebox", StringComparison.OrdinalIgnoreCase) >= 0;
+                Check(!whitebox, "The Strip is the finished map on the Plaza island, not the developers' whitebox scene (" + UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + ")");
+                Material glass = rs.Select(r => r.sharedMaterial).FirstOrDefault(m => m != null && m.name == "DSR glass");
+                Check(glass != null && glass.renderQueue == 3000 && glass.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"), "The Strip's glass is see-through");
+                Check(CustomMaps.Tilted >= 16, "The Strip's boosts lie on its slopes (" + CustomMaps.Tilted + " tilted to their slope)");
+            }
+            Shot("free skate " + mapName);
+            try { R.Call(single, "Quit"); } catch (Exception e) { Fail("couldn't leave Free Skate: " + e.Message); yield break; }
+            t0 = Time.unscaledTime;
+            while (!MainMenuReady && Time.unscaledTime - t0 < 90f) yield return null;
+            Check(MainMenuReady, "left " + mapName + ", back at the main menu");
             yield return Seconds(2f);
         }
 

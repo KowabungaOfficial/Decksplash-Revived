@@ -18,8 +18,10 @@ namespace DeckSplashRevival
     /// <summary>Where each tile goes and where the arrows lead (no Unity objects: tested outside the game).</summary>
     public static class MapGridLayout
     {
-        public const int Columns = 4, Rows = 3, PerPage = Columns * Rows;
-        public const float CardW = 240f, CardH = 190f, Gap = 20f, RandomGap = 40f, Pad = 30f;
+        // 1.9.21: five across (15 a page) so all the maps, the three finished developer maps too, fit on one page
+        public const int Columns = 5, Rows = 3, PerPage = Columns * Rows;
+        public const float CardW = 204f, CardH = 170f, Gap = 18f, RandomGap = 34f, Pad = 30f;
+        public const float PicH = (CardW - 16f) * 9f / 16f;      // the picture keeps the 16:9 of the loading pictures
         public const int Random = -1;
 
         public static int Pages(int count) { return Math.Max(1, (count + PerPage - 1) / PerPage); }
@@ -378,7 +380,7 @@ namespace DeckSplashRevival
             RectTransform frt = (RectTransform)frame.transform;
             frt.anchorMin = new Vector2(0f, 1f); frt.anchorMax = new Vector2(1f, 1f);
             frt.pivot = new Vector2(0.5f, 1f);
-            frt.offsetMin = new Vector2(8f, -8f - 126f); frt.offsetMax = new Vector2(-8f, -8f);
+            frt.offsetMin = new Vector2(8f, -8f - MapGridLayout.PicH); frt.offsetMax = new Vector2(-8f, -8f);
             Image mask = frame.AddComponent<Image>();
             mask.sprite = rounded; mask.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
             mask.color = index == MapGridLayout.Random ? new Color(0.05f, 0.2f, 0.32f) : Color.white;
@@ -397,11 +399,11 @@ namespace DeckSplashRevival
             }
             else if (index == MapGridLayout.Random)
             {
-                Text q = Clone(brush, frame.transform, "Question", "?", 110, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(200f, 126f));
+                Text q = Clone(brush, frame.transform, "Question", "?", 96, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(MapGridLayout.CardW - 24f, MapGridLayout.PicH));
                 q.resizeTextForBestFit = false;
             }
 
-            c.Name = Clone(brush, go.transform, "Name", name.ToUpperInvariant(), 28, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(MapGridLayout.CardW - 16f, 44f));
+            c.Name = Clone(brush, go.transform, "Name", name.ToUpperInvariant(), 26, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0f, 26f), new Vector2(MapGridLayout.CardW - 14f, 42f));
 
             if (outline != null)
             {

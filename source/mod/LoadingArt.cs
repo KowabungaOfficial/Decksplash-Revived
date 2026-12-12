@@ -15,6 +15,8 @@ namespace DeckSplashRevival
         {
             { "Coral Lagoon", "lagoon" }, { "Sandcastle", "sandcastle" }, { "Pool Courtyard", "courtyard" }, { "Orrery", "orrery" },
             { "Gearworks", "gearworks" }, { "Painter's Bedroom", "bedroom" }, { "Lunar Bowls", "moon" },
+            // 1.9.21: the developers' unfinished maps (their pictures said "under construction")
+            { "The Strip", "strip" }, { "Prism", "prism" }, { "Trinity", "trinity" },
         };
 
         static string _pending;                 // the custom map whose loading screen is about to be shown
