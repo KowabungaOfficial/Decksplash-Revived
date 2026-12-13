@@ -67,8 +67,10 @@ namespace DeckSplashRevival
         // Skate, and closes the pause menu) was the 360's Start; Xbox One / Series pads call that button Menu,
         // PlayStation pads (DualShock 4, DualSense) Options - so pressing it did nothing. Back had the 360's Back and
         // PlayStation's Share, but not the Xbox One's View. Now each also takes the other pads' button in the same place.
+        // 1.9.26: not InControl's "Command" any more - InControl presses that for ANY of a pad's small buttons (Back /
+        // View / Share / Create too), so the left small button also paused.
         public static readonly InControl.InputControlType[] StartButtons =
-            { InControl.InputControlType.Menu, InControl.InputControlType.Options, InControl.InputControlType.Pause, InControl.InputControlType.Command };
+            { InControl.InputControlType.Menu, InControl.InputControlType.Options, InControl.InputControlType.Pause };
         public static readonly InControl.InputControlType[] BackButtons = { InControl.InputControlType.View, InControl.InputControlType.Select };
 
         /// <summary>MainMenuInputBindings' constructor (postfix): every pad's start and back buttons.</summary>
@@ -80,7 +82,7 @@ namespace DeckSplashRevival
                 if (b == null || b.MenuInput == null) return;
                 foreach (InControl.InputControlType t in StartButtons) b.MenuInput.Start.AddDefaultBinding(t);
                 foreach (InControl.InputControlType t in BackButtons) b.MenuInput.Back.AddDefaultBinding(t);
-                if (!_menuLogged) { _menuLogged = true; Log.Info("Controllers: Start also on Menu / Options / Pause, Back also on View / Select (Xbox One, Series and PlayStation pads)"); }
+                if (!_menuLogged) { _menuLogged = true; Log.Info("Controllers: Start also on Menu / Options / Pause, Back also on View / Select (Xbox One, Series and PlayStation pads); the left small button no longer pauses"); }
             }
             catch (Exception e) { Log.Exception("controller menu buttons", e); }
         }

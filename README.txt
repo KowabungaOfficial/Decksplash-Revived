@@ -1,4 +1,4 @@
-DECKSPLASH REVIVED 1.9.25
+DECKSPLASH REVIVED 1.9.26
 =========================
 Makes the old Decksplash build playable again:
   * No Easy Anti-Cheat, no Steam login, no dead Bossa/PlayFab servers needed
@@ -26,11 +26,68 @@ Makes the old Decksplash build playable again:
     a switch for every post-processing effect, and Help as an Options tab
   * Edit your name and pick a profile picture in-game; everyone in the match sees both
   * Customise Deck from the pause menu in any match - the match stays visible behind it;
-    the pause menu shows the map's name, and Free Skate's has Change Map
+    turn the board and zoom in on it (R2 / L2); the pause menu shows the map's name, and
+    Free Skate's has Change Map
+  * The small left button on a controller (Create / Share / Back / View / -) takes you back
+    to spawn when you're stuck; the right stick looks around freely
   * Controllers: Xbox, DualShock 4, DualSense / DualSense Edge and Switch Pro, over USB or
     Bluetooth (PlayStation and Switch pads are read straight from Windows)
 The original game's graphics and menus are kept; the additions are listed below.
 Project page: https://github.com/KowabungaOfficial/Decksplash-Revived
+
+
+NEW IN 1.9.26
+-------------
+* CUSTOMISE DECK: ZOOM. Pull R2 (RT, ZR) to zoom in on the board and L2 (LT, ZL) to zoom out,
+  the way games let you inspect an item up close: the harder you pull, the faster it zooms,
+  it eases in and out, and it stops at sensible limits (from a bit smaller than the game's
+  view to about 2.5 times bigger, less if that would put the board into the camera). The
+  mouse wheel zooms too (with the pointer off the list, where the wheel still scrolls).
+  Switching tabs, or opening the screen again, shows the board the game's way. The hint
+  under the board says how, with your controller's own button names.
+* CUSTOMISE DECK: A LIGHT FOR THE BOARD. A soft light from the front lights the board you
+  are looking at, so it isn't dark (it lights only that board, nothing else in the game).
+* CUSTOMISE DECK: ONLY THE BOARD YOU PICK IS SHOWN. Pointing at other entries with the mouse
+  used to put them on the board - and with the pointer resting over the list, scrolling it
+  with a controller kept changing the board to whatever passed under the pointer. Now the
+  board changes only when you pick an entry (click it, or move to it with a controller).
+* BACK TO SPAWN ON THE LEFT SMALL BUTTON: Create (DualSense), Share (DualShock 4), Back /
+  View (Xbox) or - (Switch Pro) takes you back to spawn when you get stuck - online, offline,
+  split-screen and Free Skate (F1 on the keyboard, as before).
+* THE PAUSE BUTTON ONLY PAUSES, AND ONLY IT DOES. The game had "back to spawn" on the
+  PlayStation's Options button as well, so pausing with a DualSense / DualShock 4 also put you
+  back at spawn; and since 1.9.19 every small button of a pad paused (the mod had pause listen
+  to InControl's "Command", which any of them presses), so Create / Share / Back / View opened
+  the pause menu. Now Options / Menu / Start (+ on Switch) pause, nothing else. In Free Skate
+  the left small button used to restart the level ("press A to start"); from a controller it
+  now takes you back to spawn instead.
+* NO PLAY ONLINE ON FREE SKATE'S PAUSE MENU (or the tutorials'): Resume, Customise Deck,
+  Change Map, Options, Exit.
+* FREE LOOK. On the ground, push the right stick and the camera turns around your skater
+  (all the way round, and up / down within limits) and stays where you put it. After 10
+  seconds without looking around it slowly swings back behind you. Right looks right, up looks
+  up; each split-screen player looks with their own controller. (The game's camera had no
+  look at all: its own was never switched on.) Options > General > Free Look switches it off.
+  In the air the right stick still does air control, and the pause menu stops the look.
+* SPLIT-SCREEN WITH RENDER SCALE ABOVE 100% WAS BLACK (since 1.9.24): every player's part
+  showed only the HUD (with 3 players, only the map overview in the 4th part showed). Each
+  player's view is now drawn at the higher resolution on its own and put into its part of
+  the screen by a camera of the mod's own. Test 10 now checks that every part shows the
+  world, with TAA and ambient occlusion on and off, at 100% and 200%.
+* MENU SLIDERS ON A CONTROLLER: one step for each press of left / right on the d-pad, the left
+  stick or the right stick - Field of View 90 -> 89 -> 90, TAA Sharpness 0.1, Render Scale 10%,
+  volumes 5%. Held down, it keeps stepping after a moment. (The game moved a slider 4% of its
+  length every frame the stick was held - hundreds of percent a second at a high frame rate -
+  and on Render Scale those 4% were rounded away, so it didn't move at all.)
+* Test 12 ("Test Online Play.bat", press C; or "source\tools\Run test 12.bat"), with a
+  virtual controller: Customise Deck's zoom with R2 / L2 (in, out to the limit, faster the
+  harder it's pulled, the next tab resets it), its light, pointing at entries leaving the
+  board as picked; Options: Field of View and Render Scale one step a press (d-pad, both
+  sticks) and repeating when held; Free Skate: no Play Online on the pause menu, Create /
+  Share back to spawn without a restart, Options pausing without moving the skater (also
+  after the pause menu), and free look turning, staying, and going back after 10 seconds.
+  Pictures of each are saved. Tests 10 and 11 expect Free Skate's pause menu without Play
+  Online.
 
 
 NEW IN 1.9.25

@@ -105,6 +105,47 @@ namespace DeckSplashRevival
         static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
         static IEnumerator Seconds(float s) { float t = Time.unscaledTime + s; while (Time.unscaledTime < t) yield return null; }
 
+        /// <summary>A picture of the screen: each player's part must be the world, not black (its middle, away from the HUD's
+        /// corners).</summary>
+        static IEnumerator PartsShowWorld(int n, string what)
+        {
+            Texture2D tex = null;
+            yield return Grab(new Rect(0, 0, Screen.width, Screen.height), t => tex = t);
+            if (tex == null) { Fail("split-screen: no picture of the screen (" + what + ")"); yield break; }
+            List<string> parts = new List<string>();
+            bool all = true;
+            for (int i = 0; i < n; i++)
+            {
+                Rect r = SplitScreen.LayoutNow(i);
+                int x0 = Mathf.RoundToInt((r.xMin + r.width * 0.3f) * tex.width), x1 = Mathf.RoundToInt((r.xMin + r.width * 0.7f) * tex.width);
+                int y0 = Mathf.RoundToInt((r.yMin + r.height * 0.3f) * tex.height), y1 = Mathf.RoundToInt((r.yMin + r.height * 0.7f) * tex.height);
+                double sum = 0; int count = 0, dark = 0;
+                for (int y = y0; y < y1; y += 2)
+                    for (int x = x0; x < x1; x += 2)
+                    {
+                        Color c = tex.GetPixel(x, y);
+                        sum += 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; count++;
+                        if (Mathf.Max(c.r, Mathf.Max(c.g, c.b)) <= 2.5f / 255f) dark++;     // pure black: nothing drawn there
+                    }
+                float mean = count > 0 ? (float)(sum / count) : 0f, darkShare = count > 0 ? dark / (float)count : 1f;
+                bool ok = darkShare < 0.5f;      // a dark map (The Strip) is dark, but not pure black
+                all &= ok;
+                parts.Add("P" + (i + 1) + " " + (ok ? "" : "BLACK ") + "brightness " + mean.ToString("0.00") + ", " + Mathf.RoundToInt(darkShare * 100) + "% pure black");
+            }
+            try { System.IO.File.WriteAllBytes(System.IO.Path.Combine(_dir, "split " + n + " parts - " + what.Replace("%", " pct").Replace(",", "") + ".png"), tex.EncodeToPNG()); } catch { }
+            UnityEngine.Object.Destroy(tex);
+            Check(all, n + " players, " + what + ": every player's part of the screen shows the world (" + string.Join("; ", parts.ToArray()) + ")");
+        }
+
+        /// <summary>Every camera drawing now: what it draws, where, in which order, with which effects.</summary>
+        static string CameraList()
+        {
+            return string.Join(" | ", Camera.allCameras.OrderBy(c => c.depth).Select(c =>
+                c.name + " d" + c.depth + " rect(" + c.rect.x.ToString("0.##") + "," + c.rect.y.ToString("0.##") + "," + c.rect.width.ToString("0.##") + "," + c.rect.height.ToString("0.##") + ")"
+                + " clear " + c.clearFlags + " mask " + c.cullingMask + (c.targetTexture != null ? " -> " + c.targetTexture.name : "") + (c.hdr ? " hdr" : "") + " " + c.renderingPath
+                + " [" + string.Join(",", c.GetComponents<MonoBehaviour>().Where(m => m != null && m.enabled).Select(m => m.GetType().Name).ToArray()) + "]").ToArray());
+        }
+
         static IEnumerator Press(TestPad pad, InputControlType c)
         {
             pad.Set(c, 1f);
@@ -280,6 +321,28 @@ namespace DeckSplashRevival
                 Say("Player 2's camera: " + g.pixelWidth + "x" + g.pixelHeight + ", vertical field of view " + g.fieldOfView.ToString("0") + ", sideways " + hfov.ToString("0") + " (screen " + full.ToString("0.00") + ":1, part " + part.ToString("0.00") + ":1)");
             }
             Shot("split " + n + " players");
+            // 1.9.26: every player's part shows the world (with render scale on, the backdrop camera used to wipe them all black)
+            IEnumerator seen = PartsShowWorld(n, "render scale " + RenderScale.Percent + "%");
+            while (seen.MoveNext()) yield return seen.Current;
+            if (n == 2)
+            {
+                Say("cameras: " + CameraList());
+                // the same with TAA on and off, ambient occlusion on and off, at 100% and 200%
+                foreach (int aa in new[] { 6, 0 })
+                    foreach (int ao in new[] { 1, 0 })
+                        foreach (int pct in new[] { 100, 200 })
+                        {
+                            PostFx.TestAntiAliasing = aa; PostFx.TestAo = ao; RenderScale.TestPercent = pct;
+                            PostFx.Changed();
+                            yield return Seconds(1.5f);
+                            seen = PartsShowWorld(n, (aa == 6 ? "TAA" : "no TAA") + ", " + (ao == 1 ? "AO" : "no AO") + ", render scale " + pct + "%");
+                            while (seen.MoveNext()) yield return seen.Current;
+                        }
+                PostFx.TestAntiAliasing = -1; PostFx.TestAo = -1; RenderScale.TestPercent = 0;
+                PostFx.Changed();
+                yield return Seconds(1f);
+                Say("cameras: " + CameraList() + "; render scale parts drawn " + RenderScale.PartsDrawn + ", shown " + RenderScale.PartsShown);
+            }
             // the pause menu stops everyone; closing it gives Player 1 keyboard-only controls again
             if (n == 2)
             {

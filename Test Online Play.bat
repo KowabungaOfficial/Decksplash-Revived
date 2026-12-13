@@ -69,14 +69,21 @@ echo       Deck from the pause menu with a controller. First: controllers read s
 echo       Windows (a stand-in DualSense and USB Switch Pro on named pipes, and the list of
 echo       PlayStation / Switch pads plugged in), the main menu's Customise Deck (turning the
 echo       board), Free Skate (map grid, then its pause menu), and a skate on each finished
-echo       map: The Strip, Prism and Trinity.
+echo       map: The Strip, Prism and Trinity. Each player's part of the screen must show the
+echo       world (at render scale 100%% and 200%%, TAA and ambient occlusion on and off).
 echo       (1 window, about 10-15 minutes)
 echo   F = Free Skate (no network): picks Coral Lagoon from the map grid and saves pictures of
 echo       its bunting poles and lifeguard towers, opens the pause menu (the map's name, Change
 echo       Map), presses Change Map and picks Pool Courtyard from the map grid it opens; pictures
 echo       of its arches and agave pots. (1 window, about 3-5 minutes)
+echo   C = Controls (no network), with a virtual controller: Customise Deck (R2 / L2 zoom,
+echo       the board's light, pointing at the list doesn't change the board), Options sliders
+echo       (one step a press on the d-pad and both sticks, Render Scale too), and in Free
+echo       Skate: no Play Online on the pause menu, Create / Share back to spawn, the pause
+echo       button only pausing, and free look (stays turned, back after 10 s).
+echo       (1 window, about 3-5 minutes)
 echo.
-choice /c 1234567890F /n /m "Which test? Press 1 to 9, 0 for test 10 or F for test 11: "
+choice /c 1234567890FC /n /m "Which test? Press 1 to 9, 0 for test 10, F for test 11 or C for test 12: "
 set "N=%errorlevel%"
 set "SCEN=basic"
 if "%N%"=="2" set "SCEN=crash"
@@ -89,6 +96,7 @@ if "%N%"=="8" set "SCEN=graphics"
 if "%N%"=="9" set "SCEN=updater"
 if "%N%"=="10" set "SCEN=splitscreen"
 if "%N%"=="11" set "SCEN=freeskate"
+if "%N%"=="12" set "SCEN=controls"
 set "T=%GAME%Online Self-Test"
 if exist "%T%" rmdir /s /q "%T%"
 mkdir "%T%"
@@ -107,6 +115,7 @@ if "%SCEN%"=="graphics" goto started
 if "%SCEN%"=="updater" goto started
 if "%SCEN%"=="splitscreen" goto started
 if "%SCEN%"=="freeskate" goto started
+if "%SCEN%"=="controls" goto started
 timeout /t 10 /nobreak >nul
 start "" "%GAME%Decksplash.exe" -dsrtest join "%T%" %SCEN% -logFile "%T%\join log.txt" %WIN%
 set "THREE=1"
@@ -133,6 +142,7 @@ if "%SCEN%"=="graphics" goto options_results
 if "%SCEN%"=="updater" goto options_results
 if "%SCEN%"=="splitscreen" goto options_results
 if "%SCEN%"=="freeskate" goto options_results
+if "%SCEN%"=="controls" goto options_results
 echo ===== HOSTING COPY =====
 if exist "%T%\host.txt" (type "%T%\host.txt") else (echo  No results: the hosting copy didn't start the test.)
 echo.

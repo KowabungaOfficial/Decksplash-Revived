@@ -661,5 +661,35 @@ static class Patcher
         WrapReturn(Meth("GameStateMachine.SinglePlayerStates.PreSinglePlayerState", "get_Screen", 0), H("FreeSkateLoadingScreen"));
         WrapReturn(Meth("UI.LoadingScreen", "Show", 1), H("LoadingScreenShown"));
         ArgRewrite(Meth("UI.Screens.CommonScreenElements", "StartMatchMakingCountdown", 1), 0, H("MatchFoundPicture"));
+
+        Console.WriteLine("== 1.9.26: respawn button, Customise Deck hover, menu sliders");
+        // Reset Position (back to spawn) goes on the small left button of every pad, and off Options / Start
+        Prefix(Meth("Bossa.Skateyboard.SkateboardPhysicsControl", "UpdateInput", 0), H("SkaterInput"));
+        // Free Skate / tutorials: that button no longer restarts the level from a controller (it respawns instead)
+        ReplaceFieldLoad(Meth("GameStateMachine.SinglePlayerStates.SinglePlayerState", "Update", 1), "Back", H("SinglePlayerBackAction"));
+        // Customise Deck: pointing at a list entry no longer puts it on the board (clicking / selecting still does)
+        RedirectCalls(Meth("UI.Screens.CustomiseDeckScreen", "InstantiateEntry", 4), mr => mr.Name == "set_OnPointerEnterAction", H("EntryHover"));
+        // menu sliders: one step per press instead of 4% every frame
+        RedirectCalls(Meth("UI.Screens.MenuInputController", "NavigationInput", 0), mr => mr.Name == "IncreaseSliderValue", H("SliderIncrease"));
+        RedirectCalls(Meth("UI.Screens.MenuInputController", "NavigationInput", 0), mr => mr.Name == "DecreaseSliderValue", H("SliderDecrease"));
+    }
+
+    /// <summary>Every load of the named field in the method becomes a call to the hook, which gets the object the field
+    /// was read from and returns the value to use.</summary>
+    static void ReplaceFieldLoad(MethodDefinition target, string field, MethodReference hook)
+    {
+        var body = target.Body; body.SimplifyMacros();
+        var il = body.GetILProcessor();
+        int n = 0;
+        foreach (var ins in body.Instructions.ToList())
+            if (ins.OpCode == OpCodes.Ldfld && ins.Operand is FieldReference fr && fr.Name == field)
+            {
+                if (fr.FieldType.IsValueType) throw new Exception("ReplaceFieldLoad needs a reference-type field: " + field);
+                ins.OpCode = OpCodes.Call; ins.Operand = hook; n++;
+                if (fr.FieldType.FullName != hook.ReturnType.FullName) il.InsertAfter(ins, il.Create(OpCodes.Castclass, fr.FieldType));
+            }
+        if (n == 0) throw new Exception("field " + field + " not read in " + target.FullName);
+        body.OptimizeMacros();
+        Ok($"field    {target.FullName} .{field} ({n})");
     }
 }

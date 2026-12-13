@@ -225,6 +225,14 @@ namespace DeckSplashRevival
 
         static string FpsLabel(int v) { return v == Unlimited ? "Unlimited" : v == CustomEntry ? "Custom..." : v + " FPS"; }
 
+        /// <summary>The menu input of the options page on show (null when none is).</summary>
+        static IMenuInputController ShownInput()
+        {
+            IOptionsScreen os = _screen as IOptionsScreen;
+            if (os == null || !os.IsShowing) return null;
+            return R.Get<IMenuInputController>(_screen, "_menuInputController");
+        }
+
         // ---------------- rows ----------------
         public static void ScreenCreated(object screen, object dataObj, object menuInput)
         {
@@ -253,8 +261,9 @@ namespace DeckSplashRevival
                 Toggle skip = CloneToggle(data.ShowPersonalOutlineToggle, "Skip Title Screen", 3, "skiptitle", () => Config.SkipTitleScreen, v => { Config.SkipTitleScreen = v; StartupLogo.Sync("Options"); }, data.ShowPersonalOutlineToggle);
                 Toggle still = CloneToggle(data.ShowPersonalOutlineToggle, "Still Menu Camera", 3, "stillcam", () => Config.StillMenuCamera, v => Config.StillMenuCamera = v, skip);
                 Toggle smooth = CloneToggle(data.ShowPersonalOutlineToggle, "Smooth Motion", 3, "smooth", () => Config.SmoothMotion, v => Config.SmoothMotion = v, still);
-                Slider fov = AddFovSlider(data, RowOf(smooth.transform));
-                Splice(data.ShowPersonalOutlineToggle, new List<Selectable> { skip, still, smooth, fov });
+                Toggle look = CloneToggle(data.ShowPersonalOutlineToggle, "Free Look", 3, "freelook", () => Config.FreeLook, v => Config.FreeLook = v, smooth);
+                Slider fov = AddFovSlider(data, RowOf(look.transform));
+                Splice(data.ShowPersonalOutlineToggle, new List<Selectable> { skip, still, smooth, look, fov });
             }
             catch (Exception e) { Log.Exception("general options", e); }
             try { AddAudioRows(data); } catch (Exception e) { Log.Exception("music options", e); }
@@ -424,6 +433,7 @@ namespace DeckSplashRevival
             MuteInspectorEvents(_sharp.onValueChanged);
             _sharp.onValueChanged.RemoveAllListeners();
             _sharp.minValue = 0f; _sharp.maxValue = 1f; _sharp.wholeNumbers = false;
+            MenuSliders.SetStep(_sharp, 1f / 30f);   // 1.9.26: 0.1 a press
             Action<float> sharpLabel = f => SetLabel(sharpRow.transform, "TAA Sharpness: " + f.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
                                                                        + (Mathf.Abs(f - DefaultSharpness) < 0.01f ? " (default)" : ""));
 
@@ -560,7 +570,8 @@ namespace DeckSplashRevival
             Slider sl = row.GetComponentInChildren<Slider>(true);
             MuteInspectorEvents(sl.onValueChanged);
             sl.onValueChanged.RemoveAllListeners();
-            sl.minValue = 0f; sl.maxValue = 1f; sl.wholeNumbers = false;   // 0..1 like the volume sliders, so the pad moves it at the same speed
+            sl.minValue = 0f; sl.maxValue = 1f; sl.wholeNumbers = false;   // 0..1 like the volume sliders
+            MenuSliders.SetStep(sl, 1f / (FovMax - FovMin));                 // 1.9.26: one degree a press
             Func<float, float> toFov = v => Mathf.Round(FovMin + Mathf.Clamp01(v) * (FovMax - FovMin));
             Func<float, float> toSlider = f => Mathf.InverseLerp(FovMin, FovMax, f);
             Action<float> label = f => SetLabel(row.transform, "Field of View: " + Mathf.RoundToInt(f) + (Mathf.RoundToInt(f) == 60 ? " (default)" : ""));
@@ -910,6 +921,7 @@ namespace DeckSplashRevival
             try { Pending.Tick(); } catch (Exception e) { Log.Exception("options apply", e); }
             try { TickMusicRow(); } catch (Exception e) { Log.Exception("Included Music row", e); }
             try { TickPlayLabel(); } catch (Exception e) { Log.Exception("Play My Music count", e); }
+            try { MenuSliders.Tick(ShownInput()); } catch (Exception e) { Log.Exception("menu sliders", e); }
             if (ReferenceEquals(_fpsDropdown, null)) return;
             if (!_fpsDropdown) { _fpsDropdown = null; _rateDropdown = null; _modeDropdown = null; _typing = false; return; }
             if (!_typing) return;
@@ -962,7 +974,7 @@ namespace DeckSplashRevival
                     PostFx.Changed();
                     break;
                 case 2: Config.MyMusicVolume = 0.8f; Config.PlayMyMusic = true; Config.ShowSongNames = true; Config.ShuffleMusic = true; break;
-                case 3: Config.FieldOfView = 60f; Config.SkipTitleScreen = false; Config.StillMenuCamera = false; Config.SmoothMotion = true; StartupLogo.Sync("DEFAULTS"); break;
+                case 3: Config.FieldOfView = 60f; Config.SkipTitleScreen = false; Config.StillMenuCamera = false; Config.SmoothMotion = true; Config.FreeLook = true; StartupLogo.Sync("DEFAULTS"); break;
             }
             Config.Save();
             Pending.RevertTab(tab);

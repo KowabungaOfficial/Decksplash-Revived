@@ -16,7 +16,7 @@ namespace DeckSplashRevival
     public static partial class TestDriver
     {
         static bool _fsDone;
-        static readonly string[] PauseFreeSkateMap = { "Resume", "Play Online", "Customise Deck", FreeSkatePause.ButtonText, "Options", "Exit" };
+        static readonly string[] PauseFreeSkateMap = { "Resume", "Customise Deck", FreeSkatePause.ButtonText, "Options", "Exit" };
 
         static void FreeSkateTest()
         {

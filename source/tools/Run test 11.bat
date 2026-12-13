@@ -38,6 +38,7 @@ if "%N%"=="8" set "SCEN=graphics"
 if "%N%"=="9" set "SCEN=updater"
 if "%N%"=="10" set "SCEN=splitscreen"
 if "%N%"=="11" set "SCEN=freeskate"
+if "%N%"=="12" set "SCEN=controls"
 set "T=%GAME%Online Self-Test"
 if exist "%T%" rmdir /s /q "%T%"
 mkdir "%T%"
@@ -56,6 +57,7 @@ if "%SCEN%"=="graphics" goto started
 if "%SCEN%"=="updater" goto started
 if "%SCEN%"=="splitscreen" goto started
 if "%SCEN%"=="freeskate" goto started
+if "%SCEN%"=="controls" goto started
 timeout /t 10 /nobreak >nul
 start "" "%GAME%Decksplash.exe" -dsrtest join "%T%" %SCEN% -logFile "%T%\join log.txt" %WIN%
 set "THREE=1"
@@ -82,6 +84,7 @@ if "%SCEN%"=="graphics" goto options_results
 if "%SCEN%"=="updater" goto options_results
 if "%SCEN%"=="splitscreen" goto options_results
 if "%SCEN%"=="freeskate" goto options_results
+if "%SCEN%"=="controls" goto options_results
 echo ===== HOSTING COPY =====
 if exist "%T%\host.txt" (type "%T%\host.txt") else (echo  No results: the hosting copy didn't start the test.)
 echo.
