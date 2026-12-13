@@ -2,6 +2,11 @@
 // (left button anywhere outside the list, or the right button anywhere), or push a controller's right stick. On the main
 // menu's Customise Deck and on the one in the pause menu (online, offline, split-screen, Free Skate). Switching tabs
 // (Decks / Trucks / Wheels) puts the board back to the game's view for that tab.
+// 1.9.26: zoom, the way games let you look at an item up close (inventory "inspect" views, character and garage
+// screens): R2 / RT zooms in and L2 / LT out, the harder the trigger is pulled the faster, eased, within limits; the
+// mouse wheel does the same (when the pointer isn't over the list). A small light of its own lights the board (and
+// nothing else) from the front, so it isn't dark. Only the board you pick (click, or move to with a controller) is
+// shown: pointing at the other entries with the mouse no longer puts them on the board.
 using System;
 using System.Linq;
 using UnityEngine;
@@ -28,6 +33,26 @@ namespace DeckSplashRevival
             if (len < 1e-6f) return Quaternion.identity;
             float half = degrees * Mathf.Deg2Rad * 0.5f, s = Mathf.Sin(half) / len;
             return new Quaternion(axis.x * s, axis.y * s, axis.z * s, Mathf.Cos(half));
+        }
+
+        /// <summary>Zoom limits (1 = the game's own view) and speed: a fully pulled trigger goes from one end to the other
+        /// in about a second.</summary>
+        public const float ZoomMin = 0.7f, ZoomMax = 2.5f, ZoomPerSecond = 1.3f, ZoomPerWheelNotch = 1.15f, TriggerDeadZone = 0.1f;
+
+        /// <summary>The zoom wanted after this frame: R2 in, L2 out (0..1 each), wheel notches, kept within min..max.</summary>
+        public static float Zoom(float target, float leftTrigger, float rightTrigger, float wheel, float dt, float max)
+        {
+            float l = leftTrigger < TriggerDeadZone ? 0f : leftTrigger, r = rightTrigger < TriggerDeadZone ? 0f : rightTrigger;
+            target *= Mathf.Exp((r - l) * ZoomPerSecond * dt);
+            if (wheel != 0f) target *= Mathf.Pow(ZoomPerWheelNotch, wheel);
+            return Mathf.Clamp(target, ZoomMin, Mathf.Clamp(max, 1f, ZoomMax));
+        }
+
+        /// <summary>The most zoom before the board's nearest part would reach the camera (perspective view).</summary>
+        public static float MaxZoom(float distance, float nearClip, float radius)
+        {
+            if (radius <= 0.0001f) return ZoomMax;
+            return Mathf.Clamp((distance - nearClip) * 0.85f / radius, 1f, ZoomMax);
         }
 
         /// <summary>The stick's push with the dead zone taken out (0 at the edge of the dead zone, 1 at full).</summary>
@@ -64,10 +89,29 @@ namespace DeckSplashRevival
         RectTransform _list;
         Camera _boardCam;
         Text _hint;
+        PromptStyle _hintStyle = (PromptStyle)(-1);
+        Vector3 _baseLocalScale;
+        float _zoom = 1f, _zoomTarget = 1f, _maxZoom = SpinMath.ZoomMax;
+        bool _showing, _zoomLogged;
+        Light _light;
 
         /// <summary>How far the board is turned from the game's own view, in degrees (self-test).</summary>
         public float TurnedDegrees { get { return Quaternion.Angle(Quaternion.identity, _turn); } }
+        /// <summary>How much bigger than the game's own view the board is drawn, and the most it can be (self-test).</summary>
+        public float Zoom { get { return _zoom; } }
+        public float ZoomTarget { get { return _zoomTarget; } }
+        public float MaxZoomNow { get { return _maxZoom; } }
+        public Light BoardLight { get { return _light; } }
         public static BoardSpinner Current;
+
+        /// <summary>CustomiseDeckScreen.InstantiateEntry: what an entry does when the mouse points at it. Nothing now (it put
+        /// that entry on the board; the list scrolling under a still pointer kept changing it).</summary>
+        public static void EntryHover(object item, object action)
+        {
+            try { ((ItemData)item).OnPointerEnterAction = NoPreview; }
+            catch (Exception e) { Log.Exception("customise deck hover", e); try { ((ItemData)item).OnPointerEnterAction = action as Action ?? NoPreview; } catch { } }
+        }
+        public static readonly Action NoPreview = delegate { };
 
         public static void Attach(CustomiseDeckScreen screen, CustomiseDeckScreenData data)
         {
@@ -85,16 +129,46 @@ namespace DeckSplashRevival
                 _board = Data.VisualisationSkateboard.transform;
                 _baseLocalPos = _board.localPosition;
                 _baseLocalRot = _board.localRotation;
+                _baseLocalScale = _board.localScale;
                 Transform sel = Data.transform.Find("Selector");
                 _list = sel as RectTransform;
                 _ready = true;
                 MakeHint();
+                MakeLight();
             }
             catch (Exception e) { Log.Exception("board turning", e); enabled = false; }
         }
 
-        void OnEnable() { Current = this; }
-        void OnDisable() { if (Current == this) Current = null; }
+        void OnEnable() { Current = this; ResetView(); }
+        void OnDisable()
+        {
+            if (Current == this) Current = null;
+            if (_light != null) _light.enabled = false;
+        }
+
+        void ResetView() { _turn = Quaternion.identity; _zoom = _zoomTarget = 1f; _dragging = false; }
+
+        /// <summary>A light for the board alone (its layer), from above and to the left of the board camera.</summary>
+        void MakeLight()
+        {
+            try
+            {
+                GameObject go = new GameObject("DSR_BoardLight");
+                go.transform.SetParent(Data.transform, false);
+                _light = go.AddComponent<Light>();
+                _light.type = LightType.Directional;
+                _light.color = new Color(1f, 0.97f, 0.93f);
+                _light.intensity = LightIntensity;
+                _light.shadows = LightShadows.None;
+                _light.renderMode = LightRenderMode.ForcePixel;
+                _light.cullingMask = 1 << BoardLayer.Layer;
+                _light.enabled = false;
+            }
+            catch (Exception e) { Log.Exception("customise deck light", e); }
+        }
+
+        /// <summary>The board light's strength (a soft front light; the scene's own lights still do the rest).</summary>
+        public const float LightIntensity = 0.6f;
 
         /// <summary>A line under the board: how to turn it.</summary>
         void MakeHint()
@@ -109,20 +183,27 @@ namespace DeckSplashRevival
                 RectTransform rt = (RectTransform)go.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
                 rt.pivot = new Vector2(1f, 0f);
-                rt.sizeDelta = new Vector2(820f, 34f);
-                rt.anchoredPosition = new Vector2(-80f, 150f);
+                rt.sizeDelta = new Vector2(820f, 64f);
+                rt.anchoredPosition = new Vector2(-80f, 120f);      // the first line where the one line always was, the zoom line under it
                 _hint = go.GetComponent<Text>();
                 _hint.alignment = TextAnchor.MiddleRight;
                 _hint.fontSize = 22;
                 _hint.horizontalOverflow = HorizontalWrapMode.Overflow;
+                _hint.verticalOverflow = VerticalWrapMode.Overflow;
+                _hint.lineSpacing = 1.1f;
                 _hint.raycastTarget = false;
-                _hint.text = HintText();
+                _hint.text = HintText(Prompts.Style);
                 _hint.color = new Color(1f, 1f, 1f, 0.85f);
             }
             catch (Exception e) { Log.Exception("board turning hint", e); }
         }
 
-        static string HintText() { return "DRAG THE BOARD OR USE THE RIGHT STICK TO TURN IT"; }
+        public static string HintText(PromptStyle style)
+        {
+            string triggers = style == PromptStyle.PlayStation ? "L2 / R2" : style == PromptStyle.Nintendo ? "ZL / ZR" : style == PromptStyle.Keyboard ? null : "LT / RT";
+            return "DRAG THE BOARD OR USE THE RIGHT STICK TO TURN IT\n"
+                 + (triggers != null ? triggers + " OR THE MOUSE WHEEL TO ZOOM IN AND OUT" : "THE MOUSE WHEEL ZOOMS IN AND OUT");
+        }
 
         Camera BoardCamera()
         {
@@ -143,26 +224,90 @@ namespace DeckSplashRevival
             if (!_ready || _board == null) return;
             try
             {
+                // opened again (the screen is only hidden in between): the game's own view
+                bool showing = true;
+                try { showing = Screen == null || Screen.IsShowing; } catch { }
+                if (showing && !_showing) ResetView();
+                _showing = showing;
+
                 // the tab changed: back to the game's view for it
                 object tab = null;
                 try { tab = R.Get<object>(Screen, "_currentTab"); } catch { }
-                if (tab != null && !tab.Equals(_tab)) { _tab = tab; _turn = Quaternion.identity; }
+                if (tab != null && !tab.Equals(_tab)) { _tab = tab; ResetView(); }
+
+                if (_hint != null && Prompts.Style != _hintStyle) { _hintStyle = Prompts.Style; _hint.text = HintText(_hintStyle); }
 
                 Camera cam = BoardCamera();
                 Vector3 up = cam != null ? cam.transform.up : Vector3.up;
                 Vector3 right = cam != null ? cam.transform.right : Vector3.right;
+                if (_light != null)
+                {
+                    _light.enabled = showing;
+                    if (cam != null) _light.transform.rotation = Quaternion.LookRotation((cam.transform.forward * 0.55f - up * 0.65f + right * 0.5f).normalized, up);
+                }
                 ReadInput(up, right);
 
-                // from the game's own pose each frame, then our turn around the board's middle
+                // from the game's own pose each frame, then our turn around the board's middle, then the zoom
                 _board.localPosition = _baseLocalPos;
                 _board.localRotation = _baseLocalRot;
-                if (_turn == Quaternion.identity) return;
+                _board.localScale = _baseLocalScale;
+                UpdateZoom(cam);
+                if (_turn == Quaternion.identity && Mathf.Abs(_zoom - 1f) < 0.0005f) return;
                 Vector3 centre = Centre();
-                _board.rotation = _turn * _board.rotation;
-                _board.position = centre + _turn * (_board.position - centre);
+                if (_turn != Quaternion.identity)
+                {
+                    _board.rotation = _turn * _board.rotation;
+                    _board.position = centre + _turn * (_board.position - centre);
+                }
+                if (Mathf.Abs(_zoom - 1f) >= 0.0005f)
+                {
+                    _board.localScale = _baseLocalScale * _zoom;
+                    _board.position = centre + (_board.position - centre) * _zoom;
+                }
             }
             catch (Exception e) { Log.Exception("board turning", e); _ready = false; }
         }
+
+        /// <summary>Triggers and the mouse wheel; the most zoom from where the board is (the board's pose is the game's here).</summary>
+        void UpdateZoom(Camera cam)
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            float lt = 0f, rt = 0f;
+            foreach (InputDevice dev in InputManager.Devices)
+            {
+                if (dev == null) continue;
+                lt = Mathf.Max(lt, dev.LeftTrigger.Value);
+                rt = Mathf.Max(rt, dev.RightTrigger.Value);
+            }
+            float wheel = 0f;
+            Vector3 mouse = Input.mousePosition;
+            bool overList = _list != null && RectTransformUtility.RectangleContainsScreenPoint(_list, mouse, UiCamera());
+            if (!overList) wheel = Input.mouseScrollDelta.y;
+            _maxZoom = SpinMath.ZoomMax;
+            if (cam != null && !cam.orthographic)
+            {
+                MeshFilter[] parts = _board.GetComponentsInChildren<MeshFilter>(false);
+                MeshFilter deck = parts.FirstOrDefault(m => m.name.StartsWith("base_board")) ?? parts.FirstOrDefault();
+                if (deck != null && deck.sharedMesh != null)
+                {
+                    Vector3 centre = deck.transform.TransformPoint(deck.sharedMesh.bounds.center);
+                    float radius = Vector3.Scale(deck.sharedMesh.bounds.extents, deck.transform.lossyScale).magnitude * 1.15f;
+                    float distance = Vector3.Dot(centre - cam.transform.position, cam.transform.forward);
+                    _maxZoom = SpinMath.MaxZoom(distance, cam.nearClipPlane, radius);
+                    if (!_zoomLogged)
+                    {
+                        _zoomLogged = true;
+                        Log.Info("Customise Deck zoom: board " + distance.ToString("0.00") + " from the camera, " + radius.ToString("0.00") + " across (half), near clip " + cam.nearClipPlane.ToString("0.00") + ", up to " + _maxZoom.ToString("0.00") + "x");
+                    }
+                }
+            }
+            _zoomTarget = SpinMath.Zoom(_zoomTarget, lt, rt, wheel, dt, _maxZoom);
+            _zoom = Mathf.Lerp(_zoom, _zoomTarget, 1f - Mathf.Exp(-12f * dt));
+            if (Mathf.Abs(_zoom - _zoomTarget) < 0.001f) _zoom = _zoomTarget;
+        }
+
+        /// <summary>The zoom the self-test asks for (as if the triggers had been pulled until it got there).</summary>
+        public void SetZoomTarget(float z) { _zoomTarget = Mathf.Clamp(z, SpinMath.ZoomMin, _maxZoom); }
 
         Vector3 Centre()
         {

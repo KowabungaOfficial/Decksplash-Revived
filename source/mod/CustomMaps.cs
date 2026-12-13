@@ -795,6 +795,9 @@ namespace DeckSplashRevival
             catch (Exception e) { Log.Exception("map banner", e); }
         }
 
+        /// <summary>Takes the name off the screen now (self-test pictures).</summary>
+        public static void Hide() { if (_inst != null) _inst._title = null; }
+
         void OnGUI()
         {
             if (_title == null) return;

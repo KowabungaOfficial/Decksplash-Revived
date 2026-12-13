@@ -219,6 +219,7 @@ namespace DeckSplashRevival
         static void DropTextures()
         {
             if (_targeted.Count > 0) return;
+            DropPartTextures();
             if (_rt != null) { _rt.Release(); UnityEngine.Object.Destroy(_rt); _rt = null; }
             if (_rtHdr != null) { _rtHdr.Release(); UnityEngine.Object.Destroy(_rtHdr); _rtHdr = null; }
         }
@@ -235,6 +236,107 @@ namespace DeckSplashRevival
             Take(cam);
         }
 
+        // ---- 1.9.26: split-screen parts. Their pictures were drawn onto the screen from inside each part's own drawing
+        // (as a full screen's is), and came out black: a part of the screen drawn into from a camera that draws on a
+        // texture lands in the wrong place. Each part's finished picture is kept instead, and a camera of the mod's own
+        // that draws on the screen (after split-screen's black backdrop, before the HUDs) puts them all in their parts.
+        sealed class Kept { public RenderTexture Tex; public Rect Rect; public int Frame; }
+        static readonly Dictionary<Camera, Kept> _kept = new Dictionary<Camera, Kept>();
+        static Camera _presenter;
+        /// <summary>Self-test: split-screen parts put on the screen by the mod's camera.</summary>
+        public static int PartsShown;
+
+        public static bool IsPart(Camera cam) { return cam != null && _parts.ContainsKey(cam); }
+
+        /// <summary>A part's finished picture (its own drawing, CameraFinish), for the mod's camera to put on the screen.</summary>
+        public static void Keep(Camera cam, RenderTexture picture)
+        {
+            Kept k;
+            if (!_kept.TryGetValue(cam, out k)) _kept[cam] = k = new Kept();
+            if (k.Tex == null || k.Tex.width != picture.width || k.Tex.height != picture.height || k.Tex.format != picture.format || !k.Tex.IsCreated())
+            {
+                if (k.Tex != null) { k.Tex.Release(); UnityEngine.Object.Destroy(k.Tex); }
+                k.Tex = new RenderTexture(picture.width, picture.height, 0, picture.format, RenderTextureReadWrite.Default);
+                k.Tex.name = "DSR render scale part picture";
+                k.Tex.hideFlags = HideFlags.DontSave;
+                k.Tex.filterMode = FilterMode.Bilinear;
+                k.Tex.Create();
+            }
+            Graphics.Blit(picture, k.Tex);
+            PartsDrawn++;
+            k.Rect = _parts[cam];
+            k.Frame = Time.frameCount;
+            Presenter();
+        }
+
+        static void Presenter()
+        {
+            if (_presenter != null) { if (!_presenter.enabled) _presenter.enabled = true; return; }
+            GameObject go = new GameObject("DSR_RenderScaleParts");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            go.hideFlags = HideFlags.HideAndDontSave;
+            _presenter = go.AddComponent<Camera>();
+            _presenter.clearFlags = CameraClearFlags.Nothing;
+            _presenter.cullingMask = 0;
+            _presenter.depth = -49f;          // after split-screen's black backdrop (-50), before the HUD cameras
+            _presenter.useOcclusionCulling = false;
+            _presenter.hdr = false;
+            go.AddComponent<RenderScaleParts>();
+        }
+
+        /// <summary>The mod's camera (on the screen): every part's picture into its part, shrunk to fit.</summary>
+        public static void DrawParts()
+        {
+            int f = Time.frameCount;
+            bool any = false;
+            foreach (var kv in _kept)
+            {
+                Kept k = kv.Value;
+                if (kv.Key == null || k.Tex == null || !k.Tex.IsCreated() || k.Frame < f - 1) continue;
+                Rect r = k.Rect;
+                GL.Viewport(new Rect(r.xMin * Screen.width, r.yMin * Screen.height, r.width * Screen.width, r.height * Screen.height));
+                DrawQuad(k.Tex);
+                PartsShown++;
+                any = true;
+            }
+            if (!any && _presenter != null && _kept.Count > 0 && _kept.Values.All(k => k.Frame < f - 30)) { DropKept(); _presenter.enabled = false; }
+        }
+
+        static void DropKept()
+        {
+            foreach (Kept k in _kept.Values) if (k.Tex != null) { k.Tex.Release(); UnityEngine.Object.Destroy(k.Tex); }
+            _kept.Clear();
+        }
+
+        static Material Copy()
+        {
+            if (_copy == null)
+            {
+                Shader s = Shader.Find("Hidden/BlitCopy");
+                if (s != null) { _copy = new Material(s); _copy.hideFlags = HideFlags.HideAndDontSave; }
+            }
+            return _copy;
+        }
+
+        /// <summary>The texture over the whole viewport.</summary>
+        static void DrawQuad(Texture picture)
+        {
+            Material m = Copy();
+            if (m == null) return;
+            GL.PushMatrix();
+            GL.LoadOrtho();
+            m.mainTexture = picture;
+            m.SetPass(0);
+            GL.Begin(GL.QUADS);
+            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
+            GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
+            GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
+            GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
+            GL.End();
+            GL.PopMatrix();
+            m.mainTexture = null;
+        }
+
         static void Take(Camera cam)
         {
             try
@@ -243,10 +345,50 @@ namespace DeckSplashRevival
                 CameraFinish f = cam.GetComponent<CameraFinish>();
                 if (f == null) return;                                  // nothing would put its picture on the screen
                 if (!f.enabled) f.enabled = true;
-                cam.targetTexture = Target(cam.hdr);
+                Rect r = cam.rect;
+                if (IsFull(r)) cam.targetTexture = Target(cam.hdr);
+                else
+                {
+                    // 1.9.26: a part of the screen (split-screen) draws on its own whole texture, its part's size times the
+                    // scale, and goes back to its part when its picture is put on the screen. Drawing into a part of the
+                    // big texture came out black.
+                    r = Clamped(r);
+                    cam.targetTexture = PartTarget(Size(Mathf.RoundToInt(r.width * Screen.width)), Size(Mathf.RoundToInt(r.height * Screen.height)), cam.hdr);
+                    _parts[cam] = r;
+                    cam.rect = new Rect(0f, 0f, 1f, 1f);
+                }
                 _targeted.Add(cam);
             }
             catch (Exception e) { Log.Exception("render scale target", e); }
+        }
+
+        static bool IsFull(Rect r) { return r.xMin <= 0.001f && r.yMin <= 0.001f && r.xMax >= 0.999f && r.yMax >= 0.999f; }
+        static Rect Clamped(Rect r) { return Rect.MinMaxRect(Mathf.Clamp01(r.xMin), Mathf.Clamp01(r.yMin), Mathf.Clamp01(r.xMax), Mathf.Clamp01(r.yMax)); }
+
+        // split-screen: the part each camera really has (while it draws on a texture of its own), and those textures
+        static readonly Dictionary<Camera, Rect> _parts = new Dictionary<Camera, Rect>();
+        static readonly Dictionary<string, RenderTexture> _partTargets = new Dictionary<string, RenderTexture>();
+        /// <summary>Self-test: split-screen parts drawn through their own texture.</summary>
+        public static int PartsDrawn;
+
+        static RenderTexture PartTarget(int w, int h, bool hdr)
+        {
+            string key = w + "x" + h + (hdr ? "h" : "");
+            RenderTexture rt;
+            if (_partTargets.TryGetValue(key, out rt) && rt != null && rt.IsCreated()) return rt;
+            if (_partTargets.Count > 6) DropPartTextures();
+            rt = new RenderTexture(w, h, 24, hdr ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default, RenderTextureReadWrite.Default);
+            rt.name = "DSR render scale part " + key;
+            rt.hideFlags = HideFlags.DontSave;
+            rt.Create();
+            _partTargets[key] = rt;
+            return rt;
+        }
+
+        static void DropPartTextures()
+        {
+            foreach (RenderTexture rt in _partTargets.Values) if (rt != null) { rt.Release(); UnityEngine.Object.Destroy(rt); }
+            _partTargets.Clear();
         }
 
         /// <summary>The end of the frame: the world cameras draw to the screen again (for the game's code).</summary>
@@ -255,50 +397,43 @@ namespace DeckSplashRevival
             for (int i = 0; i < _targeted.Count; i++)
             {
                 Camera cam = _targeted[i];
-                try { if (cam != null && (cam.targetTexture == _rt || cam.targetTexture == _rtHdr) && cam.targetTexture != null) cam.targetTexture = null; }
+                try
+                {
+                    if (cam != null && Owns(cam)) cam.targetTexture = null;
+                    Rect part;
+                    if (cam != null && _parts.TryGetValue(cam, out part)) cam.rect = part;
+                }
                 catch (Exception e) { Log.Exception("render scale end of frame", e); }
             }
             _targeted.Clear();
+            _parts.Clear();
         }
 
-        /// <summary>The camera draws into the render scale texture this frame.</summary>
-        public static bool Owns(Camera cam) { return cam != null && cam.targetTexture != null && (cam.targetTexture == _rt || cam.targetTexture == _rtHdr); }
+        /// <summary>The camera draws into a render scale texture this frame.</summary>
+        public static bool Owns(Camera cam)
+        {
+            if (cam == null || cam.targetTexture == null) return false;
+            RenderTexture t = cam.targetTexture;
+            if (t == _rt || t == _rtHdr) return true;
+            foreach (RenderTexture p in _partTargets.Values) if (t == p) return true;
+            return false;
+        }
 
         /// <summary>The finished picture onto the screen, into the camera's part of it (split screen: its part), shrunk to
         /// fit. Drawn with an explicit viewport: Graphics.Blit to the screen from here kept the bigger texture's viewport and
         /// showed only a corner of the picture at its own size (test 8, 1.9.24).</summary>
         public static void Present(Camera cam, RenderTexture picture)
         {
-            Rect r = cam.rect;
-            r.xMin = Mathf.Clamp01(r.xMin); r.yMin = Mathf.Clamp01(r.yMin); r.xMax = Mathf.Clamp01(r.xMax); r.yMax = Mathf.Clamp01(r.yMax);
-            if (_copy == null)
-            {
-                Shader s = Shader.Find("Hidden/BlitCopy");
-                if (s != null) { _copy = new Material(s); _copy.hideFlags = HideFlags.HideAndDontSave; }
-            }
+            Rect r = Clamped(cam.rect);
             picture.filterMode = FilterMode.Bilinear;
             RenderTexture.active = null;
             GL.Viewport(new Rect(r.xMin * Screen.width, r.yMin * Screen.height, r.width * Screen.width, r.height * Screen.height));
-            if (_copy == null)
+            if (Copy() == null)
             {
                 Graphics.Blit(picture, (RenderTexture)null);     // no copy shader (never seen): the simple way
                 Fallbacks++;
             }
-            else
-            {
-                GL.PushMatrix();
-                GL.LoadOrtho();
-                _copy.mainTexture = picture;
-                _copy.SetPass(0);
-                GL.Begin(GL.QUADS);
-                GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
-                GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
-                GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
-                GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
-                GL.End();
-                GL.PopMatrix();
-                _copy.mainTexture = null;
-            }
+            else DrawQuad(picture);
             Presented++;
         }
 
@@ -350,6 +485,16 @@ namespace DeckSplashRevival
             CameraFinish.Draw(m, 0, src, to);
             Runs++;
             return to;
+        }
+    }
+
+    /// <summary>The mod's camera that puts the split-screen parts' pictures on the screen.</summary>
+    public class RenderScaleParts : MonoBehaviour
+    {
+        void OnPostRender()
+        {
+            try { RenderScale.DrawParts(); }
+            catch (Exception e) { Log.Exception("render scale parts", e); }
         }
     }
 
@@ -414,7 +559,12 @@ namespace DeckSplashRevival
             try
             {
                 Frames++;
-                if (RenderScale.Owns(_cam)) { RenderScale.Present(_cam, picture); return; }
+                if (RenderScale.Owns(_cam))
+                {
+                    if (RenderScale.IsPart(_cam)) RenderScale.Keep(_cam, picture);     // split-screen: the mod's camera shows it
+                    else RenderScale.Present(_cam, picture);
+                    return;
+                }
             }
             catch (Exception e) { LastProblem = "render scale: " + e.Message; }
             Graphics.Blit(picture, dst);

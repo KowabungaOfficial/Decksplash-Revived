@@ -66,7 +66,7 @@ namespace DeckSplashRevival
         /// actions are used (what a click or A does); otherwise a controller presses everything.</summary>
         public static readonly string[] PauseMatch = { "Resume", "Customise Deck", "Options", "Exit" };
         public static readonly string[] PauseOnline = { "Resume", "Customise Deck", "Vote to Kick", "Options", "Exit" };
-        public static readonly string[] PauseFreeSkate = { "Resume", "Play Online", "Customise Deck", FreeSkatePause.ButtonText, "Options", "Exit" };
+        public static readonly string[] PauseFreeSkate = { "Resume", "Customise Deck", FreeSkatePause.ButtonText, "Options", "Exit" };
 
         static IEnumerator PauseDeckRun(object playing, string who, TestPad pad, string[] want)
         {

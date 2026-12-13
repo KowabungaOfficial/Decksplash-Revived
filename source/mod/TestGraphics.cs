@@ -135,13 +135,13 @@ namespace DeckSplashRevival
                 game.rect = p.Half ? new Rect(0f, 0f, 0.5f, 1f) : rect0;
                 PostFx.ApplyAll();
                 for (int i = 0; i < 30; i++) yield return null;
-                int presented0 = RenderScale.Presented, smaa0 = Smaa.Runs, fx0 = FxaaOnTaa.Runs;
+                int presented0 = RenderScale.Presented + RenderScale.PartsShown, smaa0 = Smaa.Runs, fx0 = FxaaOnTaa.Runs;
                 for (int i = 0; i < 30; i++) yield return null;
                 // between frames (where the game's code runs) the camera draws to the screen at the screen's size
                 if (p.Scale != 100 && (game.targetTexture != null || game.pixelWidth != Mathf.RoundToInt(Screen.width * game.rect.width)))
                 { sizeOk = false; sizeNote += p.Name + ": " + game.pixelWidth + " wide, " + Describe(game) + "; "; }
                 if (game.actualRenderingPath != path0 || game.hdr != hdr0) { pathOk = false; pathNote += p.Name + ": " + Describe(game) + "; "; }
-                int presented = RenderScale.Presented - presented0, smaaRuns = Smaa.Runs - smaa0;
+                int presented = RenderScale.Presented + RenderScale.PartsShown - presented0, smaaRuns = Smaa.Runs - smaa0;
                 Texture2D tex = null;
                 yield return Grab(new Rect(0, 0, Screen.width, Screen.height), t => tex = t);
                 Look l = Measure(tex);
@@ -219,6 +219,23 @@ namespace DeckSplashRevival
             Say("map: " + map + "; game camera as made: " + Describe(game) + "; its scripts in order: "
                 + string.Join(", ", game.GetComponents<MonoBehaviour>().Select(m => m.GetType().Name + (m.enabled ? "" : " (off)")).ToArray()));
             int savedVsync = QualitySettings.vSyncCount, savedFps = Application.targetFrameRate;
+            // 1.9.26: first let the game camera come to rest in normal time. With time stopped it still creeps (its
+            // smoothing gets a tiny time step), so a camera still turning when time stops moves between the pictures.
+            {
+                float t0 = Time.realtimeSinceStartup, steadySince = -1f;
+                Vector3 p0 = game.transform.position; Quaternion r0 = game.transform.rotation;
+                while (Time.realtimeSinceStartup - t0 < 10f)
+                {
+                    float w = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup - w < 0.25f) yield return null;
+                    bool still = (game.transform.position - p0).sqrMagnitude < 1e-6f && Quaternion.Angle(game.transform.rotation, r0) < 0.01f;
+                    p0 = game.transform.position; r0 = game.transform.rotation;
+                    if (!still) steadySince = -1f;
+                    else if (steadySince < 0f) steadySince = Time.realtimeSinceStartup;
+                    else if (Time.realtimeSinceStartup - steadySince >= 1f) break;
+                }
+                Say("the game camera " + (steadySince >= 0f ? "came to rest" : "was still moving") + " after " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " s");
+            }
             float savedScale = Time.timeScale;
             Time.timeScale = 0f;                         // everything holds still, so the pictures can be compared
             QualitySettings.vSyncCount = 0;
@@ -244,6 +261,7 @@ namespace DeckSplashRevival
                 new { Name = "TAA + FXAA High + SMAA High", Aa = 6, Sharp = 0.3f, Smaa = 3, Scale = 100, Fxaa = 4 }, // 16
             };
             // the match's opening fade can still be running when it starts playing: wait until two pictures a second apart agree
+            MapBanner.Hide();      // 1.9.26: a custom map's name fades out by itself 9 s in, in the middle of the pictures
             PostFx.TestAntiAliasing = 0; PostFx.TestSharpen = 0.3f; PostFx.TestFxaa = 0; Smaa.TestLevel = 0; RenderScale.TestPercent = 100;
             PostFx.ApplyAll();
             {
@@ -270,11 +288,11 @@ namespace DeckSplashRevival
                 Application.targetFrameRate = -1;
                 PostFx.ApplyAll();
                 for (int i = 0; i < 40; i++) yield return null;          // TAA settles
-                int presented0 = RenderScale.Presented, smaa0 = Smaa.Runs;
+                int presented0 = RenderScale.Presented + RenderScale.PartsShown, smaa0 = Smaa.Runs;
                 float t0 = Time.realtimeSinceStartup; int frames = 0;
                 while (Time.realtimeSinceStartup - t0 < 1.5f) { frames++; yield return null; }
                 float fps = frames / (Time.realtimeSinceStartup - t0);
-                int presented = RenderScale.Presented - presented0, smaaRuns = Smaa.Runs - smaa0;
+                int presented = RenderScale.Presented + RenderScale.PartsShown - presented0, smaaRuns = Smaa.Runs - smaa0;
                 Texture2D tex = null;
                 yield return Grab(new Rect(0, 0, Screen.width, Screen.height), t => tex = t);
                 Look l = Measure(tex);

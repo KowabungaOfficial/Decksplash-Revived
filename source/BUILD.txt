@@ -102,6 +102,41 @@ mod/      C# source for DeckSplashRevival.dll. Compile against the game's own
           BothSides(slot, build) gives thin shells (dishes, shades, shells, pots) a back.
           MapProps.cs: Kit.BambooPole (Coral Lagoon's bunting), the lifeguard tower's handrail
           posts; MapDesigns2.cs: The Strip's whitebox gets a back on every face.
+          1.9.26 (needs the patched Assembly-CSharp.dll of 1.9.26: five new patch points, listed
+          under "1.9.26" in patcher/Program.cs):
+          Respawn.cs - RespawnButton: before each skater's input (SkateboardPhysicsControl.
+          UpdateInput) its "Reset Position" action loses the pause buttons (Options / Start /
+          Menu / Pause / Command) and gets Back / Share / View / Select, once per set of
+          controls (the game makes a new set, with the saved bindings, after the pause menu);
+          SinglePlayerBack gives SinglePlayerState.Update a never-pressed action in place of the
+          menu's Back when a controller pressed it (no restart; the keyboard still restarts).
+          FreeLook.cs - the game's camera never looked around (its stick look only runs in a
+          right-stick mode the game never switches on: the right stick is air control). FreeLook.
+          Apply (from Smooth.CameraFrameStep, before the camera moves) reads the right stick of the
+          skater's own controls' device (PlayerInput's controls: off while paused, a bot's always
+          off) while the skater IsGrounded, and adds the look (LookMath: rate, limits, 10 s idle,
+          eased return) to the camera's DesiredX / DesiredY.
+          Extras.cs - Controllers.StartButtons no longer has InControl's Command (pressed by every
+          small button of a pad, so Create / Share / Back paused too).
+          MenuSliders.cs - MenuInputController.NavigationInput's Increase/DecreaseSliderValue
+          (4% of the slider every frame) go to MenuSliders.Held: one step a press (StepMath),
+          repeating when held; Options registers each slider's step; the right stick drives the
+          options page's selected slider from OptionsExtras.Tick.
+          BoardSpin.cs - zoom (SpinMath.Zoom / MaxZoom: triggers and the wheel, the board scaled
+          about its middle), the board light (a directional light on the board layer only), and
+          EntryHover (CustomiseDeckScreen.InstantiateEntry's OnPointerEnterAction -> NoPreview).
+          PauseDeck.cs - PauseButtonsExtra.HideButtons: Free Skate's Play Online is made (the
+          game wires it up) but hidden and left out of the menu's Buttons.
+          SmaaScale.cs - render scale in split-screen: a camera with a part of the screen draws on a
+          whole texture of its own (its part's size times the scale; its rect is (0,0,1,1) only
+          while it draws), CameraFinish keeps its finished picture (RenderScale.Keep), and the
+          mod's camera DSR_RenderScaleParts (on the screen, depth -49: after split-screen's black
+          backdrop, before the HUDs) draws each into its part (RenderScale.DrawParts). Drawing them
+          onto the screen from inside the parts' own drawing (as Present does for a full screen)
+          left the parts black. TestSplit.cs: PartsShowWorld checks each part isn't pure black.
+          TestGraphics.cs (test 8) lets the match camera come to rest before it stops time, and
+          takes a custom map's name off the screen first (MapBanner.Hide).
+          TestControls.cs is self-test 12.
 patcher/  .NET 8 console app using Mono.Cecil (NuGet package). It reads the ORIGINAL
           Assembly-CSharp.dll plus DeckSplashRevival.dll from one folder and writes
           the patched Assembly-CSharp.dll:

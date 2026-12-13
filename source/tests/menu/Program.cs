@@ -1245,6 +1245,101 @@ static class P
             Check(wired, "controllers: the reader runs every frame, stops on quit, is on by default (ReadControllersDirectly) and only calls hid.dll / setupapi.dll / kernel32.dll");
         }
 
+        // ---- 1.9.26: menu sliders step, Customise Deck zoom, free look, back to spawn, Play Online hidden
+        {
+            // sliders: one step a press, on the step grid, inside the slider
+            float fovStep = 1f / (Config.FovMax - Config.FovMin);
+            float v90 = Mathf.InverseLerp(Config.FovMin, Config.FovMax, 90f);
+            Func<float, int> fovOf = v => Mathf.RoundToInt(Config.FovMin + v * (Config.FovMax - Config.FovMin));
+            float down = StepMath.Next(v90, 0f, 1f, fovStep, -1), up = StepMath.Next(down, 0f, 1f, fovStep, 1);
+            bool steps = fovOf(down) == 89 && fovOf(up) == 90
+                         && StepMath.Next(10f, 10f, 20f, 1f, 1) == 11f && StepMath.Next(20f, 10f, 20f, 1f, 1) == 20f && StepMath.Next(10f, 10f, 20f, 1f, -1) == 10f
+                         && Mathf.Abs(StepMath.Next(0.337f, 0f, 1f, 0.05f, 1) - 0.4f) < 1e-5f      // off the grid (dragged with the mouse): onto it
+                         && Mathf.Abs(StepMath.Next(0.98f, 0f, 1f, 0.05f, 1) - 1f) < 1e-6f
+                         && StepMath.RepeatDelay > 0.3f && StepMath.RepeatEvery >= 0.05f;
+            Check(steps, "menu sliders: one press is one step (Field of View 90 -> 89 -> 90, Render Scale 100% -> 110%), never past the ends");
+
+            // zoom: R2 in, L2 out, faster the harder, within limits; the wheel; most zoom from the board's distance
+            float z = 1f;
+            for (int i = 0; i < 60; i++) z = SpinMath.Zoom(z, 0f, 1f, 0f, 1f / 60f, 3f);
+            float zHalf = 1f;
+            for (int i = 0; i < 60; i++) zHalf = SpinMath.Zoom(zHalf, 0f, 0.5f, 0f, 1f / 60f, 3f);
+            float zOut = 1f;
+            for (int i = 0; i < 600; i++) zOut = SpinMath.Zoom(zOut, 1f, 0f, 0f, 1f / 60f, 3f);
+            bool zoom = z > 2f && z <= SpinMath.ZoomMax && zHalf > 1.3f && zHalf < z && Mathf.Abs(zOut - SpinMath.ZoomMin) < 1e-5f
+                        && SpinMath.Zoom(1f, 0.05f, 0.05f, 0f, 1f, 3f) == 1f                                   // resting triggers do nothing
+                        && Mathf.Abs(SpinMath.Zoom(1f, 0f, 0f, 2f, 0.016f, 3f) - SpinMath.ZoomPerWheelNotch * SpinMath.ZoomPerWheelNotch) < 1e-4f
+                        && SpinMath.Zoom(2f, 0f, 1f, 0f, 1f, 1.6f) == 1.6f
+                        && SpinMath.MaxZoom(10f, 0.3f, 0.5f) == SpinMath.ZoomMax && Mathf.Abs(SpinMath.MaxZoom(1.2f, 0.3f, 0.5f) - 1.53f) < 0.01f && SpinMath.MaxZoom(0.5f, 0.3f, 0.5f) == 1f;
+            Check(zoom, "customise deck zoom: R2 in / L2 out, faster the harder they're pulled, x" + SpinMath.ZoomMin + " to x" + SpinMath.ZoomMax + " (less if the board is near the camera), the mouse wheel too");
+            Check(BoardSpinner.HintText(PromptStyle.PlayStation).Contains("L2 / R2") && BoardSpinner.HintText(PromptStyle.Xbox).Contains("LT / RT")
+                  && BoardSpinner.HintText(PromptStyle.Nintendo).Contains("ZL / ZR") && BoardSpinner.HintText(PromptStyle.Keyboard).Contains("MOUSE WHEEL")
+                  && BoardSpinner.HintText(PromptStyle.Xbox).Contains("RIGHT STICK TO TURN"),
+                  "customise deck: the hint under the board says how to turn and zoom, with the controller's own trigger names");
+            bool hover = false;
+            try
+            {
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(BoardSpinner).Assembly.Location);
+                var m = asm.MainModule.GetTypes().First(t => t.Name == "Hooks").Methods.First(x => x.Name == "EntryHover");
+                hover = m.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == "EntryHover" && (i.Operand as Mono.Cecil.MethodReference)?.DeclaringType.Name == "BoardSpinner");
+                BoardSpinner.NoPreview();   // does nothing, and doesn't throw
+            }
+            catch (Exception e) { Console.WriteLine("   (" + e.Message + ")"); hover = false; }
+            Check(hover, "customise deck: pointing at an entry is wired to do nothing (the hook goes to BoardSpinner.EntryHover)");
+
+            // free look: turns, stays, then after 10 s eases back
+            LookMath.State st = LookMath.Fresh();
+            for (int i = 0; i < 30; i++) st = LookMath.Step(st, new Vector2(1f, 0f), true, false, 1f / 60f);
+            float yawHeld = st.Yaw;
+            LookMath.State upLook = LookMath.Step(LookMath.Fresh(), new Vector2(0f, 1f), true, false, 0.2f);
+            LookMath.State inv = LookMath.Step(LookMath.Fresh(), new Vector2(1f, 0f), true, true, 0.2f);
+            LookMath.State air = LookMath.Step(LookMath.Fresh(), new Vector2(1f, 0f), false, false, 0.2f);
+            LookMath.State drift = LookMath.Step(LookMath.Fresh(), new Vector2(0.15f, 0.1f), true, false, 0.2f);
+            LookMath.State s9 = st;
+            for (int i = 0; i < 9 * 60; i++) s9 = LookMath.Step(s9, Vector2.zero, true, false, 1f / 60f);
+            LookMath.State goneBack = s9;
+            int frames = 0;
+            while (goneBack.Away && frames < 600) { goneBack = LookMath.Step(goneBack, Vector2.zero, true, false, 1f / 60f); frames++; }
+            float backAt = 9f + frames / 60f;
+            LookMath.State far = LookMath.Fresh();
+            for (int i = 0; i < 600; i++) far = LookMath.Step(far, new Vector2(0f, -1f), true, false, 1f / 60f);
+            bool look = yawHeld > 40f && Mathf.Abs(s9.Yaw - yawHeld) < 1e-4f && !goneBack.Away && backAt > LookMath.IdleSeconds && backAt < LookMath.IdleSeconds + 3f
+                        && upLook.Pitch < 0f && inv.Yaw < 0f && !air.Away && !drift.Away && far.Pitch == LookMath.PitchDown;
+            Check(look, "free look: the stick turns the camera (right looks right, up looks up), it stays for 10 s, then eases back (in " + (backAt - LookMath.IdleSeconds).ToString("0.0") + " s); not in the air, not from a drifting stick; tilt is limited");
+
+            // back to spawn on the left small button, never on the pause button
+            bool respawn = RespawnButton.Respawn.Contains(InControl.InputControlType.Share) && RespawnButton.Respawn.Contains(InControl.InputControlType.Back)
+                           && RespawnButton.Respawn.Contains(InControl.InputControlType.View) && RespawnButton.PauseOnly.Contains(InControl.InputControlType.Options)
+                           && RespawnButton.PauseOnly.Contains(InControl.InputControlType.Start) && RespawnButton.PauseOnly.Contains(InControl.InputControlType.Menu)
+                           && !RespawnButton.Respawn.Intersect(RespawnButton.PauseOnly).Any() && RespawnButton.ActionName == "Reset Position";
+            Check(respawn, "back to spawn: Create / Share, Back, View (the left small button of each pad), not Options / Start / Menu (the pause button)");
+            // the menu's Start (pause) must not answer InControl's Command: that is pressed by every small button, the left one too
+            Check(!DeckSplashRevival.Controllers.StartButtons.Contains(InControl.InputControlType.Command)
+                  && !DeckSplashRevival.Controllers.StartButtons.Intersect(RespawnButton.Respawn).Any()
+                  && DeckSplashRevival.Controllers.StartButtons.Contains(InControl.InputControlType.Options) && DeckSplashRevival.Controllers.StartButtons.Contains(InControl.InputControlType.Menu),
+                  "pause: Options / Menu / Start pause, the left small button (Create / Share / Back / View, or InControl's Command for any small button) doesn't");
+
+            // Free Skate's pause menu: Play Online is made (the game wires it up) but hidden
+            Check(PauseButtonsExtra.IsHidden("Play Online") && !PauseButtonsExtra.IsHidden("Resume") && !PauseButtonsExtra.IsHidden("Customise Deck") && !PauseButtonsExtra.IsHidden("Exit"),
+                  "pause menu: Free Skate's Play Online is hidden, nothing else");
+
+            // the patch points these need
+            bool patched = false;
+            try
+            {
+                var gameMod = Mono.Cecil.AssemblyDefinition.ReadAssembly(typeof(MainMenuInputBindings).Assembly.Location).MainModule;
+                Func<string, string, string, bool> calls = (type, method, hook) => gameMod.GetTypes().Where(t => t.FullName == type).SelectMany(t => t.Methods).Where(x => x.Name == method && x.HasBody)
+                    .Any(x => x.Body.Instructions.Any(i => (i.Operand as Mono.Cecil.MethodReference)?.Name == hook && (i.Operand as Mono.Cecil.MethodReference)?.DeclaringType.Name == "Hooks"));
+                patched = calls("Bossa.Skateyboard.SkateboardPhysicsControl", "UpdateInput", "SkaterInput")
+                          && calls("GameStateMachine.SinglePlayerStates.SinglePlayerState", "Update", "SinglePlayerBackAction")
+                          && calls("UI.Screens.CustomiseDeckScreen", "InstantiateEntry", "EntryHover")
+                          && calls("UI.Screens.MenuInputController", "NavigationInput", "SliderIncrease")
+                          && calls("UI.Screens.MenuInputController", "NavigationInput", "SliderDecrease");
+            }
+            catch (Exception e) { Console.WriteLine("   (" + e.Message + ")"); }
+            Check(patched, "the game is patched for them: skater input, Free Skate's restart button, Customise Deck hover, menu sliders");
+        }
+
         Console.WriteLine(passes + " passed, " + fails + " failed");
         return fails == 0 ? 0 : 1;
     }

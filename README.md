@@ -24,7 +24,7 @@ servers. It preserves the game's original graphics, menus and gameplay while
 adding offline bots, 2-4 player split-screen, online multiplayer (no accounts, with host migration), ten new maps (three of them the developers' unfinished ones, finished),
 modern PC settings, music (13 songs available, or add your own), controller support and restored cosmetic progression.
 
-Current version: **1.9.25** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
+Current version: **1.9.26** - download it from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases).
 README.txt has the full list of changes in every version.
 
 
@@ -111,11 +111,17 @@ Customise Deck is also in the pause menu of every match (online, offline, split-
 Free Skate). It opens over the match with a see-through background, and the board you equip
 goes on your skater straight away, for everyone in the match. The main menu's Customise
 Deck is unchanged. In both, drag the board with the mouse or use the right stick to turn it
-and look at it from any side.
+and look at it from any side, and pull R2 / L2 (or use the mouse wheel) to zoom in and out.
+The board only changes when you pick an entry (pointing at one with the mouse leaves it as it is).
+
+The small left button on a controller (Create / Share / Back / View / -) takes you back to
+spawn when you're stuck; the pause button only pauses. On the ground the right stick turns
+the camera freely; it stays where you put it and swings back after 10 seconds.
 
 Play > Free Skate shows every map as a picture with its name (plus Random); pick one to skate.
 In Free Skate, Change Map on the pause menu brings the map grid back, so you can move to any
-map without leaving for the main menu. Every pause menu shows the name of the map you're on.
+map without leaving for the main menu (Free Skate's pause menu has no Play Online). Every pause
+menu shows the name of the map you're on.
 
 Network (in Play Online):
 

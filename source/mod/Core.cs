@@ -157,6 +157,7 @@ namespace DeckSplashRevival
         public static string WindowMode = "";       // Fullscreen / Borderless / Windowed; blank = Windowed (set on first start)
         public static float FieldOfView = 60f;
         public static bool SmoothMotion = true;
+        public static bool FreeLook = true;          // 1.9.26: the camera stays where the right stick turns it (10 s)
         static float _saveAt = -1f;
         static bool _loaded;
         static bool _sawSettingsVersion;   // the file was written by 1.9.12 or later
@@ -256,6 +257,7 @@ namespace DeckSplashRevival
                 case "taasharpness": TaaSharpness = ParseFloat(val, TaaSharpness); break;
                 case "fieldofview": FieldOfView = ParseInt(val, Mathf.RoundToInt(FieldOfView)); break;
                 case "smoothmotion": SmoothMotion = ParseBool(val, SmoothMotion); break;
+                case "freelook": FreeLook = ParseBool(val, FreeLook); break;
             }
         }
 
@@ -414,6 +416,9 @@ namespace DeckSplashRevival
                 sb.AppendLine("FieldOfView=" + Mathf.RoundToInt(FieldOfView));
                 sb.AppendLine("; Draw your board between physics steps and move the camera every frame (smooth on high refresh rate monitors).");
                 sb.AppendLine("SmoothMotion=" + B(SmoothMotion));
+                sb.AppendLine("; Free look: the right stick turns the camera around your skater and it stays there; after 10 seconds");
+                sb.AppendLine("; without looking around it slowly goes back. false = the camera stays behind you (the game's own). Options > General.");
+                sb.AppendLine("FreeLook=" + B(FreeLook));
                 sb.AppendLine("; Post-processing effects (also in Options > Video). Anti-Aliasing, Ambient Occlusion and Bloom are the game's");
                 sb.AppendLine("; own settings and are kept with its other video settings, not here.");
                 sb.AppendLine("; ColorGrading: the game's colour look (tone mapping, white balance, saturation). Off = plain colours.");
@@ -694,7 +699,7 @@ namespace DeckSplashRevival
 
     public static class Runtime
     {
-        public const string Version = "1.9.25";
+        public const string Version = "1.9.26";
         /// <summary>Network version: this release, the INI's GameVersion and a tag for this build's map set. Hosts only let
         /// in players with exactly the same text, so nobody ends up in a match their game can't play.</summary>
         public static string NetVersion { get { Config.EnsureLoaded(); return Version + "+" + Config.GameVersion + "+maps1"; } }

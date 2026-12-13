@@ -35,6 +35,24 @@ namespace DeckSplashRevival
             return all;
         }
 
+        /// <summary>1.9.26: buttons made (the game wires them up) but not shown: Free Skate's and the tutorials' "Play
+        /// Online" (you are offline there; Exit and the main menu lead online).</summary>
+        public static readonly string[] Hidden = { "Play Online" };
+
+        public static bool IsHidden(string text) { return Array.IndexOf(Hidden, text) >= 0; }
+
+        static void HideButtons(PauseScreenData data, List<string> texts, List<UIButton> created)
+        {
+            bool any = false;
+            for (int i = 0; i < texts.Count && i < created.Count; i++)
+                if (IsHidden(texts[i]) && created[i] != null) { created[i].gameObject.SetActive(false); any = true; }
+            if (!any) return;
+            List<Selectable> shown = new List<Selectable>();
+            for (int i = 0; i < created.Count; i++)
+                if (created[i] != null && !(i < texts.Count && IsHidden(texts[i]))) { Selectable sel = created[i].GetComponent<Selectable>(); if (sel != null) shown.Add(sel); }
+            R.Set(data, "Buttons", shown.ToArray());
+        }
+
         /// <summary>PauseScreen constructors (both: matches, and Free Skate with its "Play Online"). Returns the buttons the
         /// game asked for, in its order, so it wires Resume / Options / Exit to the right ones.</summary>
         public static object Build(object dataObj, string[] texts)
@@ -53,6 +71,7 @@ namespace DeckSplashRevival
                     int exit = all.LastIndexOf("Exit");
                     FreeSkatePause.AttachButton(data, created[at + added - 1], exit >= 0 ? created[exit] : null);
                 }
+                try { HideButtons(data, all, created); } catch (Exception e) { Log.Exception("pause menu hidden buttons", e); }
                 created.RemoveRange(at, added);
                 try { PauseMapName.Attach(data); } catch (Exception e) { Log.Exception("pause menu map name", e); }
                 return created;

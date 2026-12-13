@@ -381,6 +381,7 @@ namespace DeckSplashRevival
         {
             Bind();
             Bossa.Skateyboard.PlayerCameraController cam = (Bossa.Skateyboard.PlayerCameraController)camObj;
+            FreeLook.Apply(cam, Time.deltaTime);   // 1.9.26: the player's own look on top of the game's angles
             if (!Config.SmoothMotion || _failed || _updateFov == null)
             {
                 if (_origUpdate != null) _origUpdate(cam, averaged);

@@ -472,6 +472,13 @@ namespace DeckSplashRevival
         public static void DisplaySetResolution(int width, int height, bool fullScreen, int refreshRate) { Display.SetResolution(width, height, fullScreen, refreshRate); }
         public static void CameraFixedStep(object cam, bool averaged) { Smooth.CameraFixedStep(cam, averaged); }
         public static void CameraFrameStep(object cam, bool averaged) { Smooth.CameraFrameStep(cam, averaged); }
+
+        // ---------- 1.9.26: back to spawn on the left small button, free look, Customise Deck hover, menu sliders ----------
+        public static void SkaterInput(object physics) { RespawnButton.BeforeSkaterInput(physics); }
+        public static object SinglePlayerBackAction(object menuActions) { return RespawnButton.SinglePlayerBack(menuActions); }
+        public static void EntryHover(object item, object action) { BoardSpinner.EntryHover(item, action); }
+        public static void SliderIncrease(object slider, float amount) { MenuSliders.Held(slider, 1); }
+        public static void SliderDecrease(object slider, float amount) { MenuSliders.Held(slider, -1); }
         public static float AdjustFov(object camera, object fov) { return Smooth.AdjustFov(camera, fov); }
         public static object StartupScreenType(object result, object state) { return SkipIntro.ScreenType(result, state); }
         public static void OptionsHidden(object screen, object menuInput)
