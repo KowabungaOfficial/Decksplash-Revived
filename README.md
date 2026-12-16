@@ -84,8 +84,13 @@ installer copies, with the same backup.
 
 **Installing**
 
-1. Add the licence from the SteamDB link above (any computer's browser will do: the licence goes on your Steam
-   account), then install Decksplash Free Week in Steam. On a Steam Deck, do steps 2 to 6 in Desktop Mode (Steam
+> [!IMPORTANT]
+> To Get Game Go Here And Add License (Must have SteamDB Browser Extension):
+> 
+> https://steamdb.info/sub/205020/
+> After that you can put the game where you'd like.
+
+1. On a Steam Deck, do steps 2 to 6 in Desktop Mode (Steam
    button > Power > Switch to Desktop).
 2. Open the game folder: in Steam, right-click Decksplash Free Week > Manage > Browse local files. It is the folder
    with Decksplash.exe in it.
