@@ -70,6 +70,93 @@ Updating by hand: run the new version's installer. Your existing settings are pr
 > The installer moves launch_Decksplash.exe into the backup folder to prevent accidental use of the old anti-cheat launcher. The unused EasyAntiCheat folder can be deleted. The old exclusive fullscreen batch file is also removed.
 
 
+Linux and Steam Deck
+-------
+
+Decksplash Revived runs on Linux and the Steam Deck through Proton (Steam's Windows compatibility layer), with the same
+files as on Windows. The installer is a Windows batch file, so on Linux you copy the files yourself: the same files the
+installer copies, with the same backup.
+
+> [!NOTE]
+> These steps haven't been tested on Linux or a Steam Deck yet. If something doesn't work, open an
+> [issue](https://github.com/KowabungaOfficial/Decksplash-Revived/issues) and attach Decksplash_Data/output_log.txt
+> from the game folder.
+
+**Installing**
+
+1. Add the licence from the SteamDB link above (any computer's browser will do: the licence goes on your Steam
+   account), then install Decksplash Free Week in Steam. On a Steam Deck, do steps 2 to 6 in Desktop Mode (Steam
+   button > Power > Switch to Desktop).
+2. Open the game folder: in Steam, right-click Decksplash Free Week > Manage > Browse local files. It is the folder
+   with Decksplash.exe in it.
+3. Download the release zip (Decksplash-Revived-1.9.x.zip) from [Releases](https://github.com/KowabungaOfficial/Decksplash-Revived/releases),
+   extract it (in Dolphin: right-click > Extract > Extract archive here) and copy the "Decksplash Revived" folder from
+   it into the game folder.
+4. Back up the original files, as the installer does: make a folder called "Decksplash Revived Backup" in the game
+   folder, copy Decksplash_Data/Managed/Assembly-CSharp.dll and Decksplash_Data/globalgamemanagers into it, and move
+   launch_Decksplash.exe into it.
+5. Copy everything inside "Decksplash Revived/files" into the game folder, merging the folders and replacing the
+   files (its Decksplash_Data goes into the game's Decksplash_Data, its Music into Music).
+6. Copy "Decksplash Revived/DeckSplashRevival.ini" into the game folder (not when updating: it holds your settings).
+7. Steam starts launch_Decksplash.exe, which is now in the backup folder. To have it start Decksplash.exe instead,
+   open the game's Properties > General > Launch Options in Steam and put in:
+   ```
+   bash -c 'exec "${@/launch_Decksplash.exe/Decksplash.exe}"' -- %command%
+   ```
+8. Press Play. On a Linux PC, if Steam doesn't offer Play: Properties > Compatibility > Force the use of a specific
+   Steam Play compatibility tool, then pick Proton Experimental or the newest Proton.
+
+Steps 4 to 6 in a terminal instead, opened in the game folder (Shift+F4 in Dolphin) once the "Decksplash Revived"
+folder is in it. Running them again for an update keeps the first backup and your settings:
+
+```sh
+B="Decksplash Revived Backup"; mkdir -p "$B"
+[ -e "$B/Assembly-CSharp.dll" ] || cp Decksplash_Data/Managed/Assembly-CSharp.dll "$B/"
+[ -e "$B/globalgamemanagers" ]  || cp Decksplash_Data/globalgamemanagers "$B/"
+[ ! -e launch_Decksplash.exe ]  || mv launch_Decksplash.exe "$B/"
+cp -r "Decksplash Revived/files/." .
+[ -e DeckSplashRevival.ini ]    || cp "Decksplash Revived/DeckSplashRevival.ini" .
+```
+
+If you keep the game outside Steam, add Decksplash.exe to Steam instead (Games > Add a Non-Steam Game to My
+Library) and force Proton in its Properties > Compatibility. It needs no launch options.
+
+**On a Steam Deck**
+
+- The game starts in a window. In Options > Video, set Window Mode to Fullscreen and Resolution to 1280 x 800, then
+  APPLY (Y). A Frame Rate Limit of 60 (90 on a Steam Deck OLED) saves battery.
+- The Deck's controls reach the game as an Xbox controller, so the prompts are Xbox buttons, which match the Deck's
+  A, B, X and Y. Menu pauses and View takes you back to spawn.
+- STEAM + X opens the keyboard, to type your name or an invite code.
+- Match Settings > Profile Picture: the file picker shows the Deck's files on drive Z: (your home folder is
+  Z:\home\deck).
+- Split-screen needs a controller for each player; the Deck's own controls count as one.
+
+**Notes for Linux**
+
+- Online play works as on Windows, and Linux and Windows players can play together (everyone needs the same
+  version). There is no Windows Firewall question to answer.
+- UPDATE NOW finishes an update by running the Windows installer through Proton. If INSTALL AND RESTART doesn't bring
+  the game back on the new version, update by hand: steps 3 to 5 with the new zip (or the terminal lines above).
+  Your settings and the backup are kept.
+- SMAA builds its shaders with Proton's own shader compiler. If SMAA changes nothing and
+  Decksplash_Data/output_log.txt has a line starting "SMAA: can't make SMAA", that compiler couldn't build them. TAA,
+  FXAA and Render Scale still work, or install Microsoft's compiler into the game's Proton prefix with
+  [Protontricks](https://github.com/Matoking/protontricks):
+  ```
+  protontricks 709310 d3dcompiler_47
+  ```
+  On a Steam Deck, Protontricks is in the Discover store and runs as
+  `flatpak run com.github.Matoking.protontricks 709310 d3dcompiler_47`.
+
+**Uninstalling on Linux**
+
+Put the files in "Decksplash Revived Backup" back where they came from (Assembly-CSharp.dll into
+Decksplash_Data/Managed, globalgamemanagers into Decksplash_Data, launch_Decksplash.exe into the game folder). Then
+delete Decksplash_Data/Managed/DeckSplashRevival.dll, dsr_net.dll and dsr_smaa.dll in Decksplash_Data/Plugins and the
+Decksplash_Data/DSR folder, and clear the launch options.
+
+
 OFFLINE PLAY
 -------
 Select Play > Play Offline from the main menu. A match begins with bots filling
